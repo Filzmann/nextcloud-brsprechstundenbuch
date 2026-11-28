@@ -7,6 +7,7 @@ namespace OCP {
         interface IAppConfig {
             public function getValueString(string $app, string $key, string $default = ''): string;
             public function setValueString(string $app, string $key, string $value): void;
+            public function deleteKey(string $app, string $key): void;
         }
     }
 }
@@ -28,6 +29,11 @@ namespace OCA\BrSprechstundenbuch\Tests\Support {
         public function setValueString(string $app, string $key, string $value): void
         {
             $this->values[$app . '/' . $key] = $value;
+        }
+
+        public function deleteKey(string $app, string $key): void
+        {
+            unset($this->values[$app . '/' . $key]);
         }
     }
 }

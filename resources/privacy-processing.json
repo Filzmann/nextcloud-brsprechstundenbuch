@@ -49,7 +49,7 @@
       "retention": {
         "policy_id": "amtszeitende_plus_eins_jahr",
         "trigger": "Ende der BR-Amtszeit des erfassenden Mitglieds (Ende der Mitgliedschaft in der BR-Mitgliedergruppe)",
-        "duration_or_deadline": "Löschung 1 Jahr nach Amtszeitende (fachliche Entscheidung Simon, 28.11.2026)",
+        "duration_or_deadline": "Löschung 1 Jahr nach Amtszeitende (fachliche Entscheidung Simon, 28.11.2026); umgesetzt als täglicher Background-Job (RetentionJob), Amtszeitende = Ende der Mitgliedschaft in der BR-Mitgliedergruppe",
         "action": "delete",
         "conditions_or_holds": [
           "Technische Umsetzung (Prüfung der Gruppenmitgliedschaft mit Lösch-Job) folgt mit der Retention-Vertical; bis dahin manuelles Review."
@@ -174,7 +174,7 @@
       "retention": {
         "policy_id": "amtszeitende_plus_eins_jahr",
         "trigger": "Ende der BR-Amtszeit des erfassenden Mitglieds (Ende der Mitgliedschaft in der BR-Mitgliedergruppe)",
-        "duration_or_deadline": "Löschung 1 Jahr nach Amtszeitende (fachliche Entscheidung Simon, 28.11.2026)",
+        "duration_or_deadline": "Löschung 1 Jahr nach Amtszeitende (fachliche Entscheidung Simon, 28.11.2026); umgesetzt als täglicher Background-Job (RetentionJob), Amtszeitende = Ende der Mitgliedschaft in der BR-Mitgliedergruppe",
         "action": "delete",
         "conditions_or_holds": [
           "Technische Umsetzung (Prüfung der Gruppenmitgliedschaft mit Lösch-Job) folgt mit der Retention-Vertical; bis dahin manuelles Review."

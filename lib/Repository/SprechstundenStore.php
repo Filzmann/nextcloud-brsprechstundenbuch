@@ -40,4 +40,10 @@ interface SprechstundenStore
 
     /** @return list<array<string, mixed>> */
     public function listAllFaelle(): array;
+
+    /** @return list<string> distinct member_uid aller Sprechstunden */
+    public function listMemberUids(): array;
+
+    /** Löscht alle Sprechstunden samt Einträgen und Fällen eines Mitglieds; @return int Anzahl gelöschter Sprechstunden */
+    public function deleteForMember(string $memberUid): int;
 }
