@@ -63,6 +63,61 @@ export async function run(api) {
         if (duplicateResult.status !== 409) {
             throw new Error(`Duplikat erwartet 409, got ${duplicateResult.status}: ${duplicateResult.body}`);
         }
+        // Einzelfall aus dem Smoke-Eintrag anlegen (201), dann Status wechseln (200), ungültiger Übergang (409)
+        const entry = entries.eintraege.find(e => e.bereich === 'tel' && e.wichtig === true)
+        const fallResult = await api.evaluate(`(async () => {
+            const response = await fetch(OC.generateUrl('/apps/brsprechstundenbuch/api/sprechstunden/${created.id}/faelle'), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'requesttoken': OC.requestToken },
+                body: JSON.stringify({ eintrag_id: ${entry.id}, thema: 'Browser-Smoke-Fall', kontakt_name: 'Smoke', notiz: 'aus Smoke-Eintrag' }),
+            });
+            return { status: response.status, body: await response.text() };
+        })()`);
+        if (fallResult.status !== 201) {
+            throw new Error(`Fall erwartet 201, got ${fallResult.status}: ${fallResult.body}`);
+        }
+        const fall = JSON.parse(fallResult.body).fall
+        if (fall.status !== 'offen') {
+            throw new Error(`Neuer Fall muss "offen" sein, got: ${fallResult.body}`);
+        }
+        const statusResult = await api.evaluate(`(async () => {
+            const response = await fetch(OC.generateUrl('/apps/brsprechstundenbuch/api/faelle/${fall.id}/status'), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'requesttoken': OC.requestToken },
+                body: JSON.stringify({ status: 'in_bearbeitung' }),
+            });
+            return { status: response.status, body: await response.text() };
+        })()`);
+        if (statusResult.status !== 200) {
+            throw new Error(`Statuswechsel erwartet 200, got ${statusResult.status}: ${statusResult.body}`);
+        }
+        const badStatusResult = await api.evaluate(`(async () => {
+            const response = await fetch(OC.generateUrl('/apps/brsprechstundenbuch/api/faelle/${fall.id}/status'), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'requesttoken': OC.requestToken },
+                body: JSON.stringify({ status: 'offen' }),
+            });
+            return { status: response.status, body: await response.text() };
+        })()`);
+        if (badStatusResult.status !== 409) {
+            throw new Error(`Ungültiger Übergang erwartet 409, got ${badStatusResult.status}: ${badStatusResult.body}`);
+        }
+        const faelleResult = await api.evaluate(`(async () => {
+            const response = await fetch(OC.generateUrl('/apps/brsprechstundenbuch/api/faelle'));
+            return { status: response.status, body: await response.text() };
+        })()`);
+        const faelle = JSON.parse(faelleResult.body)
+        if (faelleResult.status !== 200 || !faelle.faelle.some(f => f.id === fall.id && f.status === 'in_bearbeitung')) {
+            throw new Error(`Fall-Liste muss den Fall mit neuem Status enthalten: ${faelleResult.body}`);
+        }
+        // UI: Tab "Einzelfälle" ist per Tastatur erreichbar und zeigt den Fall
+        await api.waitFor(`document.getElementById('tab-faelle') !== null`, 'Tab Einzelfälle rendert');
+        await api.evaluate(`document.getElementById('tab-faelle').click()`);
+        await api.waitFor(`document.getElementById('panel-faelle') && document.getElementById('panel-faelle').hidden === false`, 'Fälle-Panel sichtbar nach Tab-Wechsel');
+        const fallRow = await api.evaluate(`Array.from(document.querySelectorAll('#brsprech-faelle-table tbody tr')).some(tr => tr.textContent.includes('Browser-Smoke-Fall'))`);
+        if (!fallRow) {
+            throw new Error('Angelegter Fall fehlt in der Tabelle des Fälle-Tabs');
+        }
     } else if (listResult.status !== 403) {
         throw new Error(`Ohne BR-Mitgliedschaft erwartet 403, got ${listResult.status}: ${listResult.body}`);
     }

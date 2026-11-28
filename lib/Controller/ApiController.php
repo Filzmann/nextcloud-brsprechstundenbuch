@@ -121,6 +121,118 @@ final class ApiController extends Controller
         }
     }
 
+    #[NoAdminRequired]
+    #[NoCSRFRequired]
+    public function listFaelle(int $id): JSONResponse
+    {
+        $uid = $this->currentUid();
+        if ($uid === null)
+        {
+            return new JSONResponse(['error' => 'Nicht angemeldet.'], Http::STATUS_UNAUTHORIZED);
+        }
+        try
+        {
+            return new JSONResponse(['faelle' => $this->sprechstunden->listFaelle($uid, $id)]);
+        }
+        catch (SprechstundenAccessDeniedException $e)
+        {
+            return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_FORBIDDEN);
+        }
+    }
+
+    #[NoAdminRequired]
+    public function createFall(int $id): JSONResponse
+    {
+        $uid = $this->currentUid();
+        if ($uid === null)
+        {
+            return new JSONResponse(['error' => 'Nicht angemeldet.'], Http::STATUS_UNAUTHORIZED);
+        }
+        try
+        {
+            $fall = $this->sprechstunden->createFall($uid, $id, $this->request->getParams());
+            return new JSONResponse(['fall' => $fall], Http::STATUS_CREATED);
+        }
+        catch (SprechstundenAccessDeniedException $e)
+        {
+            return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_FORBIDDEN);
+        }
+        catch (InvalidArgumentException $e)
+        {
+            return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_UNPROCESSABLE_ENTITY);
+        }
+    }
+
+    #[NoAdminRequired]
+    #[NoCSRFRequired]
+    public function listAllFaelle(): JSONResponse
+    {
+        $uid = $this->currentUid();
+        if ($uid === null)
+        {
+            return new JSONResponse(['error' => 'Nicht angemeldet.'], Http::STATUS_UNAUTHORIZED);
+        }
+        try
+        {
+            return new JSONResponse(['faelle' => $this->sprechstunden->listAllFaelle($uid)]);
+        }
+        catch (SprechstundenAccessDeniedException $e)
+        {
+            return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_FORBIDDEN);
+        }
+    }
+
+    #[NoAdminRequired]
+    public function updateFall(int $id): JSONResponse
+    {
+        $uid = $this->currentUid();
+        if ($uid === null)
+        {
+            return new JSONResponse(['error' => 'Nicht angemeldet.'], Http::STATUS_UNAUTHORIZED);
+        }
+        try
+        {
+            $fall = $this->sprechstunden->updateFall($uid, $id, $this->request->getParams());
+            return new JSONResponse(['fall' => $fall]);
+        }
+        catch (SprechstundenAccessDeniedException $e)
+        {
+            return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_FORBIDDEN);
+        }
+        catch (InvalidArgumentException $e)
+        {
+            return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_UNPROCESSABLE_ENTITY);
+        }
+    }
+
+    #[NoAdminRequired]
+    public function setFallStatus(int $id): JSONResponse
+    {
+        $uid = $this->currentUid();
+        if ($uid === null)
+        {
+            return new JSONResponse(['error' => 'Nicht angemeldet.'], Http::STATUS_UNAUTHORIZED);
+        }
+        $status = $this->request->getParam('status');
+        if (!is_string($status))
+        {
+            return new JSONResponse(['error' => 'Der Status ist nicht zulässig.'], Http::STATUS_UNPROCESSABLE_ENTITY);
+        }
+        try
+        {
+            $fall = $this->sprechstunden->setFallStatus($uid, $id, $status);
+            return new JSONResponse(['fall' => $fall]);
+        }
+        catch (SprechstundenAccessDeniedException $e)
+        {
+            return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_FORBIDDEN);
+        }
+        catch (InvalidArgumentException $e)
+        {
+            return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_UNPROCESSABLE_ENTITY);
+        }
+    }
+
     private function currentUid(): ?string
     {
         $user = $this->userSession->getUser();

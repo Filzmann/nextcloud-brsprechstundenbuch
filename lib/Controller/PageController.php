@@ -33,6 +33,7 @@ final class PageController extends Controller
         $uid = $user?->getUID();
         $zugriff = false;
         $sprechstunden = [];
+        $faelle = [];
         if ($uid !== null)
         {
             try
@@ -42,6 +43,7 @@ final class PageController extends Controller
                     $sprechstunde['eintraege'] = $this->sprechstunden->listEntries($uid, (int)$sprechstunde['id']);
                     $sprechstunden[] = $sprechstunde;
                 }
+                $faelle = $this->sprechstunden->listAllFaelle($uid);
                 $zugriff = true;
             }
             catch (SprechstundenAccessDeniedException)
@@ -52,6 +54,7 @@ final class PageController extends Controller
         return new TemplateResponse(Application::APP_ID, 'index', [
             'zugriff' => $zugriff,
             'sprechstunden' => $sprechstunden,
+            'faelle' => $faelle,
         ]);
     }
 }

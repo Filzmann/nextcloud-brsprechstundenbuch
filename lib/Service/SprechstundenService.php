@@ -91,6 +91,146 @@ final class SprechstundenService
         return $this->store->listEntriesForSprechstunde($sprechstundenId);
     }
 
+    /** Erlaubte Statuswerte der Einzelfall-Akte. */
+    public const FALL_STATUSES = ['offen', 'in_bearbeitung', 'erledigt'];
+
+    /** Fachlich eingeschränkte Statusübergänge (gekapselt, nicht frei setzbar). */
+    private const FALL_TRANSITIONS = [
+        'offen' => ['in_bearbeitung', 'erledigt'],
+        'in_bearbeitung' => ['erledigt'],
+        'erledigt' => ['in_bearbeitung'],
+    ];
+
+    private const FALL_LIMITS = [
+        'kontakt_name' => 255,
+        'kontakt_tel' => 64,
+        'kontakt_email' => 255,
+        'betriebszugehoerigkeit' => 64,
+        'einsaetze' => 255,
+        'buero' => 64,
+        'einsatzbegleitung' => 255,
+        'thema' => 500,
+        'weiterleiten_an' => 255,
+        'uebergeben_an' => 255,
+        'notiz' => 4000,
+        'information' => 4000,
+        'bisherige_massnahmen' => 4000,
+        'bookmarks' => 2000,
+        'massnahmen' => 4000,
+    ];
+
+    /** @param array<string, mixed> $data @return array<string, mixed> */
+    public function createFall(string $memberUid, int $sprechstundenId, array $data): array
+    {
+        $this->assertOwnSprechstunde($memberUid, $sprechstundenId);
+        $fall = $this->validateFallFields($data);
+        $eintragId = $data['eintrag_id'] ?? null;
+        if ($eintragId !== null && $eintragId !== '')
+        {
+            if (!is_numeric($eintragId) || !in_array((int)$eintragId, array_map(static fn(array $e): int => (int)$e['id'], $this->store->listEntriesForSprechstunde($sprechstundenId)), true))
+            {
+                throw new InvalidArgumentException('Der verknüpfte Eintrag gehört nicht zu dieser Sprechstunde.');
+            }
+            $fall['eintrag_id'] = (int)$eintragId;
+        }
+        else
+        {
+            $fall['eintrag_id'] = null;
+        }
+        $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+        $fall['status'] = 'offen';
+        $fall['created_at'] = $now;
+        $fall['updated_at'] = $now;
+        return $this->store->insertFall($sprechstundenId, $fall);
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function listFaelle(string $memberUid, int $sprechstundenId): array
+    {
+        $this->assertBrMember($memberUid);
+        return $this->store->listFaelleForSprechstunde($sprechstundenId);
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function listAllFaelle(string $memberUid): array
+    {
+        $this->assertBrMember($memberUid);
+        return $this->store->listAllFaelle();
+    }
+
+    /** @param array<string, mixed> $changes @return array<string, mixed> */
+    public function updateFall(string $memberUid, int $fallId, array $changes): array
+    {
+        $fall = $this->assertOwnFall($memberUid, $fallId);
+        $allowed = array_keys(self::FALL_LIMITS);
+        $filtered = [];
+        foreach ($allowed as $field)
+        {
+            if (array_key_exists($field, $changes))
+            {
+                $filtered[$field] = $changes[$field];
+            }
+        }
+        $validated = $this->validateFallFields($filtered);
+        $validated['updated_at'] = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+        return $this->store->updateFall((int)$fall['id'], $validated);
+    }
+
+    public function setFallStatus(string $memberUid, int $fallId, string $status): array
+    {
+        $fall = $this->assertOwnFall($memberUid, $fallId);
+        if (!in_array($status, self::FALL_STATUSES, true))
+        {
+            throw new InvalidArgumentException('Der Status ist nicht zulässig.');
+        }
+        $current = (string)$fall['status'];
+        if (!in_array($status, self::FALL_TRANSITIONS[$current] ?? [], true))
+        {
+            throw new InvalidArgumentException('Dieser Statusübergang ist nicht zulässig.');
+        }
+        return $this->store->updateFall((int)$fall['id'], [
+            'status' => $status,
+            'updated_at' => new DateTimeImmutable('now', new DateTimeZone('UTC')),
+        ]);
+    }
+
+    /** @param array<string, mixed> $data @return array<string, mixed> */
+    private function validateFallFields(array $data): array
+    {
+        $fall = [];
+        foreach (self::FALL_LIMITS as $field => $limit)
+        {
+            $value = $data[$field] ?? '';
+            if (!is_string($value) || strlen($value) > $limit)
+            {
+                throw new InvalidArgumentException('Ein Feld ist ungültig oder zu lang.');
+            }
+            $fall[$field] = $value;
+        }
+        if ($fall['kontakt_email'] !== '' && filter_var($fall['kontakt_email'], FILTER_VALIDATE_EMAIL) === false)
+        {
+            throw new InvalidArgumentException('Die E-Mail-Adresse ist ungültig.');
+        }
+        return $fall;
+    }
+
+    /** @return array<string, mixed> */
+    private function assertOwnFall(string $memberUid, int $fallId): array
+    {
+        $this->assertBrMember($memberUid);
+        $fall = $this->store->getFallById($fallId);
+        if ($fall === null)
+        {
+            throw new SprechstundenAccessDeniedException('Nur BR-Mitglieder dürfen Sprechstunden erfassen.');
+        }
+        $sprechstunde = $this->store->getById((int)$fall['sprechstunden_id']);
+        if ($sprechstunde === null || ($sprechstunde['member_uid'] ?? null) !== $memberUid)
+        {
+            throw new SprechstundenAccessDeniedException('Nur BR-Mitglieder dürfen Sprechstunden erfassen.');
+        }
+        return $fall;
+    }
+
     private function assertBrMember(string $memberUid): void
     {
         if (!$this->access->isBrMember($memberUid))
