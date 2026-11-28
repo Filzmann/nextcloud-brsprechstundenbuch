@@ -79,6 +79,7 @@
   "Noch keine Sprechstunde erfasst.": "No consultation hour recorded yet.",
   "Notiz (Kontakt, annehmende Person)": "Note (contact, accepting person)",
   "Nur BR-Mitglieder dürfen Sprechstunden erfassen.": "Only works-council members may record consultation hours.",
+  "Nur BR-Mitglieder dürfen Sprechstundenberichte abrufen.": "Only BR members may retrieve consultation-hours reports.",
   "Nur Nextcloud-Admins dürfen die Bereichskonfiguration ändern.": "Only Nextcloud admins may change the area configuration.",
   "Post": "Mail",
   "Sprechstunde": "Consultation hour",
