@@ -10,9 +10,10 @@ const appSource = fs.readFileSync(appPath, 'utf8')
 const enCatalog = JSON.parse(fs.readFileSync(new URL('../l10n/en.json', import.meta.url), 'utf8')).translations
 
 function makeEl(id) {
-    return { id, value: '', textContent: '', innerHTML: '', attrs: {}, listeners: {},
+    return { id, value: '', checked: false, textContent: '', innerHTML: '', attrs: {}, listeners: {}, children: {},
         setAttribute(n, v) { this.attrs[n] = String(v) }, getAttribute(n) { return n in this.attrs ? this.attrs[n] : null },
-        addEventListener(n, f) { this.listeners[n] = f } }
+        addEventListener(n, f) { this.listeners[n] = f },
+        querySelector(sel) { return this.children[sel] ?? null } }
 }
 
 function run(locale, withTranslations, opts = {}) {
@@ -24,6 +25,18 @@ function run(locale, withTranslations, opts = {}) {
         elements['brsprechstundenbuch-create'] = makeEl('brsprechstundenbuch-create')
         elements['brsprechstundenbuch-date'] = makeEl('brsprechstundenbuch-date')
         elements['brsprechstundenbuch-date'].value = '2026-11-30'
+    }
+    const entryForms = []
+    if (opts.withEntryForm) {
+        const form = makeEl('entry-form')
+        form.setAttribute('data-sp-id', '7')
+        form.children['[name="bereich"]'] = { value: 'tel' }
+        form.children['[name="absender"]'] = { value: 'Max' }
+        form.children['[name="kurzinhalt"]'] = { value: 'Anfrage' }
+        form.children['[name="aktion"]'] = { value: 'Beratung' }
+        form.children['[name="digital"]'] = { checked: true }
+        form.children['[name="wichtig"]'] = { checked: false }
+        entryForms.push(form)
     }
     const window = {
         OC: { generateUrl: p => '/index.php' + p, requestToken: 'token' },
@@ -37,6 +50,7 @@ function run(locale, withTranslations, opts = {}) {
         document: {
             documentElement: { dataset: { locale }, lang: locale.split(/[-_]/)[0] },
             getElementById: id => elements[id] ?? null,
+            querySelectorAll: sel => sel === '.brsprech-eintrag-form' ? entryForms : [],
         },
         Intl,
         Date,
@@ -94,7 +108,7 @@ function run(locale, withTranslations, opts = {}) {
     const window = { OC: { generateUrl: p => p, requestToken: 't' } }
     const context = {
         window,
-        document: { documentElement: { dataset: { locale: 'de-DE' }, lang: 'de' }, getElementById: id => elements[id] ?? null },
+        document: { documentElement: { dataset: { locale: 'de-DE' }, lang: 'de' }, getElementById: id => elements[id] ?? null, querySelectorAll: () => [] },
         Intl, Date, console,
         fetch: async () => { throw new Error('offline') },
     }
@@ -102,6 +116,29 @@ function run(locale, withTranslations, opts = {}) {
     vm.runInNewContext(appSource, context, { filename: appPath })
     await elements['brsprechstundenbuch-create'].listeners.submit({ preventDefault: () => {} })
     assert.ok(elements['brsprechstundenbuch-status'].textContent.includes('konnte nicht angelegt werden'), 'Netzwerkfehler muss den Fallback-Text zeigen')
+}
+
+// 5. Eintrag-Formular: POST an die Sprechstunden-ID, Payload vollständig
+{
+    const { fetches, context } = run('de-DE', false, { withEntryForm: true, fetchResponse: { ok: true, json: async () => ({}) } })
+    const forms = context.document.querySelectorAll('.brsprech-eintrag-form')
+    assert.equal(forms.length, 1, 'Eintrag-Formular fehlt')
+    let prevented = false
+    await forms[0].listeners.submit({ preventDefault: () => { prevented = true } })
+    assert.ok(prevented)
+    assert.equal(fetches.length, 1)
+    assert.ok(fetches[0].url.includes('/api/sprechstunden/7/eintraege'), `URL falsch: ${fetches[0].url}`)
+    assert.deepEqual(JSON.parse(fetches[0].init.body), { bereich: 'tel', absender: 'Max', kurzinhalt: 'Anfrage', aktion: 'Beratung', digital: true, wichtig: false })
+    assert.ok(context.reloaded, 'Nach erfolgreichem Eintrag wird neu geladen')
+}
+
+// 6. Eintrag-Formular mit Serverfehler: Fehlermeldung landet im Status
+{
+    const run2 = run('de-DE', false, { withEntryForm: true, fetchResponse: { ok: false, json: async () => ({ error: 'Ein Feld ist ungültig oder zu lang.' }) } })
+    const form = run2.context.document.querySelectorAll('.brsprech-eintrag-form')[0]
+    await form.listeners.submit({ preventDefault: () => {} })
+    assert.equal(run2.fetches.length, 1)
+    assert.ok(run2.elements['brsprechstundenbuch-status'].textContent.includes('ungültig oder zu lang'), 'Fehlermeldung muss im Status landen')
 }
 
 console.log('runtime-behavior: OK')

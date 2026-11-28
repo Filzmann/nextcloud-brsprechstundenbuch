@@ -5,7 +5,7 @@
 Erste fachliche Vertical umgesetzt: Sprechstunde anlegen/auflisten. Die App
 besitzt die Tabelle `brsprech_sp` (id, member_uid, sprechstunde_date JJJJ-MM-TT,
 created_at; unique member_uid+sprechstunde_date) und die JSON-API
-`GET/POST /api/sprechstunden` zusätzlich zur lesenden Einstiegsseite `GET /`.
+`GET/POST /api/sprechstunden` und `GET/POST /api/sprechstunden/{id}/eintraege` zusätzlich zur lesenden Einstiegsseite `GET /`. Tabelle `brsprech_eintraege` (id, sprechstunden_id, bereich, absender, kurzinhalt, aktion, digital, wichtig, created_at; Index auf sprechstunden_id).
 Der weitere fachliche Zielzustand ist in `README.md` und `ROADMAP.md` beschrieben.
 
 ## Fachvertrag

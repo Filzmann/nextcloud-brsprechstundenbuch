@@ -15,6 +15,15 @@ use OCA\BrSprechstundenbuch\Repository\SprechstundenStore;
  */
 final class SprechstundenService
 {
+    /** Konfigurierbare Bereiche der Sprechstunde (Spec: Post, Tel, E-Mail, Fax, Kopano, Besuch, TODOs). */
+    public const BEREICHE = ['post', 'tel', 'email', 'fax', 'kopano', 'besuch', 'todo'];
+
+    private const LIMITS = [
+        'absender' => 255,
+        'kurzinhalt' => 2000,
+        'aktion' => 255,
+    ];
+
     public function __construct(
         private SprechstundenAccessService $access,
         private SprechstundenStore $store,
@@ -45,9 +54,51 @@ final class SprechstundenService
         return $this->store->listForMember($memberUid);
     }
 
+    /** @param array<string, mixed> $data @return array<string, mixed> */
+    public function addEntry(string $memberUid, int $sprechstundenId, array $data): array
+    {
+        $this->assertOwnSprechstunde($memberUid, $sprechstundenId);
+        $bereich = $data['bereich'] ?? null;
+        if (!is_string($bereich) || !in_array($bereich, self::BEREICHE, true))
+        {
+            throw new InvalidArgumentException('Der Bereich ist nicht zulässig.');
+        }
+        $entry = ['bereich' => $bereich];
+        foreach (['absender', 'kurzinhalt', 'aktion'] as $field)
+        {
+            $value = $data[$field] ?? '';
+            if (!is_string($value) || strlen($value) > self::LIMITS[$field])
+            {
+                throw new InvalidArgumentException('Ein Feld ist ungültig oder zu lang.');
+            }
+            $entry[$field] = $value;
+        }
+        $entry['digital'] = (bool)($data['digital'] ?? true);
+        $entry['wichtig'] = (bool)($data['wichtig'] ?? false);
+        $entry['created_at'] = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+        return $this->store->insertEntry($sprechstundenId, $entry);
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function listEntries(string $memberUid, int $sprechstundenId): array
+    {
+        $this->assertOwnSprechstunde($memberUid, $sprechstundenId);
+        return $this->store->listEntriesForSprechstunde($sprechstundenId);
+    }
+
     private function assertBrMember(string $memberUid): void
     {
         if (!$this->access->isBrMember($memberUid))
+        {
+            throw new SprechstundenAccessDeniedException('Nur BR-Mitglieder dürfen Sprechstunden erfassen.');
+        }
+    }
+
+    private function assertOwnSprechstunde(string $memberUid, int $sprechstundenId): void
+    {
+        $this->assertBrMember($memberUid);
+        $sprechstunde = $this->store->getById($sprechstundenId);
+        if ($sprechstunde === null || ($sprechstunde['member_uid'] ?? null) !== $memberUid)
         {
             throw new SprechstundenAccessDeniedException('Nur BR-Mitglieder dürfen Sprechstunden erfassen.');
         }

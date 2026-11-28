@@ -37,7 +37,11 @@ final class PageController extends Controller
         {
             try
             {
-                $sprechstunden = $this->sprechstunden->listOwn($uid);
+                foreach ($this->sprechstunden->listOwn($uid) as $sprechstunde)
+                {
+                    $sprechstunde['eintraege'] = $this->sprechstunden->listEntries($uid, (int)$sprechstunde['id']);
+                    $sprechstunden[] = $sprechstunde;
+                }
                 $zugriff = true;
             }
             catch (SprechstundenAccessDeniedException)

@@ -11,6 +11,8 @@ namespace OCP\DB {
         public const BIGINT = 'bigint';
         public const STRING = 'string';
         public const DATETIME_IMMUTABLE = 'datetime_immutable';
+        public const TEXT = 'text';
+        public const BOOLEAN = 'boolean';
     }
 }
 
@@ -69,6 +71,19 @@ namespace {
     // Idempotenz: erneuter Lauf legt nichts doppelt an
     $migration->changeSchema(new class implements \OCP\Migration\IOutput {}, static fn() => $schema, []);
     if (count($schema->tables) !== 1 || count($table->columns) !== 4) throw new RuntimeException('Migration ist nicht idempotent.');
+
+    // Zweite Migration: Eintrags-Tabelle
+    $migration2 = new \OCA\BrSprechstundenbuch\Migration\Version000002Date202611280002();
+    $migration2->changeSchema(new class implements \OCP\Migration\IOutput {}, static fn() => $schema, []);
+    $entries = $schema->tables['brsprech_eintraege'] ?? throw new RuntimeException('Tabelle brsprech_eintraege fehlt.');
+    foreach (['id', 'sprechstunden_id', 'bereich', 'absender', 'kurzinhalt', 'aktion', 'digital', 'wichtig', 'created_at'] as $column) {
+        if (!isset($entries->columns[$column])) throw new RuntimeException('Spalte fehlt: ' . $column);
+    }
+    if (($entries->columns['sprechstunden_id']['options']['notnull'] ?? false) !== true) throw new RuntimeException('sprechstunden_id muss NOT NULL sein.');
+    if (($entries->columns['digital']['options']['notnull'] ?? false) !== true) throw new RuntimeException('digital muss NOT NULL mit Default sein.');
+    if (($entries->indices['brsprech_eintraege_sp'] ?? null) === null) throw new RuntimeException('Index auf sprechstunden_id fehlt.');
+    $migration2->changeSchema(new class implements \OCP\Migration\IOutput {}, static fn() => $schema, []);
+    if (count($entries->columns) !== 9) throw new RuntimeException('Zweite Migration ist nicht idempotent.');
 
     echo "InitialSchemaTest: OK\n";
 }

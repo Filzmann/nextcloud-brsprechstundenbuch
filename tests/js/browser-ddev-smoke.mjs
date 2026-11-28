@@ -32,6 +32,26 @@ export async function run(api) {
         if (createResult.status !== 201) {
             throw new Error(`Anlegen erwartet 201, got ${createResult.status}: ${createResult.body}`);
         }
+        const created = JSON.parse(createResult.body).sprechstunde
+        const entryResult = await api.evaluate(`(async () => {
+            const response = await fetch(OC.generateUrl('/apps/brsprechstundenbuch/api/sprechstunden/${created.id}/eintraege'), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'requesttoken': OC.requestToken },
+                body: JSON.stringify({ bereich: 'tel', absender: 'Browser-Smoke', kurzinhalt: 'Smoke-Eintrag', aktion: 'dokumentiert', digital: true, wichtig: true }),
+            });
+            return { status: response.status, body: await response.text() };
+        })()`);
+        if (entryResult.status !== 201) {
+            throw new Error(`Eintrag erwartet 201, got ${entryResult.status}: ${entryResult.body}`);
+        }
+        const entriesResult = await api.evaluate(`(async () => {
+            const response = await fetch(OC.generateUrl('/apps/brsprechstundenbuch/api/sprechstunden/${created.id}/eintraege'));
+            return { status: response.status, body: await response.text() };
+        })()`);
+        const entries = JSON.parse(entriesResult.body)
+        if (entriesResult.status !== 200 || !entries.eintraege.some(e => e.bereich === 'tel' && e.wichtig === true)) {
+            throw new Error(`Eintragsliste muss den angelegten Eintrag enthalten: ${entriesResult.body}`);
+        }
         const duplicateResult = await api.evaluate(`(async () => {
             const response = await fetch(OC.generateUrl('/apps/brsprechstundenbuch/api/sprechstunden'), {
                 method: 'POST',

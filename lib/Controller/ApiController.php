@@ -79,6 +79,48 @@ final class ApiController extends Controller
         }
     }
 
+    #[NoAdminRequired]
+    #[NoCSRFRequired]
+    public function listEntries(int $id): JSONResponse
+    {
+        $uid = $this->currentUid();
+        if ($uid === null)
+        {
+            return new JSONResponse(['error' => 'Nicht angemeldet.'], Http::STATUS_UNAUTHORIZED);
+        }
+        try
+        {
+            return new JSONResponse(['eintraege' => $this->sprechstunden->listEntries($uid, $id)]);
+        }
+        catch (SprechstundenAccessDeniedException $e)
+        {
+            return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_FORBIDDEN);
+        }
+    }
+
+    #[NoAdminRequired]
+    public function createEntry(int $id): JSONResponse
+    {
+        $uid = $this->currentUid();
+        if ($uid === null)
+        {
+            return new JSONResponse(['error' => 'Nicht angemeldet.'], Http::STATUS_UNAUTHORIZED);
+        }
+        try
+        {
+            $entry = $this->sprechstunden->addEntry($uid, $id, $this->request->getParams());
+            return new JSONResponse(['eintrag' => $entry], Http::STATUS_CREATED);
+        }
+        catch (SprechstundenAccessDeniedException $e)
+        {
+            return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_FORBIDDEN);
+        }
+        catch (InvalidArgumentException $e)
+        {
+            return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_UNPROCESSABLE_ENTITY);
+        }
+    }
+
     private function currentUid(): ?string
     {
         $user = $this->userSession->getUser();

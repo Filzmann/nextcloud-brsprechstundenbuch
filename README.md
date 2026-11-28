@@ -11,6 +11,12 @@ Sprechstundenberichte stehen für das Protokoll der folgenden Sitzung bereit.
 
 - **Seite**: `GET /` rendert die Einstiegsseite mit eigenen Sprechstunden (`PageController::index`, `templates/index.php`).
 - **Sprechstunden**: BR-Mitglieder legen pro Datum genau eine Sprechstunde an (`POST /api/sprechstunden`, CSRF-geschützt, 201/403/409/422) und listen ihre eigenen (`GET /api/sprechstunden`). Autorisierung serverseitig fail-closed über `flz_permission_matrix` V1 (`BrRoleSnapshotService` + BR-Mitgliedergruppe); ohne Provider keine Rechte. Tabelle `brsprech_sp` (Migration `Version000001Date202611280001`).
+- **Einträge**: Pro eigener Sprechstunde werden Einträge je Bereich erfasst
+  (`POST /api/sprechstunden/{id}/eintraege`, CSRF-geschützt; `GET` listet sie).
+  Felder: Bereich (post/tel/email/fax/kopano/besuch/todo), Absender/Beteiligte,
+  Kurzinhalt, Aktion/Ablage, digital/analog, wichtig. Fremde Sprechstunden-IDs
+  werden serverseitig mit 403 abgelehnt. Tabelle `brsprech_eintraege`
+  (Migration `Version000002Date202611280002`).
 - **Menü**: Standalone (OrgSuite inaktiv) registriert ein OCP-only `StandaloneNavigationListener` den Eintrag „BR-Sprechstundenbuch“ (Order 89); keine statische `<navigations>`-Deklaration in `info.xml`. Navigation erteilt keine Rechte.
 - **Datenschutz**: Der app-lokale Processing-Katalog `resources/privacy-processing.json` beschreibt die geplanten Verarbeitungen (`sprechstundenbuch_eintraege`, `einzelfaelle`) mit `PRIVACY-DECISION-REQUIRED` bei Rechtsgrundlage, Rechten und Retention; bis zur fachlichen Klärung werden keine personenbezogenen Daten persistiert. `PersonalDataProvider`/`PermissionProvider` sind mit der ersten persistierenden Fachfunktion umzusetzen (siehe `docs/architecture.md`).
 - **Lokalisierung**: Sichtbare Texte laufen über Nextcloud-l10n (deutsche Quelltexte markiert mit `t()`/`IL10N::t()`, Kataloge `l10n/en.*` und `l10n/en_GB.*` für Englisch, JS-Adapter `js/l10n.js`); ohne Katalogeintrag greift der deutsche Quelltext. Siehe [Lokalisierungsinventar](docs/l10n-inventory.md).

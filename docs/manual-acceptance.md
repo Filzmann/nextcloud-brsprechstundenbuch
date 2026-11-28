@@ -22,3 +22,5 @@ Version 1.0 – unausgefüllte Prüfvorschrift. Lokale Einträge besitzen keinen
 | SB-06 | Als BR-Mitglied (in der BR-Mitgliedergruppe der flz_organization-Definition): Formular „+ Sprechstunde anlegen“ sichtbar; Datum wählen, „Anlegen“ → 201, Eintrag erscheint in der Liste; erneutes Anlegen desselben Datums → 409 mit Fehlermeldung | [ ] | |
 | SB-07 | Als Nicht-BR-Mitglied: kein Formular, Seite zeigt „Kein Zugriff“; `GET /api/sprechstunden` liefert 403; `POST /api/sprechstunden` liefert 403 und legt nichts an | [ ] | |
 | SB-08 | Ohne aktivierte flz_permission_matrix (fail-closed): BR-Mitglied sieht „Kein Zugriff“, API liefert 403 | [ ] | |
+| SB-09 | Als BR-Mitglied: Eintrag in einer eigenen Sprechstunde erfassen (Bereich, Absender, Kurzinhalt, Aktion, digital, wichtig) → 201 und in der Tabelle sichtbar; `GET /api/sprechstunden/{id}/eintraege` listet ihn | [ ] | |
+| SB-10 | Fremde Sprechstunden-ID (anderes BR-Mitglied): `GET` und `POST` auf `/eintraege` liefern 403 und verändern nichts; ungültiger Bereich → 422 | [ ] | |
