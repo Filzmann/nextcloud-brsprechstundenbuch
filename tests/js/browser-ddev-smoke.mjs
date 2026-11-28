@@ -149,6 +149,45 @@ export async function run(api) {
         if (adminSet.status !== 200 || JSON.parse(adminSet.body).aktive_bereiche.length !== 7) {
             throw new Error(`Admin-Set erwartet 200 mit 7 Bereichen, got ${adminSet.status}: ${adminSet.body}`);
         }
+        // Manuelles Löschrecht: DELETE ohne CSRF-Token wird abgelehnt (412), mit Token 200 und kaskadiert
+        const deleteNoCsrf = await api.evaluate(`(async () => {
+            const response = await fetch(OC.generateUrl('/apps/brsprechstundenbuch/api/sprechstunden/${created.id}'), { method: 'DELETE' });
+            return { status: response.status, body: await response.text() };
+        })()`);
+        if (deleteNoCsrf.status !== 412) {
+            throw new Error(`DELETE ohne CSRF-Token erwartet 412, got ${deleteNoCsrf.status}: ${deleteNoCsrf.body}`);
+        }
+        const deleteResult = await api.evaluate(`(async () => {
+            const response = await fetch(OC.generateUrl('/apps/brsprechstundenbuch/api/sprechstunden/${created.id}'), {
+                method: 'DELETE',
+                headers: { 'requesttoken': OC.requestToken },
+            });
+            return { status: response.status, body: await response.text() };
+        })()`);
+        if (deleteResult.status !== 200) {
+            throw new Error(`DELETE erwartet 200, got ${deleteResult.status}: ${deleteResult.body}`);
+        }
+        const afterDeleteList = await api.evaluate(`(async () => {
+            const response = await fetch(OC.generateUrl('/apps/brsprechstundenbuch/api/sprechstunden'));
+            return { status: response.status, body: await response.text() };
+        })()`);
+        if (!JSON.parse(afterDeleteList.body).sprechstunden.every(s => s.id !== created.id)) {
+            throw new Error('Gelöschte Sprechstunde darf nicht mehr gelistet sein.');
+        }
+        const afterDeleteFaelle = await api.evaluate(`(async () => {
+            const response = await fetch(OC.generateUrl('/apps/brsprechstundenbuch/api/faelle'));
+            return { status: response.status, body: await response.text() };
+        })()`);
+        if (JSON.parse(afterDeleteFaelle.body).faelle.some(f => f.id === fall.id)) {
+            throw new Error('Zum gelöschten Sprechstunde gehörender Fall muss kaskadiert entfernt sein.');
+        }
+        // UI: nach Reload ist die gelöschte Sprechstunde samt Löschbutton nicht mehr gerendert
+        await api.evaluate(`window.location.reload()`);
+        await api.waitFor(`document.getElementById('brsprechstundenbuch-app') !== null`, 'App-Root rendert nach Reload');
+        const deleteButtonGone = await api.evaluate(`document.querySelector('.brsprech-loeschen[data-sp-id="${created.id}"]') === null`);
+        if (!deleteButtonGone) {
+            throw new Error('Löschbutton der gelöschten Sprechstunde darf nicht mehr rendern.');
+        }
     } else {
         if (listResult.status !== 403) {
             throw new Error(`Ohne BR-Mitgliedschaft erwartet 403, got ${listResult.status}: ${listResult.body}`);
