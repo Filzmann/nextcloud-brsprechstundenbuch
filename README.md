@@ -25,6 +25,15 @@ Sprechstundenberichte stehen für das Protokoll der folgenden Sitzung bereit.
 - PHP: `php tests/run.php` (Struktur-, L10N-Katalog- und Vertragstests).
 - JavaScript: `node tests/run-js.mjs` (Syntax-/Smoke-, Lokalisierungs- und Runtime-Verhaltenstests gegen gemockte DOM-Umgebung).
 
+Opt-in authentifizierter Browser-Smoke gegen die laufende DDEV-Umgebung (braucht
+laufendes DDEV und google-chrome auf dem Host):
+
+```bash
+FLZ_BROWSER_USER=admin FLZ_BROWSER_PASSWORD=admin FLZ_BROWSER_APP=brsprechstundenbuch \
+FLZ_BROWSER_FLOW="$PWD/tests/js/browser-ddev-smoke.mjs" \
+../scripts/browser-ddev-smoke.sh
+```
+
 ## Dokumentation
 
 - [Architektur](docs/architecture.md)
