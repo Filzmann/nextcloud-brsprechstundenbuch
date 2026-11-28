@@ -1,0 +1,64 @@
+<?php
+
+declare(strict_types=1);
+
+// Gemeinsame OCP-AppFramework-Stubs für Unit-Tests (guarded, damit pro Datei
+// eigene Spezial-Stubs weiterhin möglich bleiben).
+
+namespace OCP\AppFramework {
+    if (!class_exists(App::class)) {
+        class App {
+            public function __construct(protected string $appId, array $urlParams = []) {}
+        }
+    }
+    if (!class_exists(Controller::class)) {
+        abstract class Controller {
+            protected \OCP\IRequest $request;
+            public function __construct(string $appId, \OCP\IRequest $request) { $this->request = $request; }
+        }
+    }
+    if (!class_exists(Http::class)) {
+        final class Http {
+            public const STATUS_OK = 200;
+            public const STATUS_CREATED = 201;
+            public const STATUS_UNAUTHORIZED = 401;
+            public const STATUS_FORBIDDEN = 403;
+            public const STATUS_CONFLICT = 409;
+            public const STATUS_UNPROCESSABLE_ENTITY = 422;
+        }
+    }
+}
+
+namespace OCP\AppFramework\Http {
+    if (!class_exists(JSONResponse::class)) {
+        class JSONResponse {
+            public function __construct(private $data = [], private int $status = 200) {}
+            public function getData() { return $this->data; }
+            public function getStatus(): int { return $this->status; }
+        }
+    }
+    if (!class_exists(TemplateResponse::class)) {
+        class TemplateResponse {
+            public function __construct(private string $appId, private string $template, private array $params = []) {}
+            public function getParams(): array { return $this->params; }
+            public function getTemplateName(): string { return $this->template; }
+        }
+    }
+}
+
+namespace OCP\AppFramework\Bootstrap {
+    if (!interface_exists(IBootstrap::class)) { interface IBootstrap {} }
+    if (!interface_exists(IBootContext::class)) { interface IBootContext {} }
+    if (!interface_exists(IRegistrationContext::class)) { interface IRegistrationContext {} }
+}
+
+namespace OCP {
+    if (!class_exists(Util::class)) {
+        final class Util {
+            public static array $scripts = [];
+            public static array $styles = [];
+            public static function addScript(string $app, string $file): void { self::$scripts[] = $app . '/' . $file; }
+            public static function addStyle(string $app, string $file): void { self::$styles[] = $app . '/' . $file; }
+        }
+    }
+}

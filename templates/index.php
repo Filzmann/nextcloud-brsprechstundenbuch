@@ -2,7 +2,10 @@
 script('brsprechstundenbuch','l10n');
 script('brsprechstundenbuch','app');
 style('brsprechstundenbuch','app');
-$bereiche = ['post' => 'Post', 'tel' => 'Telefon', 'email' => 'E-Mail', 'fax' => 'Fax', 'kopano' => 'Kopano', 'besuch' => 'Besuch', 'todo' => 'TODOs'];
+$bereichLabels = ['post' => 'Post', 'tel' => 'Telefon', 'email' => 'E-Mail', 'fax' => 'Fax', 'kopano' => 'Kopano', 'besuch' => 'Besuch', 'todo' => 'TODOs'];
+$bereiche = [];
+foreach (($_['aktive_bereiche'] ?? array_keys($bereichLabels)) as $aktiv) { $bereiche[$aktiv] = $bereichLabels[$aktiv] ?? $aktiv; }
+$alleBereichLabels = $bereichLabels;
 $statusWerte = ['offen', 'in_bearbeitung', 'erledigt'];
 ?>
 <main id="brsprechstundenbuch-app" aria-labelledby="brsprechstundenbuch-title">
@@ -33,7 +36,7 @@ $statusWerte = ['offen', 'in_bearbeitung', 'erledigt'];
       <?php else: ?>
       <div class="table-scroll"><table><thead><tr><th><?php p($l->t('Bereich')); ?></th><th><?php p($l->t('Absender/Beteiligte')); ?></th><th><?php p($l->t('Kurzinhalt')); ?></th><th><?php p($l->t('Aktion/Ablage')); ?></th><th><?php p($l->t('Digital/Analog')); ?></th><th><?php p($l->t('Wichtig')); ?></th><th><span class="hidden-visually"><?php p($l->t('Zum Einzelfall')); ?></span></th></tr></thead><tbody>
         <?php foreach ($sprechstunde['eintraege'] as $eintrag): ?>
-        <tr><td><?php p($l->t($bereiche[$eintrag['bereich']] ?? (string)$eintrag['bereich'])); ?></td><td><?php p((string)$eintrag['absender']); ?></td><td><?php p((string)$eintrag['kurzinhalt']); ?></td><td><?php p((string)$eintrag['aktion']); ?></td><td><?php p($l->t($eintrag['digital'] ? 'digital' : 'analog')); ?></td><td><?php p($l->t($eintrag['wichtig'] ? 'Ja' : 'Nein')); ?></td><td><button type="button" class="brsprech-zum-fall" data-sp-id="<?php p((int)$sprechstunde['id']); ?>" data-entry-id="<?php p((int)$eintrag['id']); ?>"><?php p($l->t('Zum Einzelfall')); ?></button></td></tr>
+        <tr><td><?php p($l->t($alleBereichLabels[$eintrag['bereich']] ?? (string)$eintrag['bereich'])); ?></td><td><?php p((string)$eintrag['absender']); ?></td><td><?php p((string)$eintrag['kurzinhalt']); ?></td><td><?php p((string)$eintrag['aktion']); ?></td><td><?php p($l->t($eintrag['digital'] ? 'digital' : 'analog')); ?></td><td><?php p($l->t($eintrag['wichtig'] ? 'Ja' : 'Nein')); ?></td><td><button type="button" class="brsprech-zum-fall" data-sp-id="<?php p((int)$sprechstunde['id']); ?>" data-entry-id="<?php p((int)$eintrag['id']); ?>"><?php p($l->t('Zum Einzelfall')); ?></button></td></tr>
         <?php endforeach; ?>
       </tbody></table></div>
       <?php endif; ?>

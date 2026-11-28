@@ -11,10 +11,12 @@ namespace OCP {
 namespace {
     require_once dirname(__DIR__) . '/bootstrap.php';
 
+    use OCA\BrSprechstundenbuch\Service\BereichsKonfigurationService;
     use OCA\BrSprechstundenbuch\Service\BrRoleGateway;
     use OCA\BrSprechstundenbuch\Service\SprechstundenAccessDeniedException;
     use OCA\BrSprechstundenbuch\Service\SprechstundenAccessService;
     use OCA\BrSprechstundenbuch\Service\SprechstundenService;
+    use OCA\BrSprechstundenbuch\Tests\Support\FakeAppConfig;
     use OCA\BrSprechstundenbuch\Tests\Support\InMemorySprechstundenStore;
     use OCA\FlzPermissionMatrix\PublicApi\V1\BrRoleSnapshot;
     use OCP\IGroupManager;
@@ -27,7 +29,7 @@ namespace {
     $groups = new class implements IGroupManager {
         public function isInGroup($uid, $gid): bool { return in_array($uid, ['alice', 'bob'], true) && $gid === 'br-mitglieder'; }
     };
-    $service = new SprechstundenService(new SprechstundenAccessService($gateway, $groups), $store = new InMemorySprechstundenStore());
+    $service = new SprechstundenService(new SprechstundenAccessService($gateway, $groups), $store = new InMemorySprechstundenStore(), new BereichsKonfigurationService(new FakeAppConfig()));
     $sp = $service->create('alice', '2026-11-30');
     $spBob = $service->create('bob', '2026-12-05');
 
@@ -69,7 +71,7 @@ namespace {
     $groupsMallory = new class implements IGroupManager {
         public function isInGroup($uid, $gid): bool { return false; }
     };
-    $serviceMallory = new SprechstundenService(new SprechstundenAccessService($gateway, $groupsMallory), $store);
+    $serviceMallory = new SprechstundenService(new SprechstundenAccessService($gateway, $groupsMallory), $store, new BereichsKonfigurationService(new FakeAppConfig()));
     foreach (['listFaelle', 'listAllFaelle'] as $method) {
         try {
             $method === 'listFaelle' ? $serviceMallory->listFaelle('mallory', (int)$sp['id']) : $serviceMallory->listAllFaelle('mallory');

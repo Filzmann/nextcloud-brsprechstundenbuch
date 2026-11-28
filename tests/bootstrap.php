@@ -20,3 +20,5 @@ spl_autoload_register(static function (string $class) use ($appRoot, $workspaceR
         return;
     }
 });
+
+require_once $appRoot . '/tests/stubs/OCP/AppFramework.php';

@@ -1,6 +1,14 @@
 OC.L10N.register(
     "brsprechstundenbuch",
     {
+  "Aktive Bereiche der Sprechstunde. Deaktivierte Bereiche können nicht neu erfasst werden; bereits erfasste Einträge bleiben sichtbar.":"Active areas of the consultation hour. Deactivated areas can no longer be recorded; existing entries remain visible.",
+  "Bereiche konnten nicht gespeichert werden.":"Areas could not be saved.",
+  "Bereiche gespeichert.":"Areas saved.",
+  "Bereiche speichern":"Save areas",
+  "Aktive Bereiche":"Active areas",
+  "Die Bereichsliste fehlt oder ist ungültig.":"The area list is missing or invalid.",
+  "Nur Nextcloud-Admins dürfen die Bereichskonfiguration ändern.":"Only Nextcloud admins may change the area configuration.",
+  "Mindestens ein Bereich muss aktiv bleiben.":"At least one area must remain active.",
   "Status konnte nicht geändert werden.":"The status could not be changed.",
   "Einzelfall konnte nicht gespeichert werden.":"The individual case could not be saved.",
   "Status aktualisiert.":"Status updated.",

@@ -26,8 +26,9 @@ Noch offen vor weiterer fachlicher Umsetzung:
   (`brsprech_eintraege`) und Einzelfall-Akte (`brsprech_faelle`, extra Tab, Status-
   maschine mit Übergangsprüfung) sind umgesetzt. Noch offen: konfigurierbare
   Bereichs-Vorgaben (Admin-Setting), Sprechstundenberichte.
-- **Konfigurierbare Bereiche**: Admin-Setting, welche Bereiche aktiv sind; Default
-  und Deaktivierungsfolgen fachlich festlegen.
+- **Konfigurierbare Bereiche**: umgesetzt (v0.1.0-dev.5) — Admin-Setting in eigener
+  Admin-Section, Default alle 7; Deaktivierungsfolge: neue Einträge des Bereichs
+  werden mit 422 abgelehnt, bestehende Einträge bleiben sichtbar.
 - **Berechtigungsvertrag**: BR-Mitgliedschaft fail-closed über
   `flz_permission_matrix` PublicApi V1 (`BrRoleSnapshotService`); Trennung eigene vs.
   fremde Sprechstunden und Einzelfälle; eigener `PermissionProvider` samt Negativtests.

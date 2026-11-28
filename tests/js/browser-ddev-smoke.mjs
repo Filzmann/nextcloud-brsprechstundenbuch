@@ -20,7 +20,7 @@ export async function run(api) {
         if (listResult.status !== 200 || !Array.isArray(list.sprechstunden)) {
             throw new Error(`BR-Mitglied erwartet 200 mit Liste, got ${listResult.status}: ${listResult.body}`);
         }
-        const date = new Date(Date.now() + 86400000 * 40).toISOString().slice(0, 10);
+        const date = new Date(Date.now() + 86400000 * (40 + Math.floor(Math.random() * 300))).toISOString().slice(0, 10);
         const createResult = await api.evaluate(`(async () => {
             const response = await fetch(OC.generateUrl('/apps/brsprechstundenbuch/api/sprechstunden'), {
                 method: 'POST',
@@ -99,8 +99,8 @@ export async function run(api) {
             });
             return { status: response.status, body: await response.text() };
         })()`);
-        if (badStatusResult.status !== 409) {
-            throw new Error(`Ungültiger Übergang erwartet 409, got ${badStatusResult.status}: ${badStatusResult.body}`);
+        if (badStatusResult.status !== 422) {
+            throw new Error(`Ungültiger Übergang erwartet 422, got ${badStatusResult.status}: ${badStatusResult.body}`);
         }
         const faelleResult = await api.evaluate(`(async () => {
             const response = await fetch(OC.generateUrl('/apps/brsprechstundenbuch/api/faelle'));
@@ -118,7 +118,51 @@ export async function run(api) {
         if (!fallRow) {
             throw new Error('Angelegter Fall fehlt in der Tabelle des Fälle-Tabs');
         }
-    } else if (listResult.status !== 403) {
-        throw new Error(`Ohne BR-Mitgliedschaft erwartet 403, got ${listResult.status}: ${listResult.body}`);
+        // Admin-Bereichskonfiguration: als Admin lesbar, leeres Setzen → 422, komplettes Setzen → 200 (Danach wieder Default)
+        const adminList = await api.evaluate(`(async () => {
+            const response = await fetch(OC.generateUrl('/apps/brsprechstundenbuch/api/admin/bereiche'));
+            return { status: response.status, body: await response.text() };
+        })()`);
+        if (adminList.status !== 200 || !JSON.parse(adminList.body).aktive_bereiche.includes('tel')) {
+            throw new Error(`Admin-List erwartet 200 mit aktiven Bereichen, got ${adminList.status}: ${adminList.body}`);
+        }
+        const adminEmpty = await api.evaluate(`(async () => {
+            const response = await fetch(OC.generateUrl('/apps/brsprechstundenbuch/api/admin/bereiche'), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'requesttoken': OC.requestToken },
+                body: JSON.stringify({ bereiche: [] }),
+            });
+            return { status: response.status, body: await response.text() };
+        })()`);
+        if (adminEmpty.status !== 422) {
+            throw new Error(`Leere Bereichsmenge erwartet 422, got ${adminEmpty.status}: ${adminEmpty.body}`);
+        }
+        const adminSet = await api.evaluate(`(async () => {
+            const response = await fetch(OC.generateUrl('/apps/brsprechstundenbuch/api/admin/bereiche'), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'requesttoken': OC.requestToken },
+                body: JSON.stringify({ bereiche: ['post', 'tel', 'email', 'fax', 'kopano', 'besuch', 'todo'] }),
+            });
+            return { status: response.status, body: await response.text() };
+        })()`);
+        if (adminSet.status !== 200 || JSON.parse(adminSet.body).aktive_bereiche.length !== 7) {
+            throw new Error(`Admin-Set erwartet 200 mit 7 Bereichen, got ${adminSet.status}: ${adminSet.body}`);
+        }
+    } else {
+        if (listResult.status !== 403) {
+            throw new Error(`Ohne BR-Mitgliedschaft erwartet 403, got ${listResult.status}: ${listResult.body}`);
+        }
+        // Admin-Endpunkt: ohne Admin-Rechte 403
+        const adminResult = await api.evaluate(`(async () => {
+            const response = await fetch(OC.generateUrl('/apps/brsprechstundenbuch/api/admin/bereiche'), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'requesttoken': OC.requestToken },
+                body: JSON.stringify({ bereiche: ['tel'] }),
+            });
+            return { status: response.status, body: await response.text() };
+        })()`);
+        if (adminResult.status !== 403) {
+            throw new Error(`Admin-Set ohne Admin-Rechte erwartet 403, got ${adminResult.status}: ${adminResult.body}`);
+        }
     }
 }

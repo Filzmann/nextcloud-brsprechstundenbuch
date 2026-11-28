@@ -1,0 +1,33 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OCP {
+    if (!interface_exists(IAppConfig::class)) {
+        interface IAppConfig {
+            public function getValueString(string $app, string $key, string $default = ''): string;
+            public function setValueString(string $app, string $key, string $value): void;
+        }
+    }
+}
+
+namespace OCA\BrSprechstundenbuch\Tests\Support {
+    use OCP\IAppConfig;
+
+    /** In-Memory-AppConfig für Tests. */
+    final class FakeAppConfig implements IAppConfig
+    {
+        /** @var array<string, string> */
+        public array $values = [];
+
+        public function getValueString(string $app, string $key, string $default = ''): string
+        {
+            return $this->values[$app . '/' . $key] ?? $default;
+        }
+
+        public function setValueString(string $app, string $key, string $value): void
+        {
+            $this->values[$app . '/' . $key] = $value;
+        }
+    }
+}
