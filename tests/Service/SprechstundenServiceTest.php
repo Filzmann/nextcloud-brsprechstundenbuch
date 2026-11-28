@@ -47,7 +47,7 @@ namespace {
     if (($created['member_uid'] ?? null) !== 'alice' || ($created['sprechstunde_date'] ?? null) !== '2026-11-30' || !isset($created['id'])) {
         throw new RuntimeException('Angelegte Sprechstunde ist nicht korrekt persistiert.');
     }
-    if (count($service->listOwn('alice')) !== 1) {
+    if (count($service->listVisible('alice')) !== 1) {
         throw new RuntimeException('Eigene Sprechstunde fehlt in der Liste.');
     }
 
@@ -61,7 +61,7 @@ namespace {
         throw new RuntimeException('Eine abgelehnte Aktion hat Daten verändert.');
     }
     try {
-        $service->listOwn('mallory');
+        $service->listVisible('mallory');
         throw new RuntimeException('Nicht-Mitglied darf keine Sprechstunden liste.');
     } catch (SprechstundenAccessDeniedException) {
     }
@@ -97,9 +97,15 @@ namespace {
         throw new RuntimeException('Duplikat hat Daten verändert.');
     }
 
+    // Entscheidung 28.11.2026: Alle BR-Mitglieder sehen alle Sprechstunden
+    $store->insert(['member_uid' => 'bob', 'sprechstunde_date' => '2026-12-05', 'created_at' => 'now']);
+    if (count($service->listVisible('alice')) !== 2) {
+        throw new RuntimeException('BR-Mitglied muss alle Sprechstunden sehen.');
+    }
+
     // Grenzfall: anderer Tag ist erlaubt; fremde Mitgliedschaft allein reicht nicht (andere Gruppe)
     $service->create('alice', '2026-12-01');
-    if (count($store->rows) !== 2) {
+    if (count($store->rows) !== 3) { // alice 2026-11-30 + alice 2026-12-01 + bob 2026-12-05
         throw new RuntimeException('Zweite Sprechstunde an anderem Tag fehlt.');
     }
     $serviceOtherGroup = $serviceWith($validSnapshot, [['bob', 'andere-gruppe']], $store);

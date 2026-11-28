@@ -21,8 +21,9 @@ Der weitere fachliche Zielzustand ist in `README.md` und `ROADMAP.md` beschriebe
   E-Mail, Status, Betriebszugehörigkeit, Einsätze (aktuell/evtl. alt),
   Büro, Einsatzbegleitung, Thema/Fragestellung, Information, bisherige
   Maßnahmen, Bookmarks, Maßnahmen, weiterleiten an, übergeben an.
-- **Sprechstundenberichte** stellen die erfassten Einträge für das Protokoll
-  der folgenden BR-Sitzung bereit.
+- **Sprechstundenberichte** werden als vorausgefüllte (Sub-)TOPs unter „Bericht
+  aus den Sprechstunden“ in brtop für die Sitzung nach der Sprechstunde übergeben
+  (Entscheidung 28.11.2026; Cross-App-Vertrag folgt).
 
 ## Runtime- und Navigationsvertrag
 

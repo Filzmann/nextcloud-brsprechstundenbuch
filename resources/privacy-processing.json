@@ -29,36 +29,36 @@
       "recipients": [
         {
           "category": "BR-Mitglieder",
-          "allowed_disclosures": ["Sprechstundenberichte der eigenen Sprechstunden für Sitzungsprotokolle"],
-          "conditions": ["Serverseitige BR-Rollenprüfung über flz_permission_matrix PublicApi V1", "fail-closed ohne Provider"]
+          "allowed_disclosures": [
+            "Sprechstundenberichte der eigenen Sprechstunden für Sitzungsprotokolle"
+          ],
+          "conditions": [
+            "Serverseitige BR-Rollenprüfung über flz_permission_matrix PublicApi V1",
+            "fail-closed ohne Provider"
+          ]
         }
       ],
       "data_sources": [
         "Manuelle Erfassung durch das BR-Mitglied während der Sprechstunde",
         "Keine Übernahme aus Fremdsystemen"
       ],
-      "legal_basis": {
-        "status": "PRIVACY-DECISION-REQUIRED",
-        "affected_data": "Personenbezug über Absender/Beteiligte der Sprechstunden-Einträge",
-        "planned_processing": "Dokumentation von Sprechstunden zur Betriebsratsarbeit",
-        "missing_decision": "Rechtsgrundlage (z. B. Mitbestimmungsrecht nach BetrVG und DSGVO)",
-        "reason": "Die fachliche und rechtliche Einordnung der Sprechstundendokumentation ist noch nicht entschieden.",
-        "technical_impact": "Der Katalog behauptet keine freigegebene Rechtsgrundlage; bis zur Klärung wird nichts Personenbezogenes persistiert.",
-        "privacy_preserving_alternative": "Bis zur Entscheidung nur nicht-personenbezogene Platzhalter; Pseudonymisierung der Beteiligten prüfen.",
-        "responsible_party": "Datenschutzbeauftragte",
-        "blocking": true
-      },
+      "legal_basis": [
+        "Art. 6 Abs. 1 lit. c DSGVO — rechtliche Verpflichtung (fachliche Entscheidung Simon, 28.11.2026): Die Dokumentation der BR-Sprechstunden ist Teil der Mitbestimmung nach BetrVG; die Erfassung ist zur Erfüllung der gesetzlichen Aufgabe des Betriebsrats erforderlich.",
+        "Erforderlichkeit: Nur die zur Dokumentation erforderlichen Angaben (Absender/Beteiligte, Kurzinhalt, Aktion/Ablage) werden erfasst; die konfigurierbaren Bereiche begrenzen den Umfang auf das fachlich Erforderliche."
+      ],
       "retention": {
-        "policy_id": "review_on_scope_change",
-        "trigger": "Erste persistierende Fachfunktion und jede Scopeänderung",
-        "duration_or_deadline": "Review-Pflicht; endgültige Frist fachlich zu entscheiden (PRIVACY-DECISION-REQUIRED)",
-        "action": "review",
+        "policy_id": "amtszeitende_plus_eins_jahr",
+        "trigger": "Ende der BR-Amtszeit des erfassenden Mitglieds (Ende der Mitgliedschaft in der BR-Mitgliedergruppe)",
+        "duration_or_deadline": "Löschung 1 Jahr nach Amtszeitende (fachliche Entscheidung Simon, 28.11.2026)",
+        "action": "delete",
         "conditions_or_holds": [
-          "Bis zur fachlichen Festlegung werden keine personenbezogenen Einträge persistiert."
+          "Technische Umsetzung (Prüfung der Gruppenmitgliedschaft mit Lösch-Job) folgt mit der Retention-Vertical; bis dahin manuelles Review."
         ]
       },
       "logging": {
-        "audit_requirements": ["Änderungen an Einträgen müssen ohne Kurzinhalte protokollierbar sein"],
+        "audit_requirements": [
+          "Änderungen an Einträgen müssen ohne Kurzinhalte protokollierbar sein"
+        ],
         "personal_data_policy": "Keine Kurzinhalte, Namen oder Kontaktdaten in Standardlogs."
       },
       "backup": {
@@ -87,14 +87,36 @@
       },
       "exports_and_reports": {
         "article_15_relevance": "Subjectgebundene Auskunft über den app-eigenen PersonalDataProvider, sobald dieser mit der ersten Fachfunktion umgesetzt ist; die App bleibt Source of Truth ihrer Daten.",
-        "other_outputs": ["Sprechstundenbericht für das Protokoll der folgenden BR-Sitzung"],
+        "other_outputs": [
+          "Sprechstundenbericht: vorausgefüllte (Sub-)TOPs unter „Bericht aus den Sprechstunden“ in brtop — Sitzung nach der Sprechstunde (fachliche Entscheidung Simon, 28.11.2026; Cross-App-Vertrag folgt)"
+        ],
         "minimization": "Berichte enthalten nur die für das Sitzungsprotokoll erforderlichen Einträge; keine pauschalen Datenexporte."
       },
       "data_subject_rights": {
         "article_15": "Subjectgebundene Auskunft über den app-eigenen PersonalDataProvider (ab erster Fachfunktion).",
         "rectification": "Berichtigung erfolgt in der fachlich zuständigen App (brsprechstundenbuch).",
-        "restriction": {"status": "PRIVACY-DECISION-REQUIRED", "affected_data": "Sprechstunden-Einträge mit Personenbezug", "planned_processing": "Einschränkung der Verarbeitung", "missing_decision": "Einschränkungspfad nicht definiert.", "reason": "Fachlich zu klären.", "technical_impact": "Kein Einschränkungsmechanismus umgesetzt.", "privacy_preserving_alternative": "Eintrag als wichtig markieren und Berichtsteil manuell kürzen.", "responsible_party": "Datenschutzbeauftragte", "blocking": true},
-        "erasure_or_anonymization": {"status": "PRIVACY-DECISION-REQUIRED", "affected_data": "Sprechstunden-Einträge mit Personenbezug", "planned_processing": "Löschung/Anonymisierung", "missing_decision": "Löschfrist und -verfahren nicht entschieden.", "reason": "Retention-Entscheidung steht aus.", "technical_impact": "Kein automatisches Lösch-Gate umgesetzt.", "privacy_preserving_alternative": "Manuelles Entfernen einzelner Einträge durch Berechtigte.", "responsible_party": "Datenschutzbeauftragte", "blocking": true}
+        "restriction": {
+          "status": "PRIVACY-DECISION-REQUIRED",
+          "affected_data": "Sprechstunden-Einträge mit Personenbezug",
+          "planned_processing": "Einschränkung der Verarbeitung",
+          "missing_decision": "Einschränkungspfad nicht definiert.",
+          "reason": "Fachlich zu klären.",
+          "technical_impact": "Kein Einschränkungsmechanismus umgesetzt.",
+          "privacy_preserving_alternative": "Eintrag als wichtig markieren und Berichtsteil manuell kürzen.",
+          "responsible_party": "Datenschutzbeauftragte",
+          "blocking": true
+        },
+        "erasure_or_anonymization": {
+          "status": "PRIVACY-DECISION-REQUIRED",
+          "affected_data": "Sprechstunden-Einträge mit Personenbezug",
+          "planned_processing": "Löschung/Anonymisierung",
+          "missing_decision": "Löschfrist und -verfahren nicht entschieden.",
+          "reason": "Retention-Entscheidung steht aus.",
+          "technical_impact": "Kein automatisches Lösch-Gate umgesetzt.",
+          "privacy_preserving_alternative": "Manuelles Entfernen einzelner Einträge durch Berechtigte.",
+          "responsible_party": "Datenschutzbeauftragte",
+          "blocking": true
+        }
       },
       "international_transfers": "Die App übermittelt selbst keine Daten an Drittländer.",
       "automated_decisions": "Keine automatisierte Entscheidung mit rechtlicher oder vergleichbar erheblicher Wirkung.",
@@ -103,7 +125,12 @@
         "BR-Rollen ausschließlich über flz_permission_matrix PublicApi V1, fail-closed ohne Provider",
         "Konfigurierbare Bereiche begrenzen die erfassten Daten auf das fachlich Erforderliche"
       ],
-      "systems": ["Nextcloud", "brsprechstundenbuch", "flz_permission_matrix (BR-Rollen, read-only)", "flz_data_protection (Provider-Events)"]
+      "systems": [
+        "Nextcloud",
+        "brsprechstundenbuch",
+        "flz_permission_matrix (BR-Rollen, read-only)",
+        "flz_data_protection (Provider-Events)"
+      ]
     },
     {
       "processing_id": "einzelfaelle",
@@ -127,35 +154,36 @@
       "recipients": [
         {
           "category": "BR-Mitglieder mit Einzelfall-Zugriff",
-          "allowed_disclosures": ["Einzelfall-Akte im Rahmen der Betriebsratsarbeit"],
-          "conditions": ["Serverseitige Rechteprüfung", "keine Weitergabe außerhalb des Betriebsrats ohne Entscheidung"]
+          "allowed_disclosures": [
+            "Einzelfall-Akte im Rahmen der Betriebsratsarbeit"
+          ],
+          "conditions": [
+            "Serverseitige Rechteprüfung",
+            "keine Weitergabe außerhalb des Betriebsrats ohne Entscheidung"
+          ]
         }
       ],
       "data_sources": [
         "Manuelle Anlage aus einem Sprechstunden-Eintrag heraus"
       ],
-      "legal_basis": {
-        "status": "PRIVACY-DECISION-REQUIRED",
-        "affected_data": "Kontaktdaten und Angaben der ratsuchenden Person im Einzelfall",
-        "planned_processing": "Einzelfallverfolgung zur Betriebsratsarbeit",
-        "missing_decision": "Rechtsgrundlage und zulässiger Umfang der Einzelfall-Akte",
-        "reason": "Einzelfälle enthalten besonders schützenswerte Angaben; fachliche Klärung erforderlich.",
-        "technical_impact": "Der Katalog behauptet keine freigegebene Rechtsgrundlage.",
-        "privacy_preserving_alternative": "Bis zur Klärung keine Einzelfälle mit Klarnamen/Kontaktdaten persistieren.",
-        "responsible_party": "Datenschutzbeauftragte",
-        "blocking": true
-      },
+      "legal_basis": [
+        "Art. 6 Abs. 1 lit. c DSGVO — rechtliche Verpflichtung (fachliche Entscheidung Simon, 28.11.2026): Die Dokumentation der BR-Sprechstunden ist Teil der Mitbestimmung nach BetrVG; die Erfassung ist zur Erfüllung der gesetzlichen Aufgabe des Betriebsrats erforderlich.",
+        "Erforderlichkeit: Nur die zur Dokumentation erforderlichen Angaben (Absender/Beteiligte, Kurzinhalt, Aktion/Ablage) werden erfasst; die konfigurierbaren Bereiche begrenzen den Umfang auf das fachlich Erforderliche.",
+        "Einzelfälle dokumentieren individuelle Beratungsfälle; der Umfang bleibt auf die Felder der Einzelfall-Vorlage beschränkt."
+      ],
       "retention": {
-        "policy_id": "review_on_scope_change",
-        "trigger": "Erste persistierende Einzelfall-Funktion und jede Scopeänderung",
-        "duration_or_deadline": "Review-Pflicht; endgültige Frist fachlich zu entscheiden (PRIVACY-DECISION-REQUIRED)",
-        "action": "review",
+        "policy_id": "amtszeitende_plus_eins_jahr",
+        "trigger": "Ende der BR-Amtszeit des erfassenden Mitglieds (Ende der Mitgliedschaft in der BR-Mitgliedergruppe)",
+        "duration_or_deadline": "Löschung 1 Jahr nach Amtszeitende (fachliche Entscheidung Simon, 28.11.2026)",
+        "action": "delete",
         "conditions_or_holds": [
-          "Bis zur fachlichen Festlegung werden keine Einzelfälle persistiert."
+          "Technische Umsetzung (Prüfung der Gruppenmitgliedschaft mit Lösch-Job) folgt mit der Retention-Vertical; bis dahin manuelles Review."
         ]
       },
       "logging": {
-        "audit_requirements": ["Zugriffe auf Einzelfall-Akten müssen ohne Akteninhalte protokollierbar sein"],
+        "audit_requirements": [
+          "Zugriffe auf Einzelfall-Akten müssen ohne Akteninhalte protokollierbar sein"
+        ],
         "personal_data_policy": "Keine Akteninhalte in Standardlogs."
       },
       "backup": {
@@ -184,14 +212,36 @@
       },
       "exports_and_reports": {
         "article_15_relevance": "Subjectgebundene Auskunft über den app-eigenen PersonalDataProvider, sobald umgesetzt.",
-        "other_outputs": ["Kein Export von Einzelfällen vorgesehen; Berichtauszug nur nach fachlicher Entscheidung"],
+        "other_outputs": [
+          "Kein Export von Einzelfällen vorgesehen; Berichtauszug nur nach fachlicher Entscheidung"
+        ],
         "minimization": "Kein pauschaler Export von Einzelfall-Akten."
       },
       "data_subject_rights": {
         "article_15": "Subjectgebundene Auskunft über den app-eigenen PersonalDataProvider (ab erster Fachfunktion).",
         "rectification": "Berichtigung in der fachlich zuständigen App.",
-        "restriction": {"status": "PRIVACY-DECISION-REQUIRED", "affected_data": "Einzelfall-Akten", "planned_processing": "Einschränkung", "missing_decision": "Einschränkungspfad nicht definiert.", "reason": "Fachlich zu klären.", "technical_impact": "Kein Einschränkungsmechanismus umgesetzt.", "privacy_preserving_alternative": "Kein Export ohne Entscheidung.", "responsible_party": "Datenschutzbeauftragte", "blocking": true},
-        "erasure_or_anonymization": {"status": "PRIVACY-DECISION-REQUIRED", "affected_data": "Einzelfall-Akten", "planned_processing": "Löschung/Anonymisierung", "missing_decision": "Löschfrist nicht entschieden.", "reason": "Retention-Entscheidung steht aus.", "technical_impact": "Kein automatisches Lösch-Gate umgesetzt.", "privacy_preserving_alternative": "Manuelles Löschen durch Berechtigte.", "responsible_party": "Datenschutzbeauftragte", "blocking": true}
+        "restriction": {
+          "status": "PRIVACY-DECISION-REQUIRED",
+          "affected_data": "Einzelfall-Akten",
+          "planned_processing": "Einschränkung",
+          "missing_decision": "Einschränkungspfad nicht definiert.",
+          "reason": "Fachlich zu klären.",
+          "technical_impact": "Kein Einschränkungsmechanismus umgesetzt.",
+          "privacy_preserving_alternative": "Kein Export ohne Entscheidung.",
+          "responsible_party": "Datenschutzbeauftragte",
+          "blocking": true
+        },
+        "erasure_or_anonymization": {
+          "status": "PRIVACY-DECISION-REQUIRED",
+          "affected_data": "Einzelfall-Akten",
+          "planned_processing": "Löschung/Anonymisierung",
+          "missing_decision": "Löschfrist nicht entschieden.",
+          "reason": "Retention-Entscheidung steht aus.",
+          "technical_impact": "Kein automatisches Lösch-Gate umgesetzt.",
+          "privacy_preserving_alternative": "Manuelles Löschen durch Berechtigte.",
+          "responsible_party": "Datenschutzbeauftragte",
+          "blocking": true
+        }
       },
       "international_transfers": "Die App übermittelt selbst keine Daten an Drittländer.",
       "automated_decisions": "Keine automatisierte Entscheidung mit rechtlicher oder vergleichbar erheblicher Wirkung.",
@@ -200,7 +250,10 @@
         "Kein Zugriff durch native Nextcloud-Admins ohne gesonderten app-lokalen Freigabevertrag",
         "Keine Drittanbieter- oder Drittlandübermittlung"
       ],
-      "systems": ["Nextcloud", "brsprechstundenbuch"]
+      "systems": [
+        "Nextcloud",
+        "brsprechstundenbuch"
+      ]
     }
   ]
 }

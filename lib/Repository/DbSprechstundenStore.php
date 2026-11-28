@@ -64,6 +64,18 @@ final class DbSprechstundenStore implements SprechstundenStore
         return array_map(fn(array $row): array => $this->normalize($row), $rows);
     }
 
+    public function listAll(): array
+    {
+        $qb = $this->db->getQueryBuilder();
+        $rows = $qb->select('id', 'member_uid', 'sprechstunde_date', 'created_at')
+            ->from(self::TABLE)
+            ->orderBy('sprechstunde_date', 'DESC')
+            ->addOrderBy('id', 'DESC')
+            ->executeQuery()
+            ->fetchAllAssociative();
+        return array_map(fn(array $row): array => $this->normalize($row), $rows);
+    }
+
     public function getById(int $id): ?array
     {
         $qb = $this->db->getQueryBuilder();

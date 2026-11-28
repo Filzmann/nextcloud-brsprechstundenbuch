@@ -10,6 +10,7 @@ Sprechstundenberichte stehen für das Protokoll der folgenden Sitzung bereit.
 ## Aktueller Stand
 
 - **Seite**: `GET /` rendert die Einstiegsseite mit eigenen Sprechstunden (`PageController::index`, `templates/index.php`).
+- **Sichtbarkeit**: Alle BR-Mitglieder sehen alle Sprechstunden und Einträge; das Schreiben von Einträgen bleibt auf die eigene Sprechstunde beschränkt (Entscheidung 28.11.2026).
 - **Sprechstunden**: BR-Mitglieder legen pro Datum genau eine Sprechstunde an (`POST /api/sprechstunden`, CSRF-geschützt, 201/403/409/422) und listen ihre eigenen (`GET /api/sprechstunden`). Autorisierung serverseitig fail-closed über `flz_permission_matrix` V1 (`BrRoleSnapshotService` + BR-Mitgliedergruppe); ohne Provider keine Rechte. Tabelle `brsprech_sp` (Migration `Version000001Date202611280001`).
 - **Einträge**: Pro eigener Sprechstunde werden Einträge je Bereich erfasst
   (`POST /api/sprechstunden/{id}/eintraege`, CSRF-geschützt; `GET` listet sie).

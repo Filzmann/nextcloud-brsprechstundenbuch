@@ -37,7 +37,7 @@ final class PageController extends Controller
         {
             try
             {
-                foreach ($this->sprechstunden->listOwn($uid) as $sprechstunde)
+                foreach ($this->sprechstunden->listVisible($uid) as $sprechstunde)
                 {
                     $sprechstunde['eintraege'] = $this->sprechstunden->listEntries($uid, (int)$sprechstunde['id']);
                     $sprechstunden[] = $sprechstunde;

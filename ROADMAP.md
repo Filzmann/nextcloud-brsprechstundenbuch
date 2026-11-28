@@ -5,7 +5,22 @@ Bereichen (Post, Telefon, E-Mail, Fax, Kopano, Besuch, TODOs), Absender/Beteilig
 Kurzinhalt, Aktion/Ablage (digital/analog), Wichtig-Markierung, Einzelfällen
 (extra Tab) und Sprechstundenberichten für die folgende Sitzung.
 
-Noch offen vor fachlicher Umsetzung:
+Fachliche Entscheidungen vom 28.11.2026 (Simon):
+
+- **Rechtsgrundlage**: Art. 6 Abs. 1 lit. c DSGVO (rechtliche Verpflichtung aus
+  BetrVG/Mitbestimmung) für Einträge und Einzelfälle — im Katalog eingetragen.
+- **Retention**: Löschung 1 Jahr nach Ende der BR-Amtszeit des erfassenden
+  Mitglieds (delete); technische Umsetzung (Gruppenmitgliedschaft + Lösch-Job)
+  folgt als eigene Vertical.
+- **Sichtbarkeit**: Alle BR-Mitglieder sehen alle Sprechstunden und Einträge;
+  Schreiben bleibt auf die eigene Sprechstunde beschränkt.
+- **Bereiche**: Alle 7 (Post, Telefon, E-Mail, Fax, Kopano, Besuch, TODOs) aktiv;
+  Admin-Konfiguration der Bereiche folgt.
+- **Sprechstundenbericht**: vorausgefüllte (Sub-)TOPs unter „Bericht aus den
+  Sprechstunden“ in brtop — Sitzung nach der Sprechstunde (Cross-App-Vertrag folgt).
+- **Store**: vorerst kein App-Store-Release; erst wenn sich die App bewährt hat.
+
+Noch offen vor weiterer fachlicher Umsetzung:
 
 - **Datenmodell und Migration**: Sprechstunde (BR-Mitglied-UID, Datum) ist umgesetzt
   (`brsprech_sp`) und Einträge je Bereich inkl. Wichtig-Flag (`brsprech_eintraege`)
@@ -16,20 +31,21 @@ Noch offen vor fachlicher Umsetzung:
 - **Berechtigungsvertrag**: BR-Mitgliedschaft fail-closed über
   `flz_permission_matrix` PublicApi V1 (`BrRoleSnapshotService`); Trennung eigene vs.
   fremde Sprechstunden und Einzelfälle; eigener `PermissionProvider` samt Negativtests.
-- **Datenschutz**: Rechtsgrundlage, Retention, Betroffenenrechte und Backup für
-  `sprechstundenbuch_eintraege` und `einzelfaelle` entscheiden
-  (`PRIVACY-DECISION-REQUIRED` im Katalog); `PersonalDataProvider` mit erster
-  persistierender Fachfunktion umsetzen.
+- **Datenschutz**: Rechtsgrundlage und Retention entschieden (siehe oben);
+  Betroffenenrechte (Einschränkung/Löschung) und Backup bleiben
+  `PRIVACY-DECISION-REQUIRED`; `PersonalDataProvider` mit erster persistierender
+  Fachfunktion umsetzen.
 - **Einzelfall-Vorlage**: Felder aus der Vorlage (Notiz/Datum, Name/Kontakt/Tel./
   E-Mail, Status, Betriebszugehörigkeit, Einsätze, Büro, Einsatzbegleitung,
   Thema/Fragestellung, Information, bisherige Maßnahmen, Bookmarks, Maßnahmen,
   weiterleiten an, übergeben an) als Datenmodell und UI.
-- **Sprechstundenbericht**: Bericht aus den Sprechstunden für das Protokoll der
-  folgenden Sitzung; Umfang und Export-/Dokumenterzeugung sind ein eigener
-  Freigabeschritt (Dateiablage/Dokumenterzeugung).
+- **Sprechstundenbericht an brtop**: „Bericht aus den Sprechstunden“ als
+  vorausgefüllte (Sub-)TOPs in der Sitzung nach der Sprechstunde —
+  Cross-App-Vertrag (Event/Capability) mit brtop ist eine gesondert beauftragte
+  Cross-App-Änderung.
 - **OrgSuite-BR-Menü**: Aufnahme in den BR-Suite-Bereich von orgsuite ist eine
   gesondert zu beauftragende Cross-App-Änderung.
-- **Store-/Releaseweg**: eigener App-Store-Kandidat nach ADR 0001 erst nach
-  fachlicher Fertigstellung und Zertifikatsprozess entscheiden.
+- **Store-/Releaseweg**: vorerst kein Store-Release (Entscheidung 28.11.2026),
+  nur wenn sich die App bewährt.
 - **L10N (ZM-06)**: manuelle Browserabnahme in beiden Locales (de, en); jeder neue
   sichtbare Text landet vorab markiert in `l10n/en.*`/`l10n/en_GB.*` (Rohtext-Gate).

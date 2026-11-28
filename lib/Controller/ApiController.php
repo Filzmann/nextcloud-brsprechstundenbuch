@@ -39,7 +39,7 @@ final class ApiController extends Controller
         }
         try
         {
-            return new JSONResponse(['sprechstunden' => $this->sprechstunden->listOwn($uid)]);
+            return new JSONResponse(['sprechstunden' => $this->sprechstunden->listVisible($uid)]);
         }
         catch (SprechstundenAccessDeniedException $e)
         {
