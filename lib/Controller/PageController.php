@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OCA\BrSprechstundenbuch\Controller;
 
 use OCA\BrSprechstundenbuch\AppInfo\Application;
+use OCA\BrSprechstundenbuch\Service\BereichsKonfigurationService;
 use OCA\BrSprechstundenbuch\Service\SprechstundenAccessDeniedException;
 use OCA\BrSprechstundenbuch\Service\SprechstundenService;
 use OCP\AppFramework\Controller;
@@ -20,6 +21,7 @@ final class PageController extends Controller
         IRequest $request,
         private IUserSession $userSession,
         private SprechstundenService $sprechstunden,
+        private BereichsKonfigurationService $bereiche,
     )
     {
         parent::__construct(Application::APP_ID, $request);
@@ -55,6 +57,7 @@ final class PageController extends Controller
             'zugriff' => $zugriff,
             'sprechstunden' => $sprechstunden,
             'faelle' => $faelle,
+            'aktive_bereiche' => $this->bereiche->activeBereiche(),
         ]);
     }
 }

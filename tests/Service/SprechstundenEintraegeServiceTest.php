@@ -11,10 +11,12 @@ namespace OCP {
 namespace {
     require_once dirname(__DIR__) . '/bootstrap.php';
 
+    use OCA\BrSprechstundenbuch\Service\BereichsKonfigurationService;
     use OCA\BrSprechstundenbuch\Service\BrRoleGateway;
     use OCA\BrSprechstundenbuch\Service\SprechstundenAccessDeniedException;
     use OCA\BrSprechstundenbuch\Service\SprechstundenAccessService;
     use OCA\BrSprechstundenbuch\Service\SprechstundenService;
+    use OCA\BrSprechstundenbuch\Tests\Support\FakeAppConfig;
     use OCA\BrSprechstundenbuch\Tests\Support\InMemorySprechstundenStore;
     use OCA\FlzPermissionMatrix\PublicApi\V1\BrRoleSnapshot;
     use OCP\IGroupManager;
@@ -27,7 +29,7 @@ namespace {
     $groups = new class implements IGroupManager {
         public function isInGroup($uid, $gid): bool { return $uid === 'alice' && $gid === 'br-mitglieder'; }
     };
-    $service = new SprechstundenService(new SprechstundenAccessService($gateway, $groups), $store = new InMemorySprechstundenStore());
+    $service = new SprechstundenService(new SprechstundenAccessService($gateway, $groups), $store = new InMemorySprechstundenStore(), new BereichsKonfigurationService(new FakeAppConfig()));
     $sp = $service->create('alice', '2026-11-30');
 
     // Positiv: Eintrag in jedem konfigurierbaren Bereich
@@ -67,7 +69,7 @@ namespace {
     $groupsBob = new class implements IGroupManager {
         public function isInGroup($uid, $gid): bool { return in_array($uid, ['alice', 'bob'], true) && $gid === 'br-mitglieder'; }
     };
-    $serviceBob = new SprechstundenService(new SprechstundenAccessService($gateway, $groupsBob), $store);
+    $serviceBob = new SprechstundenService(new SprechstundenAccessService($gateway, $groupsBob), $store, new BereichsKonfigurationService(new FakeAppConfig()));
     if (count($serviceBob->listEntries('bob', (int)$sp['id'])) !== 7) {
         throw new RuntimeException('BR-Mitglied muss fremde Einträge lesen dürfen.');
     }
@@ -88,13 +90,30 @@ namespace {
     } catch (InvalidArgumentException) {
     }
 
+    // Negativ: deaktivierter Bereich (Admin-Konfiguration) wird abgelehnt, bestehende Einträge bleiben sichtbar
+    $configDeaktiviert = new FakeAppConfig();
+    $configDeaktiviert->setValueString('brsprechstundenbuch', 'active_bereiche', '["post"]');
+    $serviceFaxeAus = new SprechstundenService(new SprechstundenAccessService($gateway, $groups), $store, new BereichsKonfigurationService($configDeaktiviert));
+    try {
+        $serviceFaxeAus->addEntry('alice', (int)$sp['id'], ['bereich' => 'fax', 'absender' => '', 'kurzinhalt' => '', 'aktion' => '', 'digital' => true, 'wichtig' => false]);
+        throw new RuntimeException('Deaktivierter Bereich muss abgelehnt werden.');
+    } catch (InvalidArgumentException) {
+    }
+    if (count($serviceFaxeAus->listEntries('alice', (int)$sp['id'])) !== 7) {
+        throw new RuntimeException('Bestehende Einträge müssen trotz deaktiviertem Bereich sichtbar bleiben.');
+    }
+    $entryPost = $serviceFaxeAus->addEntry('alice', (int)$sp['id'], ['bereich' => 'post', 'absender' => 'x', 'kurzinhalt' => 'y', 'aktion' => 'z', 'digital' => false, 'wichtig' => false]);
+    if (($entryPost['bereich'] ?? null) !== 'post') {
+        throw new RuntimeException('Aktiver Bereich muss weiterhin erfassbar sein.');
+    }
+
     // Negativ: zu lange Felder
     try {
         $service->addEntry('alice', (int)$sp['id'], ['bereich' => 'post', 'absender' => str_repeat('x', 256), 'kurzinhalt' => '', 'aktion' => '', 'digital' => true, 'wichtig' => false]);
         throw new RuntimeException('Zu langer Absender muss abgelehnt werden.');
     } catch (InvalidArgumentException) {
     }
-    if (count($service->listEntries('alice', (int)$sp['id'])) !== 7) {
+    if (count($service->listEntries('alice', (int)$sp['id'])) !== 8) {
         throw new RuntimeException('Ungültiger Eintrag hat Daten verändert.');
     }
 

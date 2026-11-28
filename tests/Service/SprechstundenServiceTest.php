@@ -11,11 +11,13 @@ namespace OCP {
 namespace {
     require_once dirname(__DIR__) . '/bootstrap.php';
 
+    use OCA\BrSprechstundenbuch\Service\BereichsKonfigurationService;
     use OCA\BrSprechstundenbuch\Service\BrRoleGateway;
     use OCA\BrSprechstundenbuch\Service\SprechstundenAccessDeniedException;
     use OCA\BrSprechstundenbuch\Service\SprechstundenAccessService;
     use OCA\BrSprechstundenbuch\Service\SprechstundenDuplicateException;
     use OCA\BrSprechstundenbuch\Service\SprechstundenService;
+    use OCA\BrSprechstundenbuch\Tests\Support\FakeAppConfig;
     use OCA\BrSprechstundenbuch\Tests\Support\InMemorySprechstundenStore;
     use OCA\FlzPermissionMatrix\PublicApi\V1\BrRoleSnapshot;
     use OCP\IGroupManager;
@@ -37,7 +39,7 @@ namespace {
     $validSnapshot = new BrRoleSnapshot(true, 1, 1, 'br-mitglieder', 'br-vorsitz', 'br-stellv');
     $serviceWith = static function (?BrRoleSnapshot $snapshot, array $memberships, InMemorySprechstundenStore $store) use ($gatewayWith, $groupsWith): SprechstundenService {
         $access = new SprechstundenAccessService($gatewayWith($snapshot), $groupsWith($memberships));
-        return new SprechstundenService($access, $store);
+        return new SprechstundenService($access, $store, new BereichsKonfigurationService(new FakeAppConfig()));
     };
 
     // Positiv: BR-Mitglied legt eine Sprechstunde an, sie ist persistiert und listbar

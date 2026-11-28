@@ -27,6 +27,7 @@ final class SprechstundenService
     public function __construct(
         private SprechstundenAccessService $access,
         private SprechstundenStore $store,
+        private BereichsKonfigurationService $bereiche,
     )
     {
     }
@@ -63,7 +64,7 @@ final class SprechstundenService
     {
         $this->assertOwnSprechstunde($memberUid, $sprechstundenId);
         $bereich = $data['bereich'] ?? null;
-        if (!is_string($bereich) || !in_array($bereich, self::BEREICHE, true))
+        if (!is_string($bereich) || !in_array($bereich, $this->bereiche->activeBereiche(), true))
         {
             throw new InvalidArgumentException('Der Bereich ist nicht zulässig.');
         }

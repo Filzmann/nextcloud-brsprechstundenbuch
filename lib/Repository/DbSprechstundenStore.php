@@ -180,7 +180,7 @@ final class DbSprechstundenStore implements SprechstundenStore
     public function listAllFaelle(): array
     {
         $qb = $this->db->getQueryBuilder();
-        $rows = $qb->select('f.' . implode(', f.', self::FALL_COLUMNS), 's.sprechstunde_date')
+        $rows = $qb->select(...[...array_map(static fn (string $column): string => 'f.' . $column, self::FALL_COLUMNS), 's.sprechstunde_date'])
             ->from(self::TABLE_FAELLE, 'f')
             ->innerJoin('f', self::TABLE, 's', $qb->expr()->eq('f.sprechstunden_id', 's.id'))
             ->orderBy('s.sprechstunde_date', 'DESC')

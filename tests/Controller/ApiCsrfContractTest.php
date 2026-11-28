@@ -38,7 +38,7 @@ namespace {
     if (!str_contains($api, 'SprechstundenAccessDeniedException') || !str_contains($api, 'STATUS_FORBIDDEN')) {
         throw new RuntimeException('api#create muss verweigerte Zugriffe serverseitig mit 403 beantworten.');
     }
-    if (($routeMap['api#list_entries']['verb'] ?? null) !== 'GET' || ($routeMap['api#list_entries']['requirements']['id'] ?? null) !== '\\\\d+') {
+    if (($routeMap['api#list_entries']['verb'] ?? null) !== 'GET' || ($routeMap['api#list_entries']['requirements']['id'] ?? null) !== '\\d+') {
         throw new RuntimeException('api#list_entries muss GET mit id \\d+ sein.');
     }
     if (!str_contains($attributesFor($api, 'listEntries'), 'NoCSRFRequired')) {
@@ -62,6 +62,20 @@ namespace {
     }
     if (($routeMap['api#set_fall_status']['verb'] ?? null) !== 'POST' || str_contains($attributesFor($api, 'setFallStatus'), 'NoCSRFRequired')) {
         throw new RuntimeException('api#set_fall_status muss POST mit CSRF sein.');
+    }
+
+    $admin = (string)file_get_contents($root . '/lib/Controller/AdminController.php');
+    if (($routeMap['admin#list_bereiche']['verb'] ?? null) !== 'GET' || !str_contains($attributesFor($admin, 'listBereiche'), 'NoCSRFRequired')) {
+        throw new RuntimeException('admin#list_bereiche muss lesend (GET, NoCSRFRequired) sein.');
+    }
+    if (($routeMap['admin#set_bereiche']['verb'] ?? null) !== 'POST' || str_contains($attributesFor($admin, 'setBereiche'), 'NoCSRFRequired')) {
+        throw new RuntimeException('admin#set_bereiche muss schreibend (POST, CSRF aktiv) sein.');
+    }
+    if (str_contains($attributesFor($admin, 'setBereiche'), 'NoAdminRequired')) {
+        throw new RuntimeException('admin#set_bereiche darf nicht für Nicht-Admins freigegeben sein.');
+    }
+    if (!str_contains($admin, 'isAdmin') || !str_contains($admin, 'STATUS_FORBIDDEN')) {
+        throw new RuntimeException('AdminController muss Admin-Rechte explizit serverseitig prüfen (403).');
     }
 
     echo "ApiCsrfContractTest: OK\n";
