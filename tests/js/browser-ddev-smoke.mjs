@@ -110,7 +110,8 @@ export async function run(api) {
         if (faelleResult.status !== 200 || !faelle.faelle.some(f => f.id === fall.id && f.status === 'in_bearbeitung')) {
             throw new Error(`Fall-Liste muss den Fall mit neuem Status enthalten: ${faelleResult.body}`);
         }
-        // UI: Tab "Einzelfälle" ist per Tastatur erreichbar und zeigt den Fall
+        // UI: Tab "Einzelfälle" ist per Tastatur erreichbar und zeigt den Fall (Seite nach Anlage neu laden)
+        await api.evaluate(`window.location.reload()`);
         await api.waitFor(`document.getElementById('tab-faelle') !== null`, 'Tab Einzelfälle rendert');
         await api.evaluate(`document.getElementById('tab-faelle').click()`);
         await api.waitFor(`document.getElementById('panel-faelle') && document.getElementById('panel-faelle').hidden === false`, 'Fälle-Panel sichtbar nach Tab-Wechsel');

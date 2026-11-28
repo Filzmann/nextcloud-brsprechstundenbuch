@@ -9,9 +9,9 @@ Fachliche Entscheidungen vom 28.11.2026 (Simon):
 
 - **Rechtsgrundlage**: Art. 6 Abs. 1 lit. c DSGVO (rechtliche Verpflichtung aus
   BetrVG/Mitbestimmung) für Einträge und Einzelfälle — im Katalog eingetragen.
-- **Retention**: Löschung 1 Jahr nach Ende der BR-Amtszeit des erfassenden
-  Mitglieds (delete); technische Umsetzung (Gruppenmitgliedschaft + Lösch-Job)
-  folgt als eigene Vertical.
+- **Retention**: umgesetzt (v0.1.0-dev.6) — täglicher `RetentionJob` löscht 1 Jahr
+  nach Amtszeitende (Ende der BR-Mitgliedschaft) alle Daten des Mitglieds; bei
+  unklarem Provider-Stand wird nie gelöscht (fail-safe).
 - **Sichtbarkeit**: Alle BR-Mitglieder sehen alle Sprechstunden und Einträge;
   Schreiben bleibt auf die eigene Sprechstunde beschränkt.
 - **Bereiche**: Alle 7 (Post, Telefon, E-Mail, Fax, Kopano, Besuch, TODOs) aktiv;

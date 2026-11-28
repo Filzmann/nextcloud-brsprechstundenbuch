@@ -190,6 +190,45 @@ final class DbSprechstundenStore implements SprechstundenStore
         return array_map(fn(array $row): array => $this->normalizeFall($row), $rows);
     }
 
+    /** @return list<string> */
+    public function listMemberUids(): array
+    {
+        $qb = $this->db->getQueryBuilder();
+        $rows = $qb->select('member_uid')
+            ->from(self::TABLE)
+            ->groupBy('member_uid')
+            ->executeQuery()
+            ->fetchAllAssociative();
+        return array_values(array_map(static fn (array $row): string => (string)$row['member_uid'], $rows));
+    }
+
+    public function deleteForMember(string $memberUid): int
+    {
+        $qb = $this->db->getQueryBuilder();
+        $ids = $qb->select('id')
+            ->from(self::TABLE)
+            ->where($qb->expr()->eq('member_uid', $qb->createNamedParameter($memberUid)))
+            ->executeQuery()
+            ->fetchAllAssociative();
+        $idList = array_map(static fn (array $row): int => (int)$row['id'], $ids);
+        if ($idList === [])
+        {
+            return 0;
+        }
+        foreach ([self::TABLE_FAELLE, self::TABLE_ENTRIES] as $table)
+        {
+            $del = $this->db->getQueryBuilder();
+            $del->delete($table)
+                ->where($del->expr()->in('sprechstunden_id', $del->createNamedParameter($idList, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_INT_ARRAY)))
+                ->executeStatement();
+        }
+        $del = $this->db->getQueryBuilder();
+        $del->delete(self::TABLE)
+            ->where($del->expr()->eq('member_uid', $del->createNamedParameter($memberUid)))
+            ->executeStatement();
+        return count($idList);
+    }
+
     /** @param array<string, mixed> $row @return array<string, mixed> */
     private function normalizeFall(array $row): array
     {

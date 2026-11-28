@@ -85,4 +85,34 @@ final class InMemorySprechstundenStore implements SprechstundenStore {
     public function listAllFaelle(): array {
         return array_values($this->faelle);
     }
+
+    /** @return list<string> */
+    public function listMemberUids(): array
+    {
+        $uids = [];
+        foreach ($this->rows as $row) { $uids[(string)$row['member_uid']] = true; }
+        return array_keys($uids);
+    }
+
+    public function deleteForMember(string $memberUid): int
+    {
+        $spIds = [];
+        foreach ($this->rows as $i => $row)
+        {
+            if ((string)$row['member_uid'] === $memberUid)
+            {
+                $spIds[] = (int)$row['id'];
+                unset($this->rows[$i]);
+            }
+        }
+        foreach ($this->entries as $spId => $list)
+        {
+            if (in_array((int)$spId, $spIds, true)) unset($this->entries[$spId]);
+        }
+        foreach ($this->faelle as $i => $fall)
+        {
+            if (in_array((int)$fall['sprechstunden_id'], $spIds, true)) unset($this->faelle[$i]);
+        }
+        return count($spIds);
+    }
 }
