@@ -22,9 +22,9 @@ Fachliche Entscheidungen vom 28.11.2026 (Simon):
 
 Noch offen vor weiterer fachlicher Umsetzung:
 
-- **Datenmodell und Migration**: Sprechstunde (BR-Mitglied-UID, Datum) ist umgesetzt
-  (`brsprech_sp`) und Einträge je Bereich inkl. Wichtig-Flag (`brsprech_eintraege`)
-  sind umgesetzt. Noch offen: Einzelfall-Verknüpfung und -Akte, konfigurierbare
+- **Datenmodell und Migration**: Sprechstunde (`brsprech_sp`), Einträge
+  (`brsprech_eintraege`) und Einzelfall-Akte (`brsprech_faelle`, extra Tab, Status-
+  maschine mit Übergangsprüfung) sind umgesetzt. Noch offen: konfigurierbare
   Bereichs-Vorgaben (Admin-Setting), Sprechstundenberichte.
 - **Konfigurierbare Bereiche**: Admin-Setting, welche Bereiche aktiv sind; Default
   und Deaktivierungsfolgen fachlich festlegen.
@@ -35,10 +35,11 @@ Noch offen vor weiterer fachlicher Umsetzung:
   Betroffenenrechte (Einschränkung/Löschung) und Backup bleiben
   `PRIVACY-DECISION-REQUIRED`; `PersonalDataProvider` mit erster persistierender
   Fachfunktion umsetzen.
-- **Einzelfall-Vorlage**: Felder aus der Vorlage (Notiz/Datum, Name/Kontakt/Tel./
-  E-Mail, Status, Betriebszugehörigkeit, Einsätze, Büro, Einsatzbegleitung,
-  Thema/Fragestellung, Information, bisherige Maßnahmen, Bookmarks, Maßnahmen,
-  weiterleiten an, übergeben an) als Datenmodell und UI.
+- **Einzelfall-Vorlage**: umgesetzt in `brsprech_faelle` — Felder aus der Vorlage
+  (Notiz, Name/Kontakt/Tel./E-Mail, Status, Betriebszugehörigkeit, Einsätze, Büro,
+  Einsatzbegleitung, Thema/Fragestellung, Information, bisherige Maßnahmen,
+  Bookmarks, Maßnahmen, weiterleiten an, übergeben an) als Datenmodell und UI;
+  Verknüpfung zu einem Eintrag optional, nie automatisch.
 - **Sprechstundenbericht an brtop**: „Bericht aus den Sprechstunden“ als
   vorausgefüllte (Sub-)TOPs in der Sitzung nach der Sprechstunde —
   Cross-App-Vertrag (Event/Capability) mit brtop ist eine gesondert beauftragte

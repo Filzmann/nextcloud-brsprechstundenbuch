@@ -85,5 +85,20 @@ namespace {
     $migration2->changeSchema(new class implements \OCP\Migration\IOutput {}, static fn() => $schema, []);
     if (count($entries->columns) !== 9) throw new RuntimeException('Zweite Migration ist nicht idempotent.');
 
+    // Dritte Migration: Einzelfall-Tabelle
+    $migration3 = new \OCA\BrSprechstundenbuch\Migration\Version000003Date202611290003();
+    $migration3->changeSchema(new class implements \OCP\Migration\IOutput {}, static fn() => $schema, []);
+    $faelle = $schema->tables['brsprech_faelle'] ?? throw new RuntimeException('Tabelle brsprech_faelle fehlt.');
+    foreach (['id', 'sprechstunden_id', 'eintrag_id', 'status', 'kontakt_name', 'thema', 'notiz', 'massnahmen', 'created_at', 'updated_at'] as $column) {
+        if (!isset($faelle->columns[$column])) throw new RuntimeException('Spalte fehlt: ' . $column);
+    }
+    if (($faelle->columns['eintrag_id']['options']['notnull'] ?? true) === true) throw new RuntimeException('eintrag_id muss NULL erlauben (Fall auch ohne Eintrag).');
+    if (($faelle->columns['status']['options']['default'] ?? null) !== 'offen') throw new RuntimeException('status default muss offen sein.');
+    foreach (['brsprech_faelle_sp', 'brsprech_faelle_eintrag', 'brsprech_faelle_status'] as $idx) {
+        if (!isset($faelle->indices[$idx])) throw new RuntimeException('Index fehlt: ' . $idx);
+    }
+    $migration3->changeSchema(new class implements \OCP\Migration\IOutput {}, static fn() => $schema, []);
+    if (count($faelle->columns) !== 21) throw new RuntimeException('Dritte Migration ist nicht idempotent.');
+
     echo "InitialSchemaTest: OK\n";
 }

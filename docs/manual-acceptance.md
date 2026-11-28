@@ -24,3 +24,6 @@ Version 1.0 – unausgefüllte Prüfvorschrift. Lokale Einträge besitzen keinen
 | SB-08 | Ohne aktivierte flz_permission_matrix (fail-closed): BR-Mitglied sieht „Kein Zugriff“, API liefert 403 | [ ] | |
 | SB-09 | Als BR-Mitglied: Eintrag in einer eigenen Sprechstunde erfassen (Bereich, Absender, Kurzinhalt, Aktion, digital, wichtig) → 201 und in der Tabelle sichtbar; `GET /api/sprechstunden/{id}/eintraege` listet ihn | [ ] | |
 | SB-10 | Fremde Sprechstunden-ID (anderes BR-Mitglied): `GET` und `POST` auf `/eintraege` liefern 403 und verändern nichts; ungültiger Bereich → 422 | [ ] | |
+| SB-11 | Als BR-Mitglied: Tab „Einzelfälle“ per Klick und Pfeiltasten (ArrowRight/Left, Home, End) erreichbar; Panel-Wechsel sichtbar, Fokus sichtbar | [ ] | |
+| SB-12 | „Zum Einzelfall“ an einem Eintrag: Fälle-Tab öffnet sich, Sprechstunde und Eintrag sind im Anlageformular vorbelegt; Fall speichern → 201, erscheint in der Fall-Tabelle mit Status „offen" | [ ] | |
+| SB-13 | Status-Select eines Falls: „in_bearbeitung" → 200; erneuter Wechsel zurück auf „offen" von „in_bearbeitung" → 409; `GET /api/faelle` listet den Fall mit aktuellem Status; fremder Fall (andere Sprechstunde) → 403 | [ ] | |

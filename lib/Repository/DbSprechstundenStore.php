@@ -122,6 +122,94 @@ final class DbSprechstundenStore implements SprechstundenStore
         return array_map(fn(array $row): array => $this->normalizeEntry($row), $rows);
     }
 
+    private const TABLE_FAELLE = 'brsprech_faelle';
+
+    private const FALL_COLUMNS = ['id', 'sprechstunden_id', 'eintrag_id', 'status', 'kontakt_name', 'kontakt_tel', 'kontakt_email', 'betriebszugehoerigkeit', 'einsaetze', 'buero', 'einsatzbegleitung', 'thema', 'notiz', 'information', 'bisherige_massnahmen', 'bookmarks', 'massnahmen', 'weiterleiten_an', 'uebergeben_an', 'created_at', 'updated_at'];
+
+    public function insertFall(int $sprechstundenId, array $fall): array
+    {
+        $fall['sprechstunden_id'] = $sprechstundenId;
+        $qb = $this->db->getQueryBuilder();
+        $values = [];
+        foreach ($fall as $key => $value)
+        {
+            $values[$key] = $qb->createNamedParameter($this->dbValue($key, $value), $this->dbType($key));
+        }
+        $qb->insert(self::TABLE_FAELLE)->values($values)->executeStatement();
+        $id = (int)$this->db->lastInsertId(self::TABLE_FAELLE);
+        $stored = $this->getFallById($id);
+        return $stored ?? throw new \RuntimeException('Der Einzelfall konnte nach dem Speichern nicht gelesen werden.');
+    }
+
+    public function getFallById(int $id): ?array
+    {
+        $qb = $this->db->getQueryBuilder();
+        $row = $qb->select(...self::FALL_COLUMNS)
+            ->from(self::TABLE_FAELLE)
+            ->where($qb->expr()->eq('id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)))
+            ->executeQuery()
+            ->fetchAssociative();
+        return $row === false ? null : $this->normalizeFall($row);
+    }
+
+    public function updateFall(int $id, array $changes): array
+    {
+        $qb = $this->db->getQueryBuilder();
+        $qb->update(self::TABLE_FAELLE);
+        foreach ($changes as $key => $value)
+        {
+            $qb->set($key, $qb->createNamedParameter($this->dbValue($key, $value), $this->dbType($key)));
+        }
+        $qb->where($qb->expr()->eq('id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)))
+            ->executeStatement();
+        return $this->getFallById($id) ?? throw new \DomainException('Einzelfall nicht gefunden.');
+    }
+
+    public function listFaelleForSprechstunde(int $sprechstundenId): array
+    {
+        $qb = $this->db->getQueryBuilder();
+        $rows = $qb->select(...self::FALL_COLUMNS)
+            ->from(self::TABLE_FAELLE)
+            ->where($qb->expr()->eq('sprechstunden_id', $qb->createNamedParameter($sprechstundenId, IQueryBuilder::PARAM_INT)))
+            ->orderBy('id', 'ASC')
+            ->executeQuery()
+            ->fetchAllAssociative();
+        return array_map(fn(array $row): array => $this->normalizeFall($row), $rows);
+    }
+
+    public function listAllFaelle(): array
+    {
+        $qb = $this->db->getQueryBuilder();
+        $rows = $qb->select('f.' . implode(', f.', self::FALL_COLUMNS), 's.sprechstunde_date')
+            ->from(self::TABLE_FAELLE, 'f')
+            ->innerJoin('f', self::TABLE, 's', $qb->expr()->eq('f.sprechstunden_id', 's.id'))
+            ->orderBy('s.sprechstunde_date', 'DESC')
+            ->addOrderBy('f.id', 'DESC')
+            ->executeQuery()
+            ->fetchAllAssociative();
+        return array_map(fn(array $row): array => $this->normalizeFall($row), $rows);
+    }
+
+    /** @param array<string, mixed> $row @return array<string, mixed> */
+    private function normalizeFall(array $row): array
+    {
+        foreach (['id', 'sprechstunden_id', 'eintrag_id'] as $key)
+        {
+            if (isset($row[$key]) && $row[$key] !== null)
+            {
+                $row[$key] = (int)$row[$key];
+            }
+        }
+        foreach (['created_at', 'updated_at'] as $key)
+        {
+            if (isset($row[$key]) && $row[$key] instanceof DateTimeInterface)
+            {
+                $row[$key] = $row[$key]->setTimezone(new DateTimeZone('UTC'))->format(DATE_ATOM);
+            }
+        }
+        return $row;
+    }
+
     /** @param array<string, mixed> $row @return array<string, mixed> */
     private function normalizeEntry(array $row): array
     {
@@ -160,9 +248,9 @@ final class DbSprechstundenStore implements SprechstundenStore
     {
         return match ($key)
         {
-            'id', 'sprechstunden_id' => IQueryBuilder::PARAM_INT,
+            'id', 'sprechstunden_id', 'eintrag_id' => IQueryBuilder::PARAM_INT,
             'digital', 'wichtig' => IQueryBuilder::PARAM_BOOL,
-            'created_at' => IQueryBuilder::PARAM_DATETIME_IMMUTABLE,
+            'created_at', 'updated_at' => IQueryBuilder::PARAM_DATETIME_IMMUTABLE,
             default => null,
         };
     }

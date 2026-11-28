@@ -48,5 +48,21 @@ namespace {
         throw new RuntimeException('api#create_entry muss schreibend (POST, CSRF aktiv) sein.');
     }
 
+    if (($routeMap['api#list_faelle']['verb'] ?? null) !== 'GET' || !str_contains($attributesFor($api, 'listFaelle'), 'NoCSRFRequired')) {
+        throw new RuntimeException('api#list_faelle (Sprechstunde) muss lesend sein.');
+    }
+    if (($routeMap['api#create_fall']['verb'] ?? null) !== 'POST' || str_contains($attributesFor($api, 'createFall'), 'NoCSRFRequired')) {
+        throw new RuntimeException('api#create_fall muss schreibend (POST, CSRF aktiv) sein.');
+    }
+    if (($routeMap['api#list_all_faelle']['verb'] ?? null) !== 'GET' || ($routeMap['api#list_all_faelle']['url'] ?? null) !== '/api/faelle') {
+        throw new RuntimeException('api#list_all_faelle muss GET /api/faelle sein.');
+    }
+    if (($routeMap['api#update_fall']['verb'] ?? null) !== 'PUT' || str_contains($attributesFor($api, 'updateFall'), 'NoCSRFRequired')) {
+        throw new RuntimeException('api#update_fall muss PUT mit CSRF sein.');
+    }
+    if (($routeMap['api#set_fall_status']['verb'] ?? null) !== 'POST' || str_contains($attributesFor($api, 'setFallStatus'), 'NoCSRFRequired')) {
+        throw new RuntimeException('api#set_fall_status muss POST mit CSRF sein.');
+    }
+
     echo "ApiCsrfContractTest: OK\n";
 }

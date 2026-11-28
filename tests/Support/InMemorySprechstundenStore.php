@@ -56,4 +56,33 @@ final class InMemorySprechstundenStore implements SprechstundenStore {
     public function listEntriesForSprechstunde(int $sprechstundenId): array {
         return array_values($this->entries[$sprechstundenId] ?? []);
     }
+
+    /** @var array<int, array<string, mixed>> */
+    public array $faelle = [];
+    private int $nextFallId = 1;
+
+    public function insertFall(int $sprechstundenId, array $fall): array {
+        $fall['id'] = $this->nextFallId++;
+        $fall['sprechstunden_id'] = $sprechstundenId;
+        $this->faelle[$fall['id']] = $fall;
+        return $fall;
+    }
+
+    public function getFallById(int $id): ?array {
+        return $this->faelle[$id] ?? null;
+    }
+
+    public function updateFall(int $id, array $changes): array {
+        if (!isset($this->faelle[$id])) throw new \DomainException('Fall nicht gefunden.');
+        $this->faelle[$id] = array_merge($this->faelle[$id], $changes);
+        return $this->faelle[$id];
+    }
+
+    public function listFaelleForSprechstunde(int $sprechstundenId): array {
+        return array_values(array_filter($this->faelle, static fn(array $f): bool => (int)$f['sprechstunden_id'] === $sprechstundenId));
+    }
+
+    public function listAllFaelle(): array {
+        return array_values($this->faelle);
+    }
 }

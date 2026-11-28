@@ -25,4 +25,19 @@ interface SprechstundenStore
 
     /** @return list<array<string, mixed>> */
     public function listEntriesForSprechstunde(int $sprechstundenId): array;
+
+    /** @param array<string, mixed> $fall @return array<string, mixed> */
+    public function insertFall(int $sprechstundenId, array $fall): array;
+
+    /** @return array<string, mixed>|null */
+    public function getFallById(int $id): ?array;
+
+    /** @param array<string, mixed> $changes @return array<string, mixed> */
+    public function updateFall(int $id, array $changes): array;
+
+    /** @return list<array<string, mixed>> */
+    public function listFaelleForSprechstunde(int $sprechstundenId): array;
+
+    /** @return list<array<string, mixed>> */
+    public function listAllFaelle(): array;
 }
