@@ -59,6 +59,17 @@ final class SprechstundenService
         return $this->store->listAll();
     }
 
+    /**
+     * Manuelles Löschrecht (Entscheidung Simon, 28.11.2026): Das BR-Mitglied
+     * kann eine eigene Sprechstunde samt Einträgen und Fällen vor Ablauf der
+     * Retention-Frist löschen. Nur eigene Sprechstunden, fail-closed.
+     */
+    public function delete(string $memberUid, int $sprechstundenId): void
+    {
+        $this->assertOwnSprechstunde($memberUid, $sprechstundenId);
+        $this->store->deleteSprechstunde($sprechstundenId);
+    }
+
     /** @param array<string, mixed> $data @return array<string, mixed> */
     public function addEntry(string $memberUid, int $sprechstundenId, array $data): array
     {

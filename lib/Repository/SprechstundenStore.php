@@ -46,4 +46,7 @@ interface SprechstundenStore
 
     /** Löscht alle Sprechstunden samt Einträgen und Fällen eines Mitglieds; @return int Anzahl gelöschter Sprechstunden */
     public function deleteForMember(string $memberUid): int;
+
+    /** Löscht eine Sprechstunde samt Einträgen und Fällen; @return bool true bei Erfolg */
+    public function deleteSprechstunde(int $id): bool;
 }

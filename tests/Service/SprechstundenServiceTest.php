@@ -117,5 +117,38 @@ namespace {
     } catch (SprechstundenAccessDeniedException) {
     }
 
+    // Manuelles Löschrecht (28.11.2026): Eigentümer löscht eigene Sprechstunde samt Einträgen und Fällen
+    $ownId = (int)$service->create('alice', '2026-12-03')['id'];
+    $service->addEntry('alice', $ownId, ['bereich' => 'post', 'absender' => 'Max', 'kurzinhalt' => 'Anfrage', 'aktion' => 'beantwortet']);
+    $service->createFall('alice', $ownId, ['thema' => 'Urlaub']);
+    $service->delete('alice', $ownId);
+    if ($store->getById($ownId) !== null || $store->listEntriesForSprechstunde($ownId) !== [] || $store->listFaelleForSprechstunde($ownId) !== []) {
+        throw new RuntimeException('Eigene Sprechstunde muss samt Einträgen und Fällen gelöscht werden.');
+    }
+
+    // Negativ: fremdes BR-Mitglied darf nicht löschen (fail-closed, Bestand unverändert)
+    $foreignId = (int)$store->rows[array_key_first($store->rows)]['id'];
+    $serviceBob = $serviceWith($validSnapshot, [['bob', 'br-mitglieder']], $store);
+    try {
+        $serviceBob->delete('bob', $foreignId);
+        throw new RuntimeException('Fremde Sprechstunde darf nicht gelöscht werden.');
+    } catch (SprechstundenAccessDeniedException) {
+    }
+    if ($store->getById($foreignId) === null) {
+        throw new RuntimeException('Verweigerte Löschung hat Daten verändert.');
+    }
+
+    // Negativ: Nicht-Mitglied darf nicht löschen; unbekannte ID ebenso fail-closed
+    try {
+        $serviceOtherGroup->delete('bob', $foreignId);
+        throw new RuntimeException('Nicht-Mitglied darf nicht löschen.');
+    } catch (SprechstundenAccessDeniedException) {
+    }
+    try {
+        $service->delete('alice', 999999);
+        throw new RuntimeException('Unbekannte Sprechstunde darf nicht löschbar erscheinen.');
+    } catch (SprechstundenAccessDeniedException) {
+    }
+
     echo "SprechstundenServiceTest: OK\n";
 }

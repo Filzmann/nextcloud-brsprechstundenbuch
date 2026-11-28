@@ -63,6 +63,15 @@ namespace {
     if (($routeMap['api#set_fall_status']['verb'] ?? null) !== 'POST' || str_contains($attributesFor($api, 'setFallStatus'), 'NoCSRFRequired')) {
         throw new RuntimeException('api#set_fall_status muss POST mit CSRF sein.');
     }
+    if (($routeMap['api#delete']['verb'] ?? null) !== 'DELETE' || ($routeMap['api#delete']['url'] ?? null) !== '/api/sprechstunden/{id}') {
+        throw new RuntimeException('api#delete muss DELETE /api/sprechstunden/{id} sein.');
+    }
+    if (str_contains($attributesFor($api, 'delete'), 'NoCSRFRequired')) {
+        throw new RuntimeException('api#delete (Löschrecht) muss CSRF-geschützt bleiben.');
+    }
+    if (!str_contains($attributesFor($api, 'delete'), 'NoAdminRequired')) {
+        throw new RuntimeException('api#delete muss für BR-Mitglieder (NoAdminRequired) erreichbar sein.');
+    }
 
     $admin = (string)file_get_contents($root . '/lib/Controller/AdminController.php');
     if (($routeMap['admin#list_bereiche']['verb'] ?? null) !== 'GET' || !str_contains($attributesFor($admin, 'listBereiche'), 'NoCSRFRequired')) {
