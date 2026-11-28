@@ -1,0 +1,27 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OCA\BrSprechstundenbuch\AppInfo;
+
+use OCA\BrSprechstundenbuch\Listener\StandaloneNavigationListener;
+use OCA\BrSprechstundenbuch\Privacy\BrSprechstundenbuchProcessingMetadataProviderListener;
+use OCA\FlzDataProtection\PublicApi\V1\RegisterProcessingMetadataProvidersEvent;
+use OCP\AppFramework\App;
+use OCP\AppFramework\Bootstrap\IBootstrap;
+use OCP\AppFramework\Bootstrap\IBootContext;
+use OCP\AppFramework\Bootstrap\IRegistrationContext;
+use OCP\Navigation\Events\LoadAdditionalEntriesEvent;
+
+final class Application extends App implements IBootstrap {
+    public const APP_ID = 'brsprechstundenbuch';
+
+    public function __construct(array $urlParams = []) { parent::__construct(self::APP_ID, $urlParams); }
+
+    public function register(IRegistrationContext $context): void {
+        $context->registerEventListener(LoadAdditionalEntriesEvent::class, StandaloneNavigationListener::class);
+        $context->registerEventListener(RegisterProcessingMetadataProvidersEvent::class, BrSprechstundenbuchProcessingMetadataProviderListener::class);
+    }
+
+    public function boot(IBootContext $context): void {}
+}

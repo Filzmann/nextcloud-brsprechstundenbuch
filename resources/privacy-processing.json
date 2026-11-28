@@ -1,0 +1,206 @@
+{
+  "schema_version": "1.0",
+  "app_id": "brsprechstundenbuch",
+  "processings": [
+    {
+      "processing_id": "sprechstundenbuch_eintraege",
+      "name": "Sprechstundenbuch: Erfassung der Sprechstunden-Einträge",
+      "controller": {
+        "component": "brsprechstundenbuch (BR-Sprechstundenbuch)",
+        "business_owner": "Betriebsrat"
+      },
+      "data_categories": [
+        "Sprechstunden-Einträge je Bereich (Post, Telefon, E-Mail, Fax, Kopano, Besuch, TODOs): Absender/Beteiligte, Kurzinhalt, ausgeführte Aktion/Ablage, digital/analog, Wichtig-Markierung",
+        "BR-Mitglied-UID als erfassende Person der Sprechstunde",
+        "Verknüpfung zu einem Einzelfall"
+      ],
+      "data_subjects": [
+        "Beschäftigte und sonstige Personen, die in der Sprechstunde ein Anliegen vortragen (Absender/Beteiligte)",
+        "BR-Mitglieder als dokumentierende Personen"
+      ],
+      "purposes": [
+        "Dokumentation der in der BR-Sprechstunde bearbeiteten Anliegen mit ausgeführter Aktion/Ablage",
+        "Nachweis und Bericht für die Protokolle der folgenden BR-Sitzung"
+      ],
+      "access_roles": [
+        "BR-Mitglied für eigene Sprechstunden und Einträge",
+        "Gesonderte, serverseitig aufgelöste Rechte für fremde Sprechstunden (noch zu entscheiden)"
+      ],
+      "recipients": [
+        {
+          "category": "BR-Mitglieder",
+          "allowed_disclosures": ["Sprechstundenberichte der eigenen Sprechstunden für Sitzungsprotokolle"],
+          "conditions": ["Serverseitige BR-Rollenprüfung über flz_permission_matrix PublicApi V1", "fail-closed ohne Provider"]
+        }
+      ],
+      "data_sources": [
+        "Manuelle Erfassung durch das BR-Mitglied während der Sprechstunde",
+        "Keine Übernahme aus Fremdsystemen"
+      ],
+      "legal_basis": {
+        "status": "PRIVACY-DECISION-REQUIRED",
+        "affected_data": "Personenbezug über Absender/Beteiligte der Sprechstunden-Einträge",
+        "planned_processing": "Dokumentation von Sprechstunden zur Betriebsratsarbeit",
+        "missing_decision": "Rechtsgrundlage (z. B. Mitbestimmungsrecht nach BetrVG und DSGVO)",
+        "reason": "Die fachliche und rechtliche Einordnung der Sprechstundendokumentation ist noch nicht entschieden.",
+        "technical_impact": "Der Katalog behauptet keine freigegebene Rechtsgrundlage; bis zur Klärung wird nichts Personenbezogenes persistiert.",
+        "privacy_preserving_alternative": "Bis zur Entscheidung nur nicht-personenbezogene Platzhalter; Pseudonymisierung der Beteiligten prüfen.",
+        "responsible_party": "Datenschutzbeauftragte",
+        "blocking": true
+      },
+      "retention": {
+        "policy_id": "review_on_scope_change",
+        "trigger": "Erste persistierende Fachfunktion und jede Scopeänderung",
+        "duration_or_deadline": "Review-Pflicht; endgültige Frist fachlich zu entscheiden (PRIVACY-DECISION-REQUIRED)",
+        "action": "review",
+        "conditions_or_holds": [
+          "Bis zur fachlichen Festlegung werden keine personenbezogenen Einträge persistiert."
+        ]
+      },
+      "logging": {
+        "audit_requirements": ["Änderungen an Einträgen müssen ohne Kurzinhalte protokollierbar sein"],
+        "personal_data_policy": "Keine Kurzinhalte, Namen oder Kontaktdaten in Standardlogs."
+      },
+      "backup": {
+        "relevance": {
+          "status": "PRIVACY-DECISION-REQUIRED",
+          "affected_data": "Persistierte Sprechstunden-Einträge",
+          "planned_processing": "Betriebliche Sicherung",
+          "missing_decision": "Backup-Relevanz und -Umfang",
+          "reason": "Noch keine persistierten Daten; Entscheidung folgt mit dem Datenmodell.",
+          "technical_impact": "Kein personenbezogener Datenverlust möglich, solange nichts persistiert wird.",
+          "privacy_preserving_alternative": "Keine Kopien personenbezogener Einträge außerhalb der App.",
+          "responsible_party": "ungeklärt",
+          "blocking": false
+        },
+        "restore_handling": {
+          "status": "PRIVACY-DECISION-REQUIRED",
+          "affected_data": "Persistierte Sprechstunden-Einträge",
+          "planned_processing": "Restore",
+          "missing_decision": "Restore-Verhalten",
+          "reason": "Noch keine persistierten Daten.",
+          "technical_impact": "Kein Personenbezug ohne Persistenz.",
+          "privacy_preserving_alternative": "Keine Kopien.",
+          "responsible_party": "ungeklärt",
+          "blocking": false
+        }
+      },
+      "exports_and_reports": {
+        "article_15_relevance": "Subjectgebundene Auskunft über den app-eigenen PersonalDataProvider, sobald dieser mit der ersten Fachfunktion umgesetzt ist; die App bleibt Source of Truth ihrer Daten.",
+        "other_outputs": ["Sprechstundenbericht für das Protokoll der folgenden BR-Sitzung"],
+        "minimization": "Berichte enthalten nur die für das Sitzungsprotokoll erforderlichen Einträge; keine pauschalen Datenexporte."
+      },
+      "data_subject_rights": {
+        "article_15": "Subjectgebundene Auskunft über den app-eigenen PersonalDataProvider (ab erster Fachfunktion).",
+        "rectification": "Berichtigung erfolgt in der fachlich zuständigen App (brsprechstundenbuch).",
+        "restriction": {"status": "PRIVACY-DECISION-REQUIRED", "affected_data": "Sprechstunden-Einträge mit Personenbezug", "planned_processing": "Einschränkung der Verarbeitung", "missing_decision": "Einschränkungspfad nicht definiert.", "reason": "Fachlich zu klären.", "technical_impact": "Kein Einschränkungsmechanismus umgesetzt.", "privacy_preserving_alternative": "Eintrag als wichtig markieren und Berichtsteil manuell kürzen.", "responsible_party": "Datenschutzbeauftragte", "blocking": true},
+        "erasure_or_anonymization": {"status": "PRIVACY-DECISION-REQUIRED", "affected_data": "Sprechstunden-Einträge mit Personenbezug", "planned_processing": "Löschung/Anonymisierung", "missing_decision": "Löschfrist und -verfahren nicht entschieden.", "reason": "Retention-Entscheidung steht aus.", "technical_impact": "Kein automatisches Lösch-Gate umgesetzt.", "privacy_preserving_alternative": "Manuelles Entfernen einzelner Einträge durch Berechtigte.", "responsible_party": "Datenschutzbeauftragte", "blocking": true}
+      },
+      "international_transfers": "Die App übermittelt selbst keine Daten an Drittländer.",
+      "automated_decisions": "Keine automatisierte Entscheidung mit rechtlicher oder vergleichbar erheblicher Wirkung.",
+      "special_safeguards": [
+        "Kein SQL-, Reflection-, Datei-, AppConfig- oder Migrator-Fallback auf Fremddaten",
+        "BR-Rollen ausschließlich über flz_permission_matrix PublicApi V1, fail-closed ohne Provider",
+        "Konfigurierbare Bereiche begrenzen die erfassten Daten auf das fachlich Erforderliche"
+      ],
+      "systems": ["Nextcloud", "brsprechstundenbuch", "flz_permission_matrix (BR-Rollen, read-only)", "flz_data_protection (Provider-Events)"]
+    },
+    {
+      "processing_id": "einzelfaelle",
+      "name": "Einzelfälle aus der Sprechstunde",
+      "controller": {
+        "component": "brsprechstundenbuch (BR-Sprechstundenbuch)",
+        "business_owner": "Betriebsrat"
+      },
+      "data_categories": [
+        "Einzelfall-Akte: Notiz, Datum, Name/Kontakt/Tel./E-Mail der ratsuchenden Person, Status, Betriebszugehörigkeit, Einsätze, Büro, Einsatzbegleitung, Thema/Fragestellung, Information, bisherige Maßnahmen, Bookmarks, Maßnahmen, weiterleiten an, übergeben an"
+      ],
+      "data_subjects": [
+        "Beschäftigte, zu denen ein Einzelfall aus der Sprechstunde angelegt wird"
+      ],
+      "purposes": [
+        "Fallverfolgung einzelner Beratungsanliegen aus der Sprechstunde"
+      ],
+      "access_roles": [
+        "BR-Mitglied mit gesondertem Einzelfall-Recht (serverseitig, noch zu entscheiden)"
+      ],
+      "recipients": [
+        {
+          "category": "BR-Mitglieder mit Einzelfall-Zugriff",
+          "allowed_disclosures": ["Einzelfall-Akte im Rahmen der Betriebsratsarbeit"],
+          "conditions": ["Serverseitige Rechteprüfung", "keine Weitergabe außerhalb des Betriebsrats ohne Entscheidung"]
+        }
+      ],
+      "data_sources": [
+        "Manuelle Anlage aus einem Sprechstunden-Eintrag heraus"
+      ],
+      "legal_basis": {
+        "status": "PRIVACY-DECISION-REQUIRED",
+        "affected_data": "Kontaktdaten und Angaben der ratsuchenden Person im Einzelfall",
+        "planned_processing": "Einzelfallverfolgung zur Betriebsratsarbeit",
+        "missing_decision": "Rechtsgrundlage und zulässiger Umfang der Einzelfall-Akte",
+        "reason": "Einzelfälle enthalten besonders schützenswerte Angaben; fachliche Klärung erforderlich.",
+        "technical_impact": "Der Katalog behauptet keine freigegebene Rechtsgrundlage.",
+        "privacy_preserving_alternative": "Bis zur Klärung keine Einzelfälle mit Klarnamen/Kontaktdaten persistieren.",
+        "responsible_party": "Datenschutzbeauftragte",
+        "blocking": true
+      },
+      "retention": {
+        "policy_id": "review_on_scope_change",
+        "trigger": "Erste persistierende Einzelfall-Funktion und jede Scopeänderung",
+        "duration_or_deadline": "Review-Pflicht; endgültige Frist fachlich zu entscheiden (PRIVACY-DECISION-REQUIRED)",
+        "action": "review",
+        "conditions_or_holds": [
+          "Bis zur fachlichen Festlegung werden keine Einzelfälle persistiert."
+        ]
+      },
+      "logging": {
+        "audit_requirements": ["Zugriffe auf Einzelfall-Akten müssen ohne Akteninhalte protokollierbar sein"],
+        "personal_data_policy": "Keine Akteninhalte in Standardlogs."
+      },
+      "backup": {
+        "relevance": {
+          "status": "PRIVACY-DECISION-REQUIRED",
+          "affected_data": "Persistierte Einzelfall-Akten",
+          "planned_processing": "Betriebliche Sicherung",
+          "missing_decision": "Backup-Relevanz",
+          "reason": "Noch keine persistierten Daten.",
+          "technical_impact": "Kein personenbezogener Datenverlust möglich, solange nichts persistiert wird.",
+          "privacy_preserving_alternative": "Keine Kopien.",
+          "responsible_party": "ungeklärt",
+          "blocking": false
+        },
+        "restore_handling": {
+          "status": "PRIVACY-DECISION-REQUIRED",
+          "affected_data": "Persistierte Einzelfall-Akten",
+          "planned_processing": "Restore",
+          "missing_decision": "Restore-Verhalten",
+          "reason": "Noch keine persistierten Daten.",
+          "technical_impact": "Kein Personenbezug ohne Persistenz.",
+          "privacy_preserving_alternative": "Keine Kopien.",
+          "responsible_party": "ungeklärt",
+          "blocking": false
+        }
+      },
+      "exports_and_reports": {
+        "article_15_relevance": "Subjectgebundene Auskunft über den app-eigenen PersonalDataProvider, sobald umgesetzt.",
+        "other_outputs": ["Kein Export von Einzelfällen vorgesehen; Berichtauszug nur nach fachlicher Entscheidung"],
+        "minimization": "Kein pauschaler Export von Einzelfall-Akten."
+      },
+      "data_subject_rights": {
+        "article_15": "Subjectgebundene Auskunft über den app-eigenen PersonalDataProvider (ab erster Fachfunktion).",
+        "rectification": "Berichtigung in der fachlich zuständigen App.",
+        "restriction": {"status": "PRIVACY-DECISION-REQUIRED", "affected_data": "Einzelfall-Akten", "planned_processing": "Einschränkung", "missing_decision": "Einschränkungspfad nicht definiert.", "reason": "Fachlich zu klären.", "technical_impact": "Kein Einschränkungsmechanismus umgesetzt.", "privacy_preserving_alternative": "Kein Export ohne Entscheidung.", "responsible_party": "Datenschutzbeauftragte", "blocking": true},
+        "erasure_or_anonymization": {"status": "PRIVACY-DECISION-REQUIRED", "affected_data": "Einzelfall-Akten", "planned_processing": "Löschung/Anonymisierung", "missing_decision": "Löschfrist nicht entschieden.", "reason": "Retention-Entscheidung steht aus.", "technical_impact": "Kein automatisches Lösch-Gate umgesetzt.", "privacy_preserving_alternative": "Manuelles Löschen durch Berechtigte.", "responsible_party": "Datenschutzbeauftragte", "blocking": true}
+      },
+      "international_transfers": "Die App übermittelt selbst keine Daten an Drittländer.",
+      "automated_decisions": "Keine automatisierte Entscheidung mit rechtlicher oder vergleichbar erheblicher Wirkung.",
+      "special_safeguards": [
+        "Einzelfälle entstehen nur explizit aus einem Sprechstunden-Eintrag, nie automatisch",
+        "Kein Zugriff durch native Nextcloud-Admins ohne gesonderten app-lokalen Freigabevertrag",
+        "Keine Drittanbieter- oder Drittlandübermittlung"
+      ],
+      "systems": ["Nextcloud", "brsprechstundenbuch"]
+    }
+  ]
+}

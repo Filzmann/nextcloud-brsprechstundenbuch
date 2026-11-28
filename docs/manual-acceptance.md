@@ -1,0 +1,21 @@
+# Manuelle Abnahme – BR-Sprechstundenbuch (brsprechstundenbuch)
+
+Version 1.0 – unausgefüllte Prüfvorschrift. Lokale Einträge besitzen keinen Freigabestatus.
+
+## Kopfdaten
+
+| Feld | Eintrag |
+| --- | --- |
+| App | brsprechstundenbuch |
+| Version | 1.0 |
+| Umgebung | lokales DDEV (nextcloud-dev) |
+
+## Prüfungen
+
+| ID | Prüfung | Ergebnis | Warum/Beleg/Abweichung |
+| --- | --- | --- | --- |
+| SB-01 | App-Seite `GET /apps/brsprechstundenbuch/` rendert nach Aktivierung bei aktiver Sprache Deutsch mit sichtbarem Titel „BR-Sprechstundenbuch“ und Status-Hinweis | [ ] | |
+| SB-02 | Menü: OrgSuite inaktiv → Eintrag „BR-Sprechstundenbuch“ (Order 89) im App-Menü, kein Duplikat; OrgSuite aktiv → Seite weiterhin direkt erreichbar | [ ] | |
+| SB-03 | App-Icon (`img/app.svg`) wird im Menü geladen | [ ] | |
+| SB-04 | Nextcloud-Sprache nacheinander auf Deutsch und English (United Kingdom) stellen; App-Seite und Menü jeweils neu laden | Titel, Statusmeldung, Menüname und Beschreibungsabsatz folgen der aktiven Sprache (de: „BR-Sprechstundenbuch“, en: „BR consultation-hours log“); keine gemischten Rohtexte oder Katalogschlüssel sichtbar | [ ] | |
+| SB-05 | Locale `de` (z. B. `de_DE`): Seite, Menüname und Status zeigen die deutschen Quelltexte (Fallback); Locale `en`/`en_GB`: englische Katalogtexte aus `l10n/en.*` bzw. `l10n/en_GB.*`; ohne Katalogeintrag deutscher Fallback | [ ] | |
