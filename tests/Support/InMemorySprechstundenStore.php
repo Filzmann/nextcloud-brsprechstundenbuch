@@ -115,4 +115,16 @@ final class InMemorySprechstundenStore implements SprechstundenStore {
         }
         return count($spIds);
     }
+
+    public function deleteSprechstunde(int $id): bool
+    {
+        if (!isset($this->rows[$id])) return false;
+        unset($this->rows[$id]);
+        unset($this->entries[$id]);
+        foreach ($this->faelle as $i => $fall)
+        {
+            if ((int)$fall['sprechstunden_id'] === $id) unset($this->faelle[$i]);
+        }
+        return true;
+    }
 }

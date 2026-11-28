@@ -52,6 +52,9 @@ $statusWerte = ['offen', 'in_bearbeitung', 'erledigt'];
         <label><input type="checkbox" name="wichtig" value="1"> <?php p($l->t('Wichtig')); ?></label>
         <button type="submit"><?php p($l->t('Eintrag speichern')); ?></button>
       </form>
+      <?php if (($sprechstunde['member_uid'] ?? null) === ($current_uid ?? null)): ?>
+      <button type="button" class="brsprech-loeschen" data-sp-id="<?php p((int)$sprechstunde['id']); ?>"><?php p($l->t('Sprechstunde löschen')); ?></button>
+      <?php endif; ?>
     </section>
     <?php endforeach; ?>
     <form id="brsprechstundenbuch-create">

@@ -167,6 +167,36 @@ if (brsprechRoot) {
     })
   })
 
+  // Manuelles Löschrecht: eigene Sprechstunde samt Einträgen/Fällen löschen (vor Retention-Frist).
+  // Zweistufige Inline-Bestätigung (Browser-Prompts sind laut UI-Vertrag nicht erlaubt).
+  document.querySelectorAll('.brsprech-loeschen').forEach(button => {
+    const label = button.textContent
+    button.addEventListener('click', async () => {
+      const spId = button.getAttribute('data-sp-id')
+      if (!spId) return
+      if (button.dataset.armed !== '1') {
+        button.dataset.armed = '1'
+        button.textContent = t('Wirklich löschen?')
+        window.setTimeout(() => { button.dataset.armed = '0'; button.textContent = label }, 5000)
+        return
+      }
+      button.dataset.armed = '0'
+      button.textContent = label
+      const response = await fetch(window.OC.generateUrl(`/apps/brsprechstundenbuch/api/sprechstunden/${spId}`), {
+        method: 'DELETE',
+        headers: { 'requesttoken': window.OC.requestToken },
+      })
+      if (response.ok) {
+        const section = button.closest('.brsprech-sp')
+        if (section) section.remove()
+        brsprechSetStatus(t('Sprechstunde wurde gelöscht.'))
+      } else {
+        const body = await response.json().catch(() => ({}))
+        brsprechSetStatus(body.error || t('Sprechstunde konnte nicht gelöscht werden.'))
+      }
+    })
+  })
+
   // "Zum Einzelfall" an einem Eintrag: Tab wechseln und Formular vorbelegen
   document.querySelectorAll('.brsprech-zum-fall').forEach(button => {
     button.addEventListener('click', async () => {

@@ -80,6 +80,25 @@ final class ApiController extends Controller
     }
 
     #[NoAdminRequired]
+    public function delete(int $id): JSONResponse
+    {
+        $uid = $this->currentUid();
+        if ($uid === null)
+        {
+            return new JSONResponse(['error' => 'Nicht angemeldet.'], Http::STATUS_UNAUTHORIZED);
+        }
+        try
+        {
+            $this->sprechstunden->delete($uid, $id);
+            return new JSONResponse(['ok' => true]);
+        }
+        catch (SprechstundenAccessDeniedException $e)
+        {
+            return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_FORBIDDEN);
+        }
+    }
+
+    #[NoAdminRequired]
     #[NoCSRFRequired]
     public function listEntries(int $id): JSONResponse
     {

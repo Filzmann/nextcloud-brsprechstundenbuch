@@ -12,6 +12,10 @@ Fachliche Entscheidungen vom 28.11.2026 (Simon):
 - **Retention**: umgesetzt (v0.1.0-dev.6) — täglicher `RetentionJob` löscht 1 Jahr
   nach Amtszeitende (Ende der BR-Mitgliedschaft) alle Daten des Mitglieds; bei
   unklarem Provider-Stand wird nie gelöscht (fail-safe).
+- **Löschrecht**: zusätzlich manuelles Löschen — das BR-Mitglied kann eine eigene
+  Sprechstunde samt Einträgen und Fällen jederzeit vor Ablauf der Retention-Frist
+  löschen (umgesetzt v0.1.0-dev.9, `DELETE /api/sprechstunden/{id}`, CSRF,
+  Eigentümerprüfung serverseitig).
 - **Sichtbarkeit**: Alle BR-Mitglieder sehen alle Sprechstunden und Einträge;
   Schreiben bleibt auf die eigene Sprechstunde beschränkt.
 - **Bereiche**: Alle 7 (Post, Telefon, E-Mail, Fax, Kopano, Besuch, TODOs) aktiv;

@@ -55,6 +55,7 @@ final class PageController extends Controller
         }
         return new TemplateResponse(Application::APP_ID, 'index', [
             'zugriff' => $zugriff,
+            'current_uid' => $uid,
             'sprechstunden' => $sprechstunden,
             'faelle' => $faelle,
             'aktive_bereiche' => $this->bereiche->activeBereiche(),

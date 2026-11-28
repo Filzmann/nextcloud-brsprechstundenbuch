@@ -1,6 +1,11 @@
 OC.L10N.register(
     "brsprechstundenbuch",
     {
+  "Wirklich löschen?":"Really delete?",
+  "Sprechstunde konnte nicht gelöscht werden.":"Consultation hour could not be deleted.",
+  "Sprechstunde wurde gelöscht.":"Consultation hour was deleted.",
+  "Diese Sprechstunde mit allen Einträgen und Fällen endgültig löschen?":"Delete this consultation hour with all entries and cases permanently?",
+  "Sprechstunde löschen":"Delete consultation hour",
   "Nur BR-Mitglieder dürfen Sprechstundenberichte abrufen.":"Only BR members may retrieve consultation-hours reports.",
   "Bereiche konfigurieren":"Configure areas",
   "Aktive Bereiche der Sprechstunde verwalten":"Manage the active areas of the consultation hour",

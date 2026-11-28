@@ -229,6 +229,32 @@ final class DbSprechstundenStore implements SprechstundenStore
         return count($idList);
     }
 
+    public function deleteSprechstunde(int $id): bool
+    {
+        $this->db->beginTransaction();
+        try
+        {
+            foreach ([self::TABLE_FAELLE, self::TABLE_ENTRIES] as $table)
+            {
+                $del = $this->db->getQueryBuilder();
+                $del->delete($table)
+                    ->where($del->expr()->eq('sprechstunden_id', $del->createNamedParameter($id, IQueryBuilder::PARAM_INT)))
+                    ->executeStatement();
+            }
+            $del = $this->db->getQueryBuilder();
+            $affected = $del->delete(self::TABLE)
+                ->where($del->expr()->eq('id', $del->createNamedParameter($id, IQueryBuilder::PARAM_INT)))
+                ->executeStatement();
+            $this->db->commit();
+            return $affected > 0;
+        }
+        catch (\Throwable $e)
+        {
+            $this->db->rollBack();
+            throw $e;
+        }
+    }
+
     /** @param array<string, mixed> $row @return array<string, mixed> */
     private function normalizeFall(array $row): array
     {
