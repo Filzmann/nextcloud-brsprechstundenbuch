@@ -9,6 +9,7 @@ spl_autoload_register(static function (string $class) use ($appRoot, $workspaceR
     $prefixes = [
         'OCA\\BrSprechstundenbuch\\Tests\\' => $appRoot . '/tests/',
         'OCA\\FlzDataProtection\\' => $appRoot . '/tests/stubs/FlzDataProtection/',
+        'OCA\\FlzPermissionMatrix\\' => $workspaceRoot . '/flz_permission_matrix/lib/',
         'OCA\\BrSprechstundenbuch\\' => $appRoot . '/lib/',
         'OCA\\LocalBase\\Tests\\' => $workspaceRoot . '/localbase/tests/',
     ];

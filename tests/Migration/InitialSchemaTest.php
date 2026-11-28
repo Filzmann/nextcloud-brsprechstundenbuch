@@ -1,0 +1,74 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OCP\DB {
+    interface ISchemaWrapper {
+        public function hasTable(string $name): bool;
+        public function createTable(string $name): object;
+    }
+    final class Types {
+        public const BIGINT = 'bigint';
+        public const STRING = 'string';
+        public const DATETIME_IMMUTABLE = 'datetime_immutable';
+    }
+}
+
+namespace OCP\Migration {
+    interface IOutput {}
+    class SimpleMigrationStep {}
+}
+
+namespace {
+    require_once dirname(__DIR__) . '/bootstrap.php';
+
+    use OCA\BrSprechstundenbuch\Migration\Version000001Date202611280001;
+    use OCP\DB\ISchemaWrapper;
+
+    final class RecordedTable {
+        public array $columns = [];
+        public array $primaryKey = [];
+        public array $indices = [];
+        public function __construct(public string $name) {}
+        public function addColumn(string $name, string $type, array $options): void {
+            if (isset($this->columns[$name])) throw new RuntimeException('Spalte doppelt: ' . $name);
+            $this->columns[$name] = ['type' => $type, 'options' => $options];
+        }
+        public function setPrimaryKey(array $columns): void { $this->primaryKey = $columns; }
+        public function addUniqueIndex(array $columns, string $name): void { $this->indices[$name] = ['columns' => $columns, 'unique' => true]; }
+        public function addIndex(array $columns, string $name): void { $this->indices[$name] = ['columns' => $columns, 'unique' => false]; }
+    }
+
+    final class RecordedSchema implements ISchemaWrapper {
+        /** @var array<string, RecordedTable> */
+        public array $tables = [];
+        public function hasTable(string $name): bool { return isset($this->tables[$name]); }
+        public function createTable(string $name): object {
+            return $this->tables[$name] = new RecordedTable($name);
+        }
+    }
+
+    $schema = new RecordedSchema();
+    $migration = new Version000001Date202611280001();
+    $result = $migration->changeSchema(new class implements \OCP\Migration\IOutput {}, static fn() => $schema, []);
+    if ($result !== $schema) throw new RuntimeException('Migration muss das Schema zurückgeben.');
+
+    $table = $schema->tables['brsprech_sp'] ?? throw new RuntimeException('Tabelle brsprech_sp fehlt.');
+    foreach (['id', 'member_uid', 'sprechstunde_date', 'created_at'] as $column) {
+        if (!isset($table->columns[$column])) throw new RuntimeException('Spalte fehlt: ' . $column);
+    }
+    if (($table->columns['id']['options']['autoincrement'] ?? false) !== true) throw new RuntimeException('id muss autoincrement sein.');
+    if (($table->columns['member_uid']['options']['notnull'] ?? false) !== true) throw new RuntimeException('member_uid muss NOT NULL sein.');
+    if (($table->columns['sprechstunde_date']['options']['length'] ?? 0) !== 10) throw new RuntimeException('sprechstunde_date muss JJJJ-MM-TT (10 Zeichen) aufnehmen.');
+    if ($table->primaryKey !== ['id']) throw new RuntimeException('Primärschlüssel muss id sein.');
+    $unique = $table->indices['brsprech_sp_member_date'] ?? throw new RuntimeException('Unique-Index auf (member_uid, sprechstunde_date) fehlt.');
+    if (($unique['unique'] ?? false) !== true || $unique['columns'] !== ['member_uid', 'sprechstunde_date']) {
+        throw new RuntimeException('Unique-Index muss genau (member_uid, sprechstunde_date) sein.');
+    }
+
+    // Idempotenz: erneuter Lauf legt nichts doppelt an
+    $migration->changeSchema(new class implements \OCP\Migration\IOutput {}, static fn() => $schema, []);
+    if (count($schema->tables) !== 1 || count($table->columns) !== 4) throw new RuntimeException('Migration ist nicht idempotent.');
+
+    echo "InitialSchemaTest: OK\n";
+}

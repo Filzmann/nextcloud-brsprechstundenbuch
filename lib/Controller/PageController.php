@@ -5,15 +5,49 @@ declare(strict_types=1);
 namespace OCA\BrSprechstundenbuch\Controller;
 
 use OCA\BrSprechstundenbuch\AppInfo\Application;
+use OCA\BrSprechstundenbuch\Service\SprechstundenAccessDeniedException;
+use OCA\BrSprechstundenbuch\Service\SprechstundenService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCP\IRequest;
+use OCP\IUserSession;
 
-final class PageController extends Controller {
-    public function __construct(IRequest $request) { parent::__construct(Application::APP_ID, $request); }
+final class PageController extends Controller
+{
+    public function __construct(
+        IRequest $request,
+        private IUserSession $userSession,
+        private SprechstundenService $sprechstunden,
+    )
+    {
+        parent::__construct(Application::APP_ID, $request);
+    }
 
-    #[NoAdminRequired, NoCSRFRequired]
-    public function index(): TemplateResponse { return new TemplateResponse(Application::APP_ID, 'index'); }
+    #[NoAdminRequired]
+    #[NoCSRFRequired]
+    public function index(): TemplateResponse
+    {
+        $user = $this->userSession->getUser();
+        $uid = $user?->getUID();
+        $zugriff = false;
+        $sprechstunden = [];
+        if ($uid !== null)
+        {
+            try
+            {
+                $sprechstunden = $this->sprechstunden->listOwn($uid);
+                $zugriff = true;
+            }
+            catch (SprechstundenAccessDeniedException)
+            {
+                $zugriff = false;
+            }
+        }
+        return new TemplateResponse(Application::APP_ID, 'index', [
+            'zugriff' => $zugriff,
+            'sprechstunden' => $sprechstunden,
+        ]);
+    }
 }

@@ -35,6 +35,12 @@ jobs:
           repository: Filzmann/nextcloud-localbase
           ref: ${{ env.LOCALBASE_TEST_REF }}
           path: localbase
+      - name: Berechtigungsvertrag auschecken
+        uses: actions/checkout@v7
+        with:
+          repository: Filzmann/nextcloud-flz-permission-matrix
+          ref: main
+          path: flz_permission_matrix
       - name: PHP einrichten
         uses: shivammathur/setup-php@v2
         with:
@@ -73,6 +79,12 @@ jobs:
           repository: Filzmann/nextcloud-localbase
           ref: ${{ env.LOCALBASE_TEST_REF }}
           path: localbase
+      - name: Berechtigungsvertrag auschecken
+        uses: actions/checkout@v7
+        with:
+          repository: Filzmann/nextcloud-flz-permission-matrix
+          ref: main
+          path: flz_permission_matrix
       - name: Node.js einrichten
         uses: actions/setup-node@v6
         with:

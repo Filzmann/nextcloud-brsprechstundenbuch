@@ -2,9 +2,11 @@
 
 ## Stand
 
-Scaffold: Die App besitzt keine fachliche Logik, keine Datenbank und keine
-Schreibendpunkte; die einzige Route ist die lesende Einstiegsseite `GET /`.
-Der fachliche Zielzustand ist in `README.md` und `ROADMAP.md` beschrieben.
+Erste fachliche Vertical umgesetzt: Sprechstunde anlegen/auflisten. Die App
+besitzt die Tabelle `brsprech_sp` (id, member_uid, sprechstunde_date JJJJ-MM-TT,
+created_at; unique member_uid+sprechstunde_date) und die JSON-API
+`GET/POST /api/sprechstunden` zusätzlich zur lesenden Einstiegsseite `GET /`.
+Der weitere fachliche Zielzustand ist in `README.md` und `ROADMAP.md` beschrieben.
 
 ## Fachvertrag
 
@@ -34,9 +36,11 @@ Der fachliche Zielzustand ist in `README.md` und `ROADMAP.md` beschrieben.
   (LoadAdditionalEntriesEvent, Order 89) registriert den Menüeintrag
   „BR-Sprechstundenbuch“, solange OrgSuite nicht aktiv ist; keine statische
   `<navigations>`-Deklaration in `info.xml`. Navigation erteilt keine Rechte.
-- Controller bleiben dünn: `PageController::index` liefert ausschließlich ein
-  `TemplateResponse`. Künftige Schreibendpunkte bleiben CSRF-geschützt und
-  serverseitig autorisiert.
+- Controller bleiben dünn: `PageController::index` liefert ein `TemplateResponse`
+  mit der eigenen Sprechstundenliste; `ApiController` mappt Fachfehler auf
+  HTTP-Status (403 verweigert, 409 Duplikat, 422 ungültig). Schreibende Endpunkte
+  bleiben CSRF-geschützt; Autorisierung serverseitig vor jedem Lesen/Schreiben
+  (`SprechstundenAccessService`, fail-closed).
 - Assets: `css/app.css`, `js/l10n.js`, `js/app.js`, `img/app.svg`; Standard-Layout
   mit `orgsuite-host`-Quermenü (`data-suite="br"`) im Template.
 - Lokalisierung (ZM-06): Quellsprache Deutsch (Fallback); sichtbare Texte sind

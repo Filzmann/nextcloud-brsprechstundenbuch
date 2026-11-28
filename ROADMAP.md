@@ -7,9 +7,10 @@ Kurzinhalt, Aktion/Ablage (digital/analog), Wichtig-Markierung, Einzelfällen
 
 Noch offen vor fachlicher Umsetzung:
 
-- **Datenmodell und Migration**: Sprechstunde (BR-Mitglied-UID, Datum), Einträge je
-  Bereich mit allen Pflicht-/Optionalfeldern, Wichtig-Flag, Einzelfall-Verknüpfung,
-  Berichte. Erlaubte/verbotene Zustände und Übergänge bestimmen; erst dann Schema.
+- **Datenmodell und Migration**: Sprechstunde (BR-Mitglied-UID, Datum) ist umgesetzt
+  (`brsprech_sp`). Noch offen: Einträge je Bereich mit allen Pflicht-/Optionalfeldern,
+  Wichtig-Flag, Einzelfall-Verknüpfung, Berichte — erlaubte/verbotene Zustände und
+  Übergänge bestimmen, dann Schema.
 - **Konfigurierbare Bereiche**: Admin-Setting, welche Bereiche aktiv sind; Default
   und Deaktivierungsfolgen fachlich festlegen.
 - **Berechtigungsvertrag**: BR-Mitgliedschaft fail-closed über

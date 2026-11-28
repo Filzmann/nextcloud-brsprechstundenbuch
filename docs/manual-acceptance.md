@@ -19,3 +19,6 @@ Version 1.0 – unausgefüllte Prüfvorschrift. Lokale Einträge besitzen keinen
 | SB-03 | App-Icon (`img/app.svg`) wird im Menü geladen | [ ] | |
 | SB-04 | Nextcloud-Sprache nacheinander auf Deutsch und English (United Kingdom) stellen; App-Seite und Menü jeweils neu laden | Titel, Statusmeldung, Menüname und Beschreibungsabsatz folgen der aktiven Sprache (de: „BR-Sprechstundenbuch“, en: „BR consultation-hours log“); keine gemischten Rohtexte oder Katalogschlüssel sichtbar | [ ] | |
 | SB-05 | Locale `de` (z. B. `de_DE`): Seite, Menüname und Status zeigen die deutschen Quelltexte (Fallback); Locale `en`/`en_GB`: englische Katalogtexte aus `l10n/en.*` bzw. `l10n/en_GB.*`; ohne Katalogeintrag deutscher Fallback | [ ] | |
+| SB-06 | Als BR-Mitglied (in der BR-Mitgliedergruppe der flz_organization-Definition): Formular „+ Sprechstunde anlegen“ sichtbar; Datum wählen, „Anlegen“ → 201, Eintrag erscheint in der Liste; erneutes Anlegen desselben Datums → 409 mit Fehlermeldung | [ ] | |
+| SB-07 | Als Nicht-BR-Mitglied: kein Formular, Seite zeigt „Kein Zugriff“; `GET /api/sprechstunden` liefert 403; `POST /api/sprechstunden` liefert 403 und legt nichts an | [ ] | |
+| SB-08 | Ohne aktivierte flz_permission_matrix (fail-closed): BR-Mitglied sieht „Kein Zugriff“, API liefert 403 | [ ] | |

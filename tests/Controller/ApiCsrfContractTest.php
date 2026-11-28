@@ -1,0 +1,43 @@
+<?php
+
+declare(strict_types=1);
+
+namespace {
+    require_once dirname(__DIR__) . '/bootstrap.php';
+
+    $root = dirname(__DIR__, 2);
+    $api = (string)file_get_contents($root . '/lib/Controller/ApiController.php');
+    $page = (string)file_get_contents($root . '/lib/Controller/PageController.php');
+    $routes = require $root . '/appinfo/routes.php';
+
+    $attributesFor = static function (string $source, string $method): string {
+        $pattern = '/(?<attributes>(?:#\\[[^\\]]*\\]\\s*)*)public function ' . preg_quote($method, '/') . '\\(/s';
+        if (preg_match($pattern, $source, $matches) !== 1) {
+            throw new RuntimeException("Controller-Methode {$method} fehlt.");
+        }
+        return $matches['attributes'];
+    };
+
+    $routeMap = [];
+    foreach ($routes['routes'] ?? [] as $route) {
+        if (isset($route['name'])) $routeMap[$route['name']] = $route;
+    }
+
+    if (($routeMap['page#index']['verb'] ?? null) !== 'GET' || !str_contains($attributesFor($page, 'index'), 'NoCSRFRequired')) {
+        throw new RuntimeException('Der lesende App-Einstieg muss GET + NoCSRFRequired bleiben.');
+    }
+    if (($routeMap['api#list']['verb'] ?? null) !== 'GET' || !str_contains($attributesFor($api, 'list'), 'NoCSRFRequired')) {
+        throw new RuntimeException('api#list muss lesend (GET, NoCSRFRequired) sein.');
+    }
+    if (($routeMap['api#create']['verb'] ?? null) !== 'POST') {
+        throw new RuntimeException('api#create muss POST sein.');
+    }
+    if (str_contains($attributesFor($api, 'create'), 'NoCSRFRequired')) {
+        throw new RuntimeException('api#create darf den CSRF-Schutz nicht umgehen.');
+    }
+    if (!str_contains($api, 'SprechstundenAccessDeniedException') || !str_contains($api, 'STATUS_FORBIDDEN')) {
+        throw new RuntimeException('api#create muss verweigerte Zugriffe serverseitig mit 403 beantworten.');
+    }
+
+    echo "ApiCsrfContractTest: OK\n";
+}

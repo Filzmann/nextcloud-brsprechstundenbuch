@@ -6,6 +6,8 @@ namespace OCA\BrSprechstundenbuch\AppInfo;
 
 use OCA\BrSprechstundenbuch\Listener\StandaloneNavigationListener;
 use OCA\BrSprechstundenbuch\Privacy\BrSprechstundenbuchProcessingMetadataProviderListener;
+use OCA\BrSprechstundenbuch\Repository\DbSprechstundenStore;
+use OCA\BrSprechstundenbuch\Repository\SprechstundenStore;
 use OCA\FlzDataProtection\PublicApi\V1\RegisterProcessingMetadataProvidersEvent;
 use OCP\AppFramework\App;
 use OCP\AppFramework\Bootstrap\IBootstrap;
@@ -19,6 +21,7 @@ final class Application extends App implements IBootstrap {
     public function __construct(array $urlParams = []) { parent::__construct(self::APP_ID, $urlParams); }
 
     public function register(IRegistrationContext $context): void {
+        $context->registerServiceAlias(SprechstundenStore::class, DbSprechstundenStore::class);
         $context->registerEventListener(LoadAdditionalEntriesEvent::class, StandaloneNavigationListener::class);
         $context->registerEventListener(RegisterProcessingMetadataProvidersEvent::class, BrSprechstundenbuchProcessingMetadataProviderListener::class);
     }

@@ -7,9 +7,10 @@ Kurzinhalt und ausgeführter Aktion oder Ablage (digital oder analog). Wichtige
 Einträge lassen sich markieren, aus Einträgen kann ein Einzelfall entstehen, und
 Sprechstundenberichte stehen für das Protokoll der folgenden Sitzung bereit.
 
-## Aktueller Stand (Scaffold)
+## Aktueller Stand
 
-- **Seite**: `GET /` rendert eine Einstiegsseite (`PageController::index`, `templates/index.php`); fachliche Funktionen folgen nach `ROADMAP.md`.
+- **Seite**: `GET /` rendert die Einstiegsseite mit eigenen Sprechstunden (`PageController::index`, `templates/index.php`).
+- **Sprechstunden**: BR-Mitglieder legen pro Datum genau eine Sprechstunde an (`POST /api/sprechstunden`, CSRF-geschützt, 201/403/409/422) und listen ihre eigenen (`GET /api/sprechstunden`). Autorisierung serverseitig fail-closed über `flz_permission_matrix` V1 (`BrRoleSnapshotService` + BR-Mitgliedergruppe); ohne Provider keine Rechte. Tabelle `brsprech_sp` (Migration `Version000001Date202611280001`).
 - **Menü**: Standalone (OrgSuite inaktiv) registriert ein OCP-only `StandaloneNavigationListener` den Eintrag „BR-Sprechstundenbuch“ (Order 89); keine statische `<navigations>`-Deklaration in `info.xml`. Navigation erteilt keine Rechte.
 - **Datenschutz**: Der app-lokale Processing-Katalog `resources/privacy-processing.json` beschreibt die geplanten Verarbeitungen (`sprechstundenbuch_eintraege`, `einzelfaelle`) mit `PRIVACY-DECISION-REQUIRED` bei Rechtsgrundlage, Rechten und Retention; bis zur fachlichen Klärung werden keine personenbezogenen Daten persistiert. `PersonalDataProvider`/`PermissionProvider` sind mit der ersten persistierenden Fachfunktion umzusetzen (siehe `docs/architecture.md`).
 - **Lokalisierung**: Sichtbare Texte laufen über Nextcloud-l10n (deutsche Quelltexte markiert mit `t()`/`IL10N::t()`, Kataloge `l10n/en.*` und `l10n/en_GB.*` für Englisch, JS-Adapter `js/l10n.js`); ohne Katalogeintrag greift der deutsche Quelltext. Siehe [Lokalisierungsinventar](docs/l10n-inventory.md).
