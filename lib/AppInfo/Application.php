@@ -5,10 +5,14 @@ declare(strict_types=1);
 namespace OCA\BrSprechstundenbuch\AppInfo;
 
 use OCA\BrSprechstundenbuch\Listener\StandaloneNavigationListener;
+use OCA\BrSprechstundenbuch\Permission\BrSprechstundenbuchPermissionProviderListener;
+use OCA\BrSprechstundenbuch\Privacy\BrSprechstundenbuchPersonalDataProviderListener;
 use OCA\BrSprechstundenbuch\Privacy\BrSprechstundenbuchProcessingMetadataProviderListener;
 use OCA\BrSprechstundenbuch\Repository\DbSprechstundenStore;
 use OCA\BrSprechstundenbuch\Repository\SprechstundenStore;
+use OCA\FlzDataProtection\PublicApi\V1\RegisterPersonalDataProvidersEvent;
 use OCA\FlzDataProtection\PublicApi\V1\RegisterProcessingMetadataProvidersEvent;
+use OCA\FlzPermissionMatrix\PublicApi\V1\RegisterPermissionProvidersEvent;
 use OCP\AppFramework\App;
 use OCP\AppFramework\Bootstrap\IBootstrap;
 use OCP\AppFramework\Bootstrap\IBootContext;
@@ -24,6 +28,8 @@ final class Application extends App implements IBootstrap {
         $context->registerServiceAlias(SprechstundenStore::class, DbSprechstundenStore::class);
         $context->registerEventListener(LoadAdditionalEntriesEvent::class, StandaloneNavigationListener::class);
         $context->registerEventListener(RegisterProcessingMetadataProvidersEvent::class, BrSprechstundenbuchProcessingMetadataProviderListener::class);
+        $context->registerEventListener(RegisterPersonalDataProvidersEvent::class, BrSprechstundenbuchPersonalDataProviderListener::class);
+        $context->registerEventListener(RegisterPermissionProvidersEvent::class, BrSprechstundenbuchPermissionProviderListener::class);
     }
 
     public function boot(IBootContext $context): void {}

@@ -1,0 +1,69 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OCP\EventDispatcher {
+    if (!class_exists(Event::class)) {
+        class Event {}
+    }
+    if (!interface_exists(IEventListener::class)) {
+        interface IEventListener { public function handle(Event $event): void; }
+    }
+}
+
+namespace {
+    require_once dirname(__DIR__) . '/bootstrap.php';
+
+    use OCA\BrSprechstundenbuch\Permission\BrSprechstundenbuchPermissionProvider;
+    use OCA\BrSprechstundenbuch\Permission\BrSprechstundenbuchPermissionProviderListener;
+    use OCA\BrSprechstundenbuch\Service\BrRoleGateway;
+    use OCA\BrSprechstundenbuch\Tests\Support\FakeL10N;
+    use OCA\FlzPermissionMatrix\PublicApi\V1\BrRoleSnapshot;
+    use OCA\FlzPermissionMatrix\PublicApi\V1\RegisterPermissionProvidersEvent;
+    use OCP\EventDispatcher\Event;
+
+    $gatewayWith = static function (?BrRoleSnapshot $snapshot): BrRoleGateway {
+        return new class($snapshot) extends BrRoleGateway {
+            public function __construct(private ?BrRoleSnapshot $snapshot) {}
+            public function snapshot(): ?BrRoleSnapshot { return $this->snapshot; }
+        };
+    };
+    $snapshot = new BrRoleSnapshot(true, 1, 1, 'BR-Mitglieder', 'BR-Vorsitzende', 'BR-Stellvertreter');
+
+    // Positiv: mit gültigem Rollenvertrag werden 3 Regeln mit BR-Mitglieder-Bedingung geliefert
+    $provider = new BrSprechstundenbuchPermissionProvider($gatewayWith($snapshot), new FakeL10N());
+    $d = $provider->descriptor();
+    if ($d->appId() !== 'brsprechstundenbuch' || $d->contractVersion() !== '1.0') {
+        throw new RuntimeException('Descriptor falsch.');
+    }
+    $result = $provider->collect();
+    if (!$result->complete() || $result->warnings() !== []) throw new RuntimeException('Mit gültigem Vertrag muss complete ohne Warnings geliefert werden.');
+    $keys = array_map(static fn ($rule) => $rule->permission(), $result->rules());
+    if ($keys !== ['brsprechstundenbuch.sprechstunde.read', 'brsprechstundenbuch.sprechstunde.write-own', 'brsprechstundenbuch.bereiche.manage']) {
+        throw new RuntimeException('Regelschlüssel falsch: ' . json_encode($keys));
+    }
+    foreach ($result->rules() as $rule) {
+        if ($rule->effect() !== 'allow' || $rule->confidence() !== 'high') throw new RuntimeException('Regel muss allow/high sein.');
+    }
+    $read = $result->rules()[0];
+    if ($read->condition()->operator() !== 'group' || $read->condition()->groupId() !== 'BR-Mitglieder') {
+        throw new RuntimeException('Lesen muss an die BR-Mitgliedergruppe gebunden sein.');
+    }
+    $write = $result->rules()[1];
+    if ($write->condition()->operator() !== 'all') throw new RuntimeException('Schreiben-own muss group+self verlangen.');
+    $admin = $result->rules()[2];
+    if ($admin->condition()->operator() !== 'nextcloud-admin') throw new RuntimeException('Bereichskonfig muss Nextcloud-Admin verlangen.');
+
+    // Negativ (fail-closed): ohne Provider-Snapshot keine Regeln, incomplete mit Warnung
+    $result = (new BrSprechstundenbuchPermissionProvider($gatewayWith(null)))->collect();
+    if ($result->rules() !== [] || $result->complete() || count($result->warnings()) !== 1) {
+        throw new RuntimeException('Ohne Rollenvertrag müssen Regeln leer und incomplete sein.');
+    }
+
+    // Listener registriert den Provider am Event
+    $event = new RegisterPermissionProvidersEvent();
+    (new BrSprechstundenbuchPermissionProviderListener($provider))->handle($event);
+    (new BrSprechstundenbuchPermissionProviderListener($provider))->handle(new Event());
+
+    echo "PermissionProviderTest: OK\n";
+}

@@ -29,13 +29,13 @@ Noch offen vor weiterer fachlicher Umsetzung:
 - **Konfigurierbare Bereiche**: umgesetzt (v0.1.0-dev.5) — Admin-Setting in eigener
   Admin-Section, Default alle 7; Deaktivierungsfolge: neue Einträge des Bereichs
   werden mit 422 abgelehnt, bestehende Einträge bleiben sichtbar.
-- **Berechtigungsvertrag**: BR-Mitgliedschaft fail-closed über
-  `flz_permission_matrix` PublicApi V1 (`BrRoleSnapshotService`); Trennung eigene vs.
-  fremde Sprechstunden und Einzelfälle; eigener `PermissionProvider` samt Negativtests.
-- **Datenschutz**: Rechtsgrundlage und Retention entschieden (siehe oben);
-  Betroffenenrechte (Einschränkung/Löschung) und Backup bleiben
-  `PRIVACY-DECISION-REQUIRED`; `PersonalDataProvider` mit erster persistierender
-  Fachfunktion umsetzen.
+- **Berechtigungsvertrag**: umgesetzt — BR-Mitgliedschaft fail-closed über
+  `flz_permission_matrix` V1, Trennung eigene vs. fremde Sprechstunden, eigener
+  `PermissionProvider` mit Negativtests.
+- **Datenschutz**: Rechtsgrundlage und Retention entschieden und umgesetzt (siehe
+  oben); `PersonalDataProvider` (partial, Freitext ausgeschlossen) und
+  `PermissionProvider` (fail-closed) sind umgesetzt. Betroffenenrechte
+  (Einschränkung/Löschung) und Backup bleiben `PRIVACY-DECISION-REQUIRED`.
 - **Einzelfall-Vorlage**: umgesetzt in `brsprech_faelle` — Felder aus der Vorlage
   (Notiz, Name/Kontakt/Tel./E-Mail, Status, Betriebszugehörigkeit, Einsätze, Büro,
   Einsatzbegleitung, Thema/Fragestellung, Information, bisherige Maßnahmen,
