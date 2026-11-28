@@ -38,6 +38,15 @@ namespace {
     if (!str_contains($api, 'SprechstundenAccessDeniedException') || !str_contains($api, 'STATUS_FORBIDDEN')) {
         throw new RuntimeException('api#create muss verweigerte Zugriffe serverseitig mit 403 beantworten.');
     }
+    if (($routeMap['api#list_entries']['verb'] ?? null) !== 'GET' || ($routeMap['api#list_entries']['requirements']['id'] ?? null) !== '\\\\d+') {
+        throw new RuntimeException('api#list_entries muss GET mit id \\d+ sein.');
+    }
+    if (!str_contains($attributesFor($api, 'listEntries'), 'NoCSRFRequired')) {
+        throw new RuntimeException('api#list_entries muss lesend sein.');
+    }
+    if (($routeMap['api#create_entry']['verb'] ?? null) !== 'POST' || str_contains($attributesFor($api, 'createEntry'), 'NoCSRFRequired')) {
+        throw new RuntimeException('api#create_entry muss schreibend (POST, CSRF aktiv) sein.');
+    }
 
     echo "ApiCsrfContractTest: OK\n";
 }

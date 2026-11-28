@@ -1,0 +1,91 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OCP {
+    if (!interface_exists(IGroupManager::class)) {
+        interface IGroupManager { public function isInGroup($uid, $gid): bool; }
+    }
+}
+
+namespace {
+    require_once dirname(__DIR__) . '/bootstrap.php';
+
+    use OCA\BrSprechstundenbuch\Service\BrRoleGateway;
+    use OCA\BrSprechstundenbuch\Service\SprechstundenAccessDeniedException;
+    use OCA\BrSprechstundenbuch\Service\SprechstundenAccessService;
+    use OCA\BrSprechstundenbuch\Service\SprechstundenService;
+    use OCA\BrSprechstundenbuch\Tests\Support\InMemorySprechstundenStore;
+    use OCA\FlzPermissionMatrix\PublicApi\V1\BrRoleSnapshot;
+    use OCP\IGroupManager;
+
+    $validSnapshot = new BrRoleSnapshot(true, 1, 1, 'br-mitglieder', 'br-vorsitz', 'br-stellv');
+    $gateway = new class($validSnapshot) extends BrRoleGateway {
+        public function __construct(private ?BrRoleSnapshot $snapshot) {}
+        public function snapshot(): ?BrRoleSnapshot { return $this->snapshot; }
+    };
+    $groups = new class implements IGroupManager {
+        public function isInGroup($uid, $gid): bool { return $uid === 'alice' && $gid === 'br-mitglieder'; }
+    };
+    $service = new SprechstundenService(new SprechstundenAccessService($gateway, $groups), $store = new InMemorySprechstundenStore());
+    $sp = $service->create('alice', '2026-11-30');
+
+    // Positiv: Eintrag in jedem konfigurierbaren Bereich
+    foreach (['post', 'tel', 'email', 'fax', 'kopano', 'besuch', 'todo'] as $bereich) {
+        $entry = $service->addEntry('alice', (int)$sp['id'], [
+            'bereich' => $bereich,
+            'absender' => 'Max Mustermann',
+            'kurzinhalt' => 'Anfrage zu Mehrarbeit',
+            'aktion' => 'Beratung, Ablage digital',
+            'digital' => true,
+            'wichtig' => $bereich === 'besuch',
+        ]);
+        if (($entry['bereich'] ?? null) !== $bereich || ($entry['wichtig'] ?? null) !== ($bereich === 'besuch')) {
+            throw new RuntimeException('Eintrag wurde nicht korrekt gespeichert: ' . $bereich);
+        }
+    }
+    if (count($service->listEntries('alice', (int)$sp['id'])) !== 7) {
+        throw new RuntimeException('Alle sieben Bereichs-Einträge fehlen.');
+    }
+
+    // Negativ: fremde Sprechstunde (anderer Member) grants no access, no data change
+    try {
+        $service->addEntry('mallory', (int)$sp['id'], ['bereich' => 'tel', 'absender' => '', 'kurzinhalt' => '', 'aktion' => '', 'digital' => true, 'wichtig' => false]);
+        throw new RuntimeException('Fremde Sprechstunde darf nicht beschrieben werden.');
+    } catch (SprechstundenAccessDeniedException) {
+    }
+    if (count($service->listEntries('alice', (int)$sp['id'])) !== 7) {
+        throw new RuntimeException('Verweigerteter Eintrag hat Daten verändert.');
+    }
+    try {
+        $service->listEntries('mallory', (int)$sp['id']);
+        throw new RuntimeException('Fremde Sprechstunde darf nicht gelesen werden.');
+    } catch (SprechstundenAccessDeniedException) {
+    }
+
+    // Negativ: manipulierte/nicht eigene Sprechstunden-ID
+    try {
+        $service->listEntries('alice', 999999);
+        throw new RuntimeException('Unbekannte Sprechstunden-ID muss abgelehnt werden.');
+    } catch (SprechstundenAccessDeniedException) {
+    }
+
+    // Negativ: unbekannter Bereich
+    try {
+        $service->addEntry('alice', (int)$sp['id'], ['bereich' => 'privat', 'absender' => '', 'kurzinhalt' => '', 'aktion' => '', 'digital' => true, 'wichtig' => false]);
+        throw new RuntimeException('Unbekannter Bereich muss abgelehnt werden.');
+    } catch (InvalidArgumentException) {
+    }
+
+    // Negativ: zu lange Felder
+    try {
+        $service->addEntry('alice', (int)$sp['id'], ['bereich' => 'post', 'absender' => str_repeat('x', 256), 'kurzinhalt' => '', 'aktion' => '', 'digital' => true, 'wichtig' => false]);
+        throw new RuntimeException('Zu langer Absender muss abgelehnt werden.');
+    } catch (InvalidArgumentException) {
+    }
+    if (count($service->listEntries('alice', (int)$sp['id'])) !== 7) {
+        throw new RuntimeException('Ungültiger Eintrag hat Daten verändert.');
+    }
+
+    echo "SprechstundenEintraegeServiceTest: OK\n";
+}

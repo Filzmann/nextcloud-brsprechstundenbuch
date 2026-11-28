@@ -64,6 +64,66 @@ final class DbSprechstundenStore implements SprechstundenStore
         return array_map(fn(array $row): array => $this->normalize($row), $rows);
     }
 
+    public function getById(int $id): ?array
+    {
+        $qb = $this->db->getQueryBuilder();
+        $row = $qb->select('id', 'member_uid', 'sprechstunde_date', 'created_at')
+            ->from(self::TABLE)
+            ->where($qb->expr()->eq('id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)))
+            ->executeQuery()
+            ->fetchAssociative();
+        return $row === false ? null : $this->normalize($row);
+    }
+
+    private const TABLE_ENTRIES = 'brsprech_eintraege';
+
+    public function insertEntry(int $sprechstundenId, array $entry): array
+    {
+        $entry['sprechstunden_id'] = $sprechstundenId;
+        $qb = $this->db->getQueryBuilder();
+        $values = [];
+        foreach ($entry as $key => $value)
+        {
+            $values[$key] = $qb->createNamedParameter($this->dbValue($key, $value), $this->dbType($key));
+        }
+        $qb->insert(self::TABLE_ENTRIES)->values($values)->executeStatement();
+        $id = (int)$this->db->lastInsertId(self::TABLE_ENTRIES);
+        foreach ($this->listEntriesForSprechstunde($sprechstundenId) as $candidate)
+        {
+            if ((int)$candidate['id'] === $id)
+            {
+                return $candidate;
+            }
+        }
+        throw new \RuntimeException('Der Eintrag konnte nach dem Speichern nicht gelesen werden.');
+    }
+
+    public function listEntriesForSprechstunde(int $sprechstundenId): array
+    {
+        $qb = $this->db->getQueryBuilder();
+        $rows = $qb->select('id', 'sprechstunden_id', 'bereich', 'absender', 'kurzinhalt', 'aktion', 'digital', 'wichtig', 'created_at')
+            ->from(self::TABLE_ENTRIES)
+            ->where($qb->expr()->eq('sprechstunden_id', $qb->createNamedParameter($sprechstundenId, IQueryBuilder::PARAM_INT)))
+            ->orderBy('id', 'ASC')
+            ->executeQuery()
+            ->fetchAllAssociative();
+        return array_map(fn(array $row): array => $this->normalizeEntry($row), $rows);
+    }
+
+    /** @param array<string, mixed> $row @return array<string, mixed> */
+    private function normalizeEntry(array $row): array
+    {
+        $row['id'] = (int)$row['id'];
+        $row['sprechstunden_id'] = (int)$row['sprechstunden_id'];
+        $row['digital'] = (bool)$row['digital'];
+        $row['wichtig'] = (bool)$row['wichtig'];
+        if ($row['created_at'] instanceof DateTimeInterface)
+        {
+            $row['created_at'] = $row['created_at']->setTimezone(new DateTimeZone('UTC'))->format(DATE_ATOM);
+        }
+        return $row;
+    }
+
     /** @param array<string, mixed> $row @return array<string, mixed> */
     private function normalize(array $row): array
     {
@@ -88,7 +148,8 @@ final class DbSprechstundenStore implements SprechstundenStore
     {
         return match ($key)
         {
-            'id' => IQueryBuilder::PARAM_INT,
+            'id', 'sprechstunden_id' => IQueryBuilder::PARAM_INT,
+            'digital', 'wichtig' => IQueryBuilder::PARAM_BOOL,
             'created_at' => IQueryBuilder::PARAM_DATETIME_IMMUTABLE,
             default => null,
         };
