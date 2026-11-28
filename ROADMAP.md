@@ -43,10 +43,10 @@ Noch offen vor weiterer fachlicher Umsetzung:
   Verknüpfung zu einem Eintrag optional, nie automatisch.
 - **Sprechstundenbericht an brtop**: PublicApi V1 `SprechstundenberichtService`
   (Metadaten-Snapshot nach Stichtag, BR-only, fail-closed) ist umgesetzt
-  (v0.1.0-dev.8); der brtop-Consumer (vorausgefüllte (Sub-)TOPs „Bericht aus den
-  Sprechstunden“ in der nächsten Sitzung) folgt als Cross-App-PR in brtop.
-- **OrgSuite-BR-Menü**: Aufnahme in den BR-Suite-Bereich von orgsuite ist eine
-  gesondert zu beauftragende Cross-App-Änderung.
+  (v0.1.0-dev.8); brtop-Consumer umgesetzt (brtop PR #11): `planNextRegular`
+  hängt den TOP „Bericht aus den Sprechstunden“ mit Sub-TOP je Sprechstunde an.
+- **OrgSuite-BR-Menü**: umgesetzt (orgsuite PR #14) — brsprechstundenbuch ist im
+  BR-Menü als „Sprechstunden“ (Route `brsprechstundenbuch.page.index`) eingetragen.
 - **Store-/Releaseweg**: vorerst kein Store-Release (Entscheidung 28.11.2026),
   nur wenn sich die App bewährt.
 - **L10N (ZM-06)**: manuelle Browserabnahme in beiden Locales (de, en); jeder neue
