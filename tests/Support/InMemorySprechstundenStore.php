@@ -34,6 +34,10 @@ final class InMemorySprechstundenStore implements SprechstundenStore {
         ));
     }
 
+    public function listAll(): array {
+        return array_values($this->rows);
+    }
+
     public function getById(int $id): ?array {
         return isset($this->rows[$id]) ? $this->rows[$id] : null;
     }

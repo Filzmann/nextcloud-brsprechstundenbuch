@@ -63,11 +63,22 @@ namespace {
     } catch (SprechstundenAccessDeniedException) {
     }
 
-    // Negativ: manipulierte/nicht eigene Sprechstunden-ID
+    // Positiv (Entscheidung 28.11.2026): jedes BR-Mitglied darf Einträge lesen
+    $groupsBob = new class implements IGroupManager {
+        public function isInGroup($uid, $gid): bool { return in_array($uid, ['alice', 'bob'], true) && $gid === 'br-mitglieder'; }
+    };
+    $serviceBob = new SprechstundenService(new SprechstundenAccessService($gateway, $groupsBob), $store);
+    if (count($serviceBob->listEntries('bob', (int)$sp['id'])) !== 7) {
+        throw new RuntimeException('BR-Mitglied muss fremde Einträge lesen dürfen.');
+    }
+    // Schreiben bleibt auf die eigene Sprechstunde beschränkt
     try {
-        $service->listEntries('alice', 999999);
-        throw new RuntimeException('Unbekannte Sprechstunden-ID muss abgelehnt werden.');
+        $serviceBob->addEntry('bob', (int)$sp['id'], ['bereich' => 'tel', 'absender' => '', 'kurzinhalt' => '', 'aktion' => '', 'digital' => true, 'wichtig' => false]);
+        throw new RuntimeException('Fremde Sprechstunde darf auch von BR-Mitgliedern nicht beschrieben werden.');
     } catch (SprechstundenAccessDeniedException) {
+    }
+    if (count($service->listEntries('alice', (int)$sp['id'])) !== 7) {
+        throw new RuntimeException('Verweigertes Schreiben hat Daten verändert.');
     }
 
     // Negativ: unbekannter Bereich

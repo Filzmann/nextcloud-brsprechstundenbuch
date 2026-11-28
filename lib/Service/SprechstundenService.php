@@ -47,11 +47,15 @@ final class SprechstundenService
         ]);
     }
 
-    /** @return list<array<string, mixed>> */
-    public function listOwn(string $memberUid): array
+    /**
+     * Sichtbarkeit (fachliche Entscheidung Simon, 28.11.2026): Alle BR-Mitglieder
+     * sehen alle Sprechstunden; Schreiben bleibt auf eigene Sprechstunden beschränkt.
+     * @return list<array<string, mixed>>
+     */
+    public function listVisible(string $memberUid): array
     {
         $this->assertBrMember($memberUid);
-        return $this->store->listForMember($memberUid);
+        return $this->store->listAll();
     }
 
     /** @param array<string, mixed> $data @return array<string, mixed> */
@@ -82,7 +86,8 @@ final class SprechstundenService
     /** @return list<array<string, mixed>> */
     public function listEntries(string $memberUid, int $sprechstundenId): array
     {
-        $this->assertOwnSprechstunde($memberUid, $sprechstundenId);
+        // Lesen: jedes BR-Mitglied (Entscheidung 28.11.2026); Schreiben: nur eigene Sprechstunde (addEntry).
+        $this->assertBrMember($memberUid);
         return $this->store->listEntriesForSprechstunde($sprechstundenId);
     }
 

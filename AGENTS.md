@@ -32,10 +32,9 @@ Dateipfadzugriffe anderer Apps sind verboten.
 - Controller bleiben dünn. Autorisierung erfolgt serverseitig vor jedem Lesen
   und Schreiben (BR-Mitgliedschaft fail-closed über flz_permission_matrix V1).
   Schreibende Requests bleiben CSRF-geschützt; Navigation erteilt keine Rechte.
-- Personenbezogene Daten (Absender/Beteiligte, Einzelfall-Kontaktdaten) werden
-  nur nach Klärung der Rechtsgrundlagen persistiert; bis dahin bleiben die
-  Katalog-Einträge in `resources/privacy-processing.json` auf
-  `PRIVACY-DECISION-REQUIRED`. PersonalDataProvider und PermissionProvider
+- Rechtsgrundlage entschieden (28.11.2026): Art. 6 Abs. 1 lit. c DSGVO (BetrVG);
+  Retention: Löschung 1 Jahr nach Amtszeitende. Betroffenenrechte und Backup
+  bleiben `PRIVACY-DECISION-REQUIRED`. PersonalDataProvider und PermissionProvider
   werden mit der ersten persistierenden Fachfunktion vollständig mitgeführt.
 
 ## Tests und Abschluss

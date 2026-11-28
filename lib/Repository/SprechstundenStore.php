@@ -14,6 +14,9 @@ interface SprechstundenStore
     /** @return list<array<string, mixed>> */
     public function listForMember(string $memberUid): array;
 
+    /** @return list<array<string, mixed>> */
+    public function listAll(): array;
+
     /** @return array<string, mixed>|null */
     public function getById(int $id): ?array;
 
