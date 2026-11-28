@@ -1,6 +1,15 @@
 OC.L10N.register(
     "brsprechstundenbuch",
     {
+  "Bereiche konfigurieren":"Configure areas",
+  "Aktive Bereiche der Sprechstunde verwalten":"Manage the active areas of the consultation hour",
+  "Administration":"Administration",
+  "Eigene Sprechstunde bearbeiten":"Edit own consultation hour",
+  "Einträge und Einzelfälle nur in der eigenen Sprechstunde anlegen und bearbeiten":"Create and edit entries and individual cases only in one&#39;s own consultation hour",
+  "Sprechstundenbuch lesen":"Read consultation-hours log",
+  "Sprechstunden, Einträge und Einzelfälle aller BR-Mitglieder lesen":"Read consultation hours, entries and individual cases of all BR members",
+  "Alle Sprechstunden":"All consultation hours",
+  "Der kanonische BR-Rollenvertrag (flz_permission_matrix V1) ist nicht gültig verfügbar; das BR-Sprechstundenbuch verweigert fachliche Rechte.":"The canonical BR role contract (flz_permission_matrix V1) is not validly available; the BR consultation-hours log denies all functional rights.",
   "Aktive Bereiche der Sprechstunde. Deaktivierte Bereiche können nicht neu erfasst werden; bereits erfasste Einträge bleiben sichtbar.":"Active areas of the consultation hour. Deactivated areas can no longer be recorded; existing entries remain visible.",
   "Bereiche konnten nicht gespeichert werden.":"Areas could not be saved.",
   "Bereiche gespeichert.":"Areas saved.",
