@@ -41,10 +41,10 @@ Noch offen vor weiterer fachlicher Umsetzung:
   Einsatzbegleitung, Thema/Fragestellung, Information, bisherige Maßnahmen,
   Bookmarks, Maßnahmen, weiterleiten an, übergeben an) als Datenmodell und UI;
   Verknüpfung zu einem Eintrag optional, nie automatisch.
-- **Sprechstundenbericht an brtop**: „Bericht aus den Sprechstunden“ als
-  vorausgefüllte (Sub-)TOPs in der Sitzung nach der Sprechstunde —
-  Cross-App-Vertrag (Event/Capability) mit brtop ist eine gesondert beauftragte
-  Cross-App-Änderung.
+- **Sprechstundenbericht an brtop**: PublicApi V1 `SprechstundenberichtService`
+  (Metadaten-Snapshot nach Stichtag, BR-only, fail-closed) ist umgesetzt
+  (v0.1.0-dev.8); der brtop-Consumer (vorausgefüllte (Sub-)TOPs „Bericht aus den
+  Sprechstunden“ in der nächsten Sitzung) folgt als Cross-App-PR in brtop.
 - **OrgSuite-BR-Menü**: Aufnahme in den BR-Suite-Bereich von orgsuite ist eine
   gesondert zu beauftragende Cross-App-Änderung.
 - **Store-/Releaseweg**: vorerst kein Store-Release (Entscheidung 28.11.2026),

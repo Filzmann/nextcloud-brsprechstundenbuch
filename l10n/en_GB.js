@@ -1,6 +1,7 @@
 OC.L10N.register(
     "brsprechstundenbuch",
     {
+  "Nur BR-Mitglieder dürfen Sprechstundenberichte abrufen.":"Only BR members may retrieve consultation-hours reports.",
   "Bereiche konfigurieren":"Configure areas",
   "Aktive Bereiche der Sprechstunde verwalten":"Manage the active areas of the consultation hour",
   "Administration":"Administration",
