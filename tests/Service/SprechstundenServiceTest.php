@@ -161,7 +161,7 @@ namespace {
     // Slot-Defaults: Montag/Freitag 10-13, Mittwoch 12-15; ohne Datum = heute
     {
         $store2 = new InMemorySprechstundenStore();
-        $svc = $serviceWith($validSnapshot, [['alice', 'br-mitglieder']], $store2);
+        $svc = $serviceWith($validSnapshot, [['alice', 'br-mitglieder'], ['bob', 'br-mitglieder']], $store2);
         $mo = $svc->create('alice', '2026-11-30'); // Montag
         if (($mo['anlass'] ?? null) !== 'regel' || $mo['start_time'] !== '10:00' || $mo['end_time'] !== '13:00') {
             throw new RuntimeException('Montag muss den Slot 10-13 mit Anlass regel erhalten.');
@@ -174,7 +174,7 @@ namespace {
         if ($mi['start_time'] !== '12:00' || $mi['end_time'] !== '15:00') {
             throw new RuntimeException('Mittwoch muss den Slot 12-15 erhalten.');
         }
-        $today = $svc->create('alice', null); // Datumsvorgabe = aktueller Tag
+        $today = $svc->create('bob', null); // Datumsvorgabe = aktueller Tag
         $expectedToday = (new DateTimeImmutable('today'))->format('Y-m-d');
         if ($today['sprechstunde_date'] !== $expectedToday) {
             throw new RuntimeException('Ohne Datum muss der aktuelle Tag vorgegeben werden.');
@@ -189,6 +189,15 @@ namespace {
         $mitPrep = $svc->create('alice', '2026-12-09', ['anlass' => 'br_sitzung', 'start_time' => '16:00', 'end_time' => '18:00', 'vorbereitung' => true, 'nachbereitung' => true]);
         if ($mitPrep['vorbereitung'] !== true || $mitPrep['nachbereitung'] !== true || $mitPrep['anlass'] !== 'br_sitzung') {
             throw new RuntimeException('BR-Sitzungs-Nachbereitung mit Vor-/Nachbereitung muss übernommen werden.');
+        }
+        // Explicit duplicate test: attempt to create a second entry for alice on 2026-11-30
+        try {
+            $svc->create('alice', '2026-11-30');
+            throw new RuntimeException('Doppelte Sprechstunde für alice am 2026-11-30 muss abgelehnt werden.');
+        } catch (SprechstundenDuplicateException) {
+        }
+        if (count($store2->rows) !== 5) {
+            throw new RuntimeException('Abgelehnte Duplikate dürfen keine Daten verändern.');
         }
     }
 
