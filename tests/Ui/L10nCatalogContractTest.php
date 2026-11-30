@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 $root = dirname(__DIR__, 2);
 $catalogs = [];
-foreach (['en', 'en_GB'] as $locale) {
+foreach (['en', 'en_GB', 'de', 'de_DE'] as $locale) {
     $file = "{$root}/l10n/{$locale}.json";
     if (!is_file($file)) {
         throw new RuntimeException("L10N-Katalog fehlt: l10n/{$locale}.json");

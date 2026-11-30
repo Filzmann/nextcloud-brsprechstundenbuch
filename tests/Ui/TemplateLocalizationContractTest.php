@@ -7,8 +7,6 @@ $template = (string)file_get_contents($root . '/templates/index.php');
 $messages = [
     'BR-Sprechstundenbuch',
     'Sprechstundenbuch wird geladen …',
-    'Sprechstunden dokumentieren',
-    'In einer Sprechstunde bearbeitet das BR-Mitglied Post, Telefonate, E-Mails, Faxe, Kopano, Besuche und TODOs je konfigurierbarem Bereich mit Absender/Beteiligten, Kurzinhalt und ausgeführter Aktion oder Ablage (digital oder analog). Wichtige Einträge lassen sich markieren, aus Einträgen kann ein Einzelfall entstehen, und Sprechstundenberichte stehen für das Protokoll der folgenden Sitzung bereit.',
 ];
 foreach ($messages as $message) {
     if (preg_match('/\$l->t\(\'' . preg_quote($message, '/') . '\'/', $template) !== 1) {

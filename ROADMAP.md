@@ -16,8 +16,30 @@ Fachliche Entscheidungen vom 28.11.2026 (Simon):
   Sprechstunde samt Einträgen und Fällen jederzeit vor Ablauf der Retention-Frist
   löschen (umgesetzt v0.1.0-dev.9, `DELETE /api/sprechstunden/{id}`, CSRF,
   Eigentümerprüfung serverseitig).
-- **Sichtbarkeit**: Alle BR-Mitglieder sehen alle Sprechstunden und Einträge;
-  Schreiben bleibt auf die eigene Sprechstunde beschränkt.
+- **Sichtbarkeit**: Alle BR-Mitglieder sehen alle Sprechstunden, Einträge, Anhänge
+  und Bearbeiter; Schreiben bleibt auf die eigene Sprechstunde beschränkt.
+- **Bearbeiter (neu, 28.11.2026)**: Nur der Ersteller schreibt eine Sprechstunde
+  weiter und lädt weitere BR-Mitglieder als Bearbeiter ein (Sprechstunde zu zweit,
+  Einarbeitung neuer Mitglieder); alle anderen BR-Mitglieder haben nur Lesezugriff.
+  Umgesetzt (v0.1.0-dev.10) — Tabelle `brsprech_sp_editoren`, API
+  `POST/DELETE /api/sprechstunden/{id}/bearbeiter[/{uid}]`, serverseitige Prüfung
+  (nur Ersteller, nur BR-Mitglieder, kein Selbst/Duplikat), `can_edit` in Liste und UI.
+- **Startansicht (neu, 28.11.2026)**: Erster Blick ist eine rückwärts sortierte
+  Tabelle aller Sprechstunden plus Plus-Button „Ich habe jetzt Sprechstunde“
+  (Datumsvorgabe aktueller Tag, ausführendes Mitglied = eingeloggter Nutzer).
+  Umgesetzt (v0.1.0-dev.10).
+- **Sprechstunden-Zeiten (neu, 28.11.2026)**: Reguläre Sprechstunden montags und
+  freitags 10-13 Uhr sowie mittwochs 12-15 Uhr (plus Vor-/Nachbereitung);
+  die Nachbereitung der BR-Sitzung kann ebenfalls eine Sprechstunde sein
+  (Anlass `br_sitzung`, beliebiger Tag). Umgesetzt (v0.1.0-dev.10) — Spalten
+  `anlass`/`start_time`/`end_time`/`vorbereitung`/`nachbereitung` in `brsprech_sp`,
+  Slot-Defaults und -Validierung serverseitig.
+- **Anhänge und Kalendertermine (neu, 28.11.2026)**: Dokumente je Eintrag
+  (AppData-Ablage, Upload/Download/Delete mit Rechteprüfung); Termine in Einträgen
+  per Overflow-Formular in den Nextcloud-Kalender des Nutzers übertragbar
+  (OCP Calendar VEVENT, Event-UID am Eintrag). Umgesetzt (v0.1.0-dev.10) —
+  Tabellen `brsprech_anhaenge`, Terminfelder und `kalender_event_uid` in
+  `brsprech_eintraege`, `AnhangService`/`KalenderTerminService`/`CalendarGateway`.
 - **Bereiche**: Alle 7 (Post, Telefon, E-Mail, Fax, Kopano, Besuch, TODOs) aktiv;
   Admin-Konfiguration der Bereiche folgt.
 - **Sprechstundenbericht**: vorausgefüllte (Sub-)TOPs unter „Bericht aus den

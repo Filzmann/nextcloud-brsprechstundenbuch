@@ -32,6 +32,7 @@ namespace {
         public array $primaryKey = [];
         public array $indices = [];
         public function __construct(public string $name) {}
+        public function hasColumn(string $name): bool { return isset($this->columns[$name]); }
         public function addColumn(string $name, string $type, array $options): void {
             if (isset($this->columns[$name])) throw new RuntimeException('Spalte doppelt: ' . $name);
             $this->columns[$name] = ['type' => $type, 'options' => $options];
@@ -47,6 +48,9 @@ namespace {
         public function hasTable(string $name): bool { return isset($this->tables[$name]); }
         public function createTable(string $name): object {
             return $this->tables[$name] = new RecordedTable($name);
+        }
+        public function getTable(string $name): object {
+            return $this->tables[$name] ?? throw new RuntimeException('Tabelle fehlt: ' . $name);
         }
     }
 
@@ -99,6 +103,52 @@ namespace {
     }
     $migration3->changeSchema(new class implements \OCP\Migration\IOutput {}, static fn() => $schema, []);
     if (count($faelle->columns) !== 21) throw new RuntimeException('Dritte Migration ist nicht idempotent.');
+
+    // Vierte Migration: Anlass/Zeiten der Sprechstunde, Bearbeiter, Termin-/Kalenderfelder, Anhänge
+    $migration4 = new \OCA\BrSprechstundenbuch\Migration\Version000004Date202611280004();
+    $migration4->changeSchema(new class implements \OCP\Migration\IOutput {}, static fn() => $schema, []);
+    $sp = $schema->tables['brsprech_sp'];
+    foreach (['anlass', 'start_time', 'end_time', 'vorbereitung', 'nachbereitung'] as $column) {
+        if (!isset($sp->columns[$column])) throw new RuntimeException('Spalte fehlt in brsprech_sp: ' . $column);
+    }
+    if (($sp->columns['anlass']['options']['default'] ?? null) !== 'sonstiges') throw new RuntimeException('anlass default muss sonstiges sein.');
+    if (($sp->columns['anlass']['options']['length'] ?? 0) !== 16) throw new RuntimeException('anlass muss 16 Zeichen aufnehmen.');
+    if (($sp->columns['start_time']['options']['notnull'] ?? true) === true) throw new RuntimeException('start_time muss NULL erlauben.');
+    if (($sp->columns['vorbereitung']['options']['default'] ?? null) !== false) throw new RuntimeException('vorbereitung default muss false sein.');
+    if (($sp->columns['nachbereitung']['options']['default'] ?? null) !== false) throw new RuntimeException('nachbereitung default muss false sein.');
+    foreach (['termin_start', 'termin_ende', 'kalender_event_uid'] as $column) {
+        if (!isset($entries->columns[$column])) throw new RuntimeException('Spalte fehlt in brsprech_eintraege: ' . $column);
+    }
+    if (($entries->columns['termin_start']['options']['notnull'] ?? true) === true) throw new RuntimeException('termin_start muss NULL erlauben (Eintrag ohne Termin).');
+    if (($entries->columns['kalender_event_uid']['options']['notnull'] ?? true) === true) throw new RuntimeException('kalender_event_uid muss NULL erlauben.');
+    $editoren = $schema->tables['brsprech_sp_editoren'] ?? throw new RuntimeException('Tabelle brsprech_sp_editoren fehlt.');
+    foreach (['id', 'sprechstunden_id', 'member_uid', 'invited_by', 'invited_at'] as $column) {
+        if (!isset($editoren->columns[$column])) throw new RuntimeException('Spalte fehlt in brsprech_sp_editoren: ' . $column);
+    }
+    $uniqueEd = $editoren->indices['brsprech_sp_editoren_sp_member'] ?? throw new RuntimeException('Unique-Index auf (sprechstunden_id, member_uid) fehlt.');
+    if (($uniqueEd['unique'] ?? false) !== true || $uniqueEd['columns'] !== ['sprechstunden_id', 'member_uid']) {
+        throw new RuntimeException('Unique-Index muss genau (sprechstunden_id, member_uid) sein.');
+    }
+    $anhaenge = $schema->tables['brsprech_anhaenge'] ?? throw new RuntimeException('Tabelle brsprech_anhaenge fehlt.');
+    foreach (['id', 'eintrag_id', 'file_name', 'mime_type', 'size', 'uploaded_by', 'created_at'] as $column) {
+        if (!isset($anhaenge->columns[$column])) throw new RuntimeException('Spalte fehlt in brsprech_anhaenge: ' . $column);
+    }
+    if (($anhaenge->columns['file_name']['options']['length'] ?? 0) !== 255) throw new RuntimeException('file_name muss 255 Zeichen aufnehmen.');
+    if (($anhaenge->indices['brsprech_anhaenge_eintrag'] ?? null) === null) throw new RuntimeException('Index auf eintrag_id fehlt.');
+    $spaltenVorher = count($sp->columns);
+    $migration4->changeSchema(new class implements \OCP\Migration\IOutput {}, static fn() => $schema, []);
+    if (count($sp->columns) !== $spaltenVorher || count($schema->tables) !== 5) throw new RuntimeException('Vierte Migration ist nicht idempotent.');
+
+    // Fünfte Migration: Beteiligte und Tags als JSON-Listen am Eintrag
+    $migration5 = new \OCA\BrSprechstundenbuch\Migration\Version000005Date202611280005();
+    $migration5->changeSchema(new class implements \OCP\Migration\IOutput {}, static fn() => $schema, []);
+    foreach (['beteiligte', 'tags'] as $column) {
+        if (!isset($entries->columns[$column])) throw new RuntimeException('Spalte fehlt in brsprech_eintraege: ' . $column);
+        if (($entries->columns[$column]['options']['notnull'] ?? true) === true) throw new RuntimeException($column . ' muss NULL erlauben (leere Liste).');
+    }
+    $eintragSpaltenVorher = count($entries->columns);
+    $migration5->changeSchema(new class implements \OCP\Migration\IOutput {}, static fn() => $schema, []);
+    if (count($entries->columns) !== $eintragSpaltenVorher || count($schema->tables) !== 5) throw new RuntimeException('Fünfte Migration ist nicht idempotent.');
 
     echo "InitialSchemaTest: OK\n";
 }

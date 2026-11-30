@@ -29,7 +29,7 @@ namespace {
     $groups = new class implements IGroupManager {
         public function isInGroup($uid, $gid): bool { return $uid === 'alice' && $gid === 'br-mitglieder'; }
     };
-    $service = new SprechstundenService(new SprechstundenAccessService($gateway, $groups), $store = new InMemorySprechstundenStore(), new BereichsKonfigurationService(new FakeAppConfig()));
+    $service = new SprechstundenService(new SprechstundenAccessService($gateway, $groups), $store = new InMemorySprechstundenStore(), new BereichsKonfigurationService(new FakeAppConfig(), new InMemorySprechstundenStore()));
     $sp = $service->create('alice', '2026-11-30');
 
     // Positiv: Eintrag in jedem konfigurierbaren Bereich
@@ -69,7 +69,7 @@ namespace {
     $groupsBob = new class implements IGroupManager {
         public function isInGroup($uid, $gid): bool { return in_array($uid, ['alice', 'bob'], true) && $gid === 'br-mitglieder'; }
     };
-    $serviceBob = new SprechstundenService(new SprechstundenAccessService($gateway, $groupsBob), $store, new BereichsKonfigurationService(new FakeAppConfig()));
+    $serviceBob = new SprechstundenService(new SprechstundenAccessService($gateway, $groupsBob), $store, new BereichsKonfigurationService(new FakeAppConfig(), new InMemorySprechstundenStore()));
     if (count($serviceBob->listEntries('bob', (int)$sp['id'])) !== 7) {
         throw new RuntimeException('BR-Mitglied muss fremde Einträge lesen dürfen.');
     }
@@ -93,7 +93,7 @@ namespace {
     // Negativ: deaktivierter Bereich (Admin-Konfiguration) wird abgelehnt, bestehende Einträge bleiben sichtbar
     $configDeaktiviert = new FakeAppConfig();
     $configDeaktiviert->setValueString('brsprechstundenbuch', 'active_bereiche', '["post"]');
-    $serviceFaxeAus = new SprechstundenService(new SprechstundenAccessService($gateway, $groups), $store, new BereichsKonfigurationService($configDeaktiviert));
+    $serviceFaxeAus = new SprechstundenService(new SprechstundenAccessService($gateway, $groups), $store, new BereichsKonfigurationService($configDeaktiviert, $store));
     try {
         $serviceFaxeAus->addEntry('alice', (int)$sp['id'], ['bereich' => 'fax', 'absender' => '', 'kurzinhalt' => '', 'aktion' => '', 'digital' => true, 'wichtig' => false]);
         throw new RuntimeException('Deaktivierter Bereich muss abgelehnt werden.');

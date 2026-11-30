@@ -29,7 +29,7 @@ namespace {
     $groups = new class implements IGroupManager {
         public function isInGroup($uid, $gid): bool { return in_array($uid, ['alice', 'bob'], true) && $gid === 'br-mitglieder'; }
     };
-    $service = new SprechstundenService(new SprechstundenAccessService($gateway, $groups), $store = new InMemorySprechstundenStore(), new BereichsKonfigurationService(new FakeAppConfig()));
+    $service = new SprechstundenService(new SprechstundenAccessService($gateway, $groups), $store = new InMemorySprechstundenStore(), new BereichsKonfigurationService(new FakeAppConfig(), new InMemorySprechstundenStore()));
     $sp = $service->create('alice', '2026-11-30');
     $spBob = $service->create('bob', '2026-12-05');
 
@@ -71,7 +71,7 @@ namespace {
     $groupsMallory = new class implements IGroupManager {
         public function isInGroup($uid, $gid): bool { return false; }
     };
-    $serviceMallory = new SprechstundenService(new SprechstundenAccessService($gateway, $groupsMallory), $store, new BereichsKonfigurationService(new FakeAppConfig()));
+    $serviceMallory = new SprechstundenService(new SprechstundenAccessService($gateway, $groupsMallory), $store, new BereichsKonfigurationService(new FakeAppConfig(), new InMemorySprechstundenStore()));
     foreach (['listFaelle', 'listAllFaelle'] as $method) {
         try {
             $method === 'listFaelle' ? $serviceMallory->listFaelle('mallory', (int)$sp['id']) : $serviceMallory->listAllFaelle('mallory');

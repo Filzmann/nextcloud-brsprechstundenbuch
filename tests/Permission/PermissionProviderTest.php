@@ -30,7 +30,7 @@ namespace {
     };
     $snapshot = new BrRoleSnapshot(true, 1, 1, 'BR-Mitglieder', 'BR-Vorsitzende', 'BR-Stellvertreter');
 
-    // Positiv: mit gültigem Rollenvertrag werden 3 Regeln mit BR-Mitglieder-Bedingung geliefert
+    // Positiv: mit gültigem Rollenvertrag werden 4 Regeln mit BR-Mitglieder-Bedingung geliefert
     $provider = new BrSprechstundenbuchPermissionProvider($gatewayWith($snapshot), new FakeL10N());
     $d = $provider->descriptor();
     if ($d->appId() !== 'brsprechstundenbuch' || $d->contractVersion() !== '1.0') {
@@ -39,7 +39,7 @@ namespace {
     $result = $provider->collect();
     if (!$result->complete() || $result->warnings() !== []) throw new RuntimeException('Mit gültigem Vertrag muss complete ohne Warnings geliefert werden.');
     $keys = array_map(static fn ($rule) => $rule->permission(), $result->rules());
-    if ($keys !== ['brsprechstundenbuch.sprechstunde.read', 'brsprechstundenbuch.sprechstunde.write-own', 'brsprechstundenbuch.bereiche.manage']) {
+    if ($keys !== ['brsprechstundenbuch.sprechstunde.read', 'brsprechstundenbuch.sprechstunde.write-own', 'brsprechstundenbuch.sprechstunde.invite', 'brsprechstundenbuch.bereiche.manage']) {
         throw new RuntimeException('Regelschlüssel falsch: ' . json_encode($keys));
     }
     foreach ($result->rules() as $rule) {
@@ -51,7 +51,11 @@ namespace {
     }
     $write = $result->rules()[1];
     if ($write->condition()->operator() !== 'all') throw new RuntimeException('Schreiben-own muss group+self verlangen.');
-    $admin = $result->rules()[2];
+    $invite = $result->rules()[2];
+    if ($invite->condition()->operator() !== 'all' || $invite->scope() !== 'own-sprechstunden') {
+        throw new RuntimeException('Einladen muss group+self auf eigene Sprechstunden verlangen.');
+    }
+    $admin = $result->rules()[3];
     if ($admin->condition()->operator() !== 'nextcloud-admin') throw new RuntimeException('Bereichskonfig muss Nextcloud-Admin verlangen.');
 
     // Negativ (fail-closed): ohne Provider-Snapshot keine Regeln, incomplete mit Warnung

@@ -73,6 +73,62 @@ namespace {
         throw new RuntimeException('api#delete muss für BR-Mitglieder (NoAdminRequired) erreichbar sein.');
     }
 
+    // Bearbeiter-Verwaltung: nur der Ersteller lädt ein/entfernt (schreibend, CSRF)
+    if (($routeMap['api#add_bearbeiter']['verb'] ?? null) !== 'POST' || str_contains($attributesFor($api, 'addBearbeiter'), 'NoCSRFRequired')) {
+        throw new RuntimeException('api#add_bearbeiter muss schreibend (POST, CSRF aktiv) sein.');
+    }
+    if (($routeMap['api#add_bearbeiter']['url'] ?? null) !== '/api/sprechstunden/{id}/bearbeiter' || ($routeMap['api#add_bearbeiter']['requirements']['id'] ?? null) !== '\\d+') {
+        throw new RuntimeException('api#add_bearbeiter muss POST /api/sprechstunden/{id}/bearbeiter mit id \\d+ sein.');
+    }
+    if (($routeMap['api#remove_bearbeiter']['verb'] ?? null) !== 'DELETE' || str_contains($attributesFor($api, 'removeBearbeiter'), 'NoCSRFRequired')) {
+        throw new RuntimeException('api#remove_bearbeiter muss DELETE mit CSRF sein.');
+    }
+    if (($routeMap['api#remove_bearbeiter']['url'] ?? null) !== '/api/sprechstunden/{id}/bearbeiter/{uid}') {
+        throw new RuntimeException('api#remove_bearbeiter muss DELETE /api/sprechstunden/{id}/bearbeiter/{uid} sein.');
+    }
+
+    // Anhänge: Upload/Löschen schreibend mit CSRF, Download lesend
+    if (($routeMap['api#add_anhang']['verb'] ?? null) !== 'POST' || str_contains($attributesFor($api, 'addAnhang'), 'NoCSRFRequired')) {
+        throw new RuntimeException('api#add_anhang muss POST mit CSRF sein (Upload).');
+    }
+    if (($routeMap['api#add_anhang']['url'] ?? null) !== '/api/eintraege/{id}/anhaenge') {
+        throw new RuntimeException('api#add_anhang muss POST /api/eintraege/{id}/anhaenge sein.');
+    }
+    if (($routeMap['api#get_anhang']['verb'] ?? null) !== 'GET' || !str_contains($attributesFor($api, 'getAnhang'), 'NoCSRFRequired')) {
+        throw new RuntimeException('api#get_anhang muss lesend (GET, NoCSRFRequired) sein.');
+    }
+    if (($routeMap['api#remove_anhang']['verb'] ?? null) !== 'DELETE' || str_contains($attributesFor($api, 'removeAnhang'), 'NoCSRFRequired')) {
+        throw new RuntimeException('api#remove_anhang muss DELETE mit CSRF sein.');
+    }
+
+    // Kalendertermin: schreibend mit CSRF
+    if (($routeMap['api#create_kalendertermin']['verb'] ?? null) !== 'POST' || str_contains($attributesFor($api, 'createKalendertermin'), 'NoCSRFRequired')) {
+        throw new RuntimeException('api#create_kalendertermin muss POST mit CSRF sein.');
+    }
+    if (($routeMap['api#create_kalendertermin']['url'] ?? null) !== '/api/eintraege/{id}/kalendertermin') {
+        throw new RuntimeException('api#create_kalendertermin muss POST /api/eintraege/{id}/kalendertermin sein.');
+    }
+    if (!str_contains($api, 'KalenderEventException') || !str_contains($api, 'STATUS_BAD_GATEWAY')) {
+        throw new RuntimeException('Kalender-Fehler müssen als 502 mit Fehlermeldung beantwortet werden.');
+    }
+
+    // Eintrag aktualisieren (Stift-Icon): schreibend mit CSRF, PUT /api/eintraege/{id}
+    $digitReq = chr(92) . 'd+';
+    if (($routeMap['api#update_entry']['verb'] ?? null) !== 'PUT' || str_contains($attributesFor($api, 'updateEntry'), 'NoCSRFRequired')) {
+        throw new RuntimeException('api#update_entry muss schreibend (PUT, CSRF aktiv) sein.');
+    }
+    if (($routeMap['api#update_entry']['url'] ?? null) !== '/api/eintraege/{id}' || ($routeMap['api#update_entry']['requirements']['id'] ?? null) !== $digitReq) {
+        throw new RuntimeException('api#update_entry muss PUT /api/eintraege/{id} mit id ' . $digitReq . ' sein.');
+    }
+
+    // Vorschlags-Werte für Badge-Felder: lesend (GET, NoCSRFRequired)
+    if (($routeMap['api#vorschlaege']['verb'] ?? null) !== 'GET' || ($routeMap['api#vorschlaege']['url'] ?? null) !== '/api/vorschlaege') {
+        throw new RuntimeException('api#vorschlaege muss GET /api/vorschlaege sein.');
+    }
+    if (!str_contains($attributesFor($api, 'vorschlaege'), 'NoCSRFRequired')) {
+        throw new RuntimeException('api#vorschlaege muss lesend (NoCSRFRequired) sein.');
+    }
+
     $admin = (string)file_get_contents($root . '/lib/Controller/AdminController.php');
     if (($routeMap['admin#list_bereiche']['verb'] ?? null) !== 'GET' || !str_contains($attributesFor($admin, 'listBereiche'), 'NoCSRFRequired')) {
         throw new RuntimeException('admin#list_bereiche muss lesend (GET, NoCSRFRequired) sein.');

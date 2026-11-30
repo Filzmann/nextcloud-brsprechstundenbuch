@@ -14,6 +14,8 @@ final class DbSprechstundenStore implements SprechstundenStore
 {
     private const TABLE = 'brsprech_sp';
 
+    private const SP_COLUMNS = ['id', 'member_uid', 'sprechstunde_date', 'anlass', 'start_time', 'end_time', 'vorbereitung', 'nachbereitung', 'created_at'];
+
     public function __construct(private IDBConnection $db)
     {
     }
@@ -54,7 +56,7 @@ final class DbSprechstundenStore implements SprechstundenStore
     public function listForMember(string $memberUid): array
     {
         $qb = $this->db->getQueryBuilder();
-        $rows = $qb->select('id', 'member_uid', 'sprechstunde_date', 'created_at')
+        $rows = $qb->select(...self::SP_COLUMNS)
             ->from(self::TABLE)
             ->where($qb->expr()->eq('member_uid', $qb->createNamedParameter($memberUid, IQueryBuilder::PARAM_STR)))
             ->orderBy('sprechstunde_date', 'DESC')
@@ -67,7 +69,7 @@ final class DbSprechstundenStore implements SprechstundenStore
     public function listAll(): array
     {
         $qb = $this->db->getQueryBuilder();
-        $rows = $qb->select('id', 'member_uid', 'sprechstunde_date', 'created_at')
+        $rows = $qb->select(...self::SP_COLUMNS)
             ->from(self::TABLE)
             ->orderBy('sprechstunde_date', 'DESC')
             ->addOrderBy('id', 'DESC')
@@ -79,7 +81,7 @@ final class DbSprechstundenStore implements SprechstundenStore
     public function getById(int $id): ?array
     {
         $qb = $this->db->getQueryBuilder();
-        $row = $qb->select('id', 'member_uid', 'sprechstunde_date', 'created_at')
+        $row = $qb->select(...self::SP_COLUMNS)
             ->from(self::TABLE)
             ->where($qb->expr()->eq('id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)))
             ->executeQuery()
@@ -87,7 +89,75 @@ final class DbSprechstundenStore implements SprechstundenStore
         return $row === false ? null : $this->normalize($row);
     }
 
+    private const TABLE_EDITOREN = 'brsprech_sp_editoren';
+
+    /** @return list<string> */
+    public function listEditorsForSprechstunde(int $sprechstundenId): array
+    {
+        $qb = $this->db->getQueryBuilder();
+        $rows = $qb->select('member_uid')
+            ->from(self::TABLE_EDITOREN)
+            ->where($qb->expr()->eq('sprechstunden_id', $qb->createNamedParameter($sprechstundenId, IQueryBuilder::PARAM_INT)))
+            ->orderBy('id', 'ASC')
+            ->executeQuery()
+            ->fetchAllAssociative();
+        return array_values(array_map(static fn (array $row): string => (string)$row['member_uid'], $rows));
+    }
+
+    public function isEditor(int $sprechstundenId, string $memberUid): bool
+    {
+        $qb = $this->db->getQueryBuilder();
+        $count = $qb->select($qb->func()->count('*', 'n'))
+            ->from(self::TABLE_EDITOREN)
+            ->where($qb->expr()->eq('sprechstunden_id', $qb->createNamedParameter($sprechstundenId, IQueryBuilder::PARAM_INT)))
+            ->andWhere($qb->expr()->eq('member_uid', $qb->createNamedParameter($memberUid, IQueryBuilder::PARAM_STR)))
+            ->executeQuery()
+            ->fetchOne();
+        return (int)$count > 0;
+    }
+
+    public function addEditor(int $sprechstundenId, string $memberUid, string $invitedBy, DateTimeImmutable $invitedAt): array
+    {
+        $qb = $this->db->getQueryBuilder();
+        $qb->insert(self::TABLE_EDITOREN)->values([
+            'sprechstunden_id' => $qb->createNamedParameter($sprechstundenId, IQueryBuilder::PARAM_INT),
+            'member_uid' => $qb->createNamedParameter($memberUid, IQueryBuilder::PARAM_STR),
+            'invited_by' => $qb->createNamedParameter($invitedBy, IQueryBuilder::PARAM_STR),
+            'invited_at' => $qb->createNamedParameter($invitedAt->setTimezone(new DateTimeZone('UTC')), IQueryBuilder::PARAM_DATETIME_IMMUTABLE),
+        ])->executeStatement();
+        $id = (int)$this->db->lastInsertId(self::TABLE_EDITOREN);
+        $qb = $this->db->getQueryBuilder();
+        $row = $qb->select('id', 'sprechstunden_id', 'member_uid', 'invited_by', 'invited_at')
+            ->from(self::TABLE_EDITOREN)
+            ->where($qb->expr()->eq('id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)))
+            ->executeQuery()
+            ->fetchAssociative();
+        if ($row === false)
+        {
+            throw new \RuntimeException('Der Bearbeiter konnte nach dem Speichern nicht gelesen werden.');
+        }
+        $row['id'] = (int)$row['id'];
+        $row['sprechstunden_id'] = (int)$row['sprechstunden_id'];
+        if ($row['invited_at'] instanceof DateTimeInterface)
+        {
+            $row['invited_at'] = $row['invited_at']->setTimezone(new DateTimeZone('UTC'))->format(DATE_ATOM);
+        }
+        return $row;
+    }
+
+    public function removeEditor(int $sprechstundenId, string $memberUid): bool
+    {
+        $qb = $this->db->getQueryBuilder();
+        $affected = $qb->delete(self::TABLE_EDITOREN)
+            ->where($qb->expr()->eq('sprechstunden_id', $qb->createNamedParameter($sprechstundenId, IQueryBuilder::PARAM_INT)))
+            ->andWhere($qb->expr()->eq('member_uid', $qb->createNamedParameter($memberUid, IQueryBuilder::PARAM_STR)))
+            ->executeStatement();
+        return $affected > 0;
+    }
+
     private const TABLE_ENTRIES = 'brsprech_eintraege';
+
+    private const ENTRY_COLUMNS = ['id', 'sprechstunden_id', 'bereich', 'absender', 'beteiligte', 'tags', 'kurzinhalt', 'aktion', 'digital', 'wichtig', 'termin_start', 'termin_ende', 'kalender_event_uid', 'created_at'];
 
     public function insertEntry(int $sprechstundenId, array $entry): array
     {
@@ -110,16 +180,181 @@ final class DbSprechstundenStore implements SprechstundenStore
         throw new \RuntimeException('Der Eintrag konnte nach dem Speichern nicht gelesen werden.');
     }
 
+    public function getEntryById(int $eintragId): ?array
+    {
+        $qb = $this->db->getQueryBuilder();
+        $row = $qb->select(...self::ENTRY_COLUMNS)
+            ->from(self::TABLE_ENTRIES)
+            ->where($qb->expr()->eq('id', $qb->createNamedParameter($eintragId, IQueryBuilder::PARAM_INT)))
+            ->executeQuery()
+            ->fetchAssociative();
+        return $row === false ? null : $this->normalizeEntry($row);
+    }
+
+    public function updateEntry(int $eintragId, array $changes): ?array
+    {
+        $qb = $this->db->getQueryBuilder();
+        $qb->update(self::TABLE_ENTRIES);
+        foreach ($changes as $key => $value)
+        {
+            $qb->set($key, $qb->createNamedParameter($this->dbValue($key, $value), $this->dbType($key)));
+        }
+        $qb->where($qb->expr()->eq('id', $qb->createNamedParameter($eintragId, IQueryBuilder::PARAM_INT)))
+            ->executeStatement();
+        return $this->getEntryById($eintragId);
+    }
+
+    /** @return list<string> */
+    public function listAllTags(): array
+    {
+        return $this->distinctJsonValues('tags');
+    }
+
+    /** @return list<string> */
+    public function listAllBeteiligte(): array
+    {
+        return $this->distinctJsonValues('beteiligte');
+    }
+
+    /** @return list<string> */
+    private function distinctJsonValues(string $column): array
+    {
+        $qb = $this->db->getQueryBuilder();
+        $rows = $qb->select($column)
+            ->from(self::TABLE_ENTRIES)
+            ->where($qb->expr()->isNotNull($column))
+            ->executeQuery()
+            ->fetchAllAssociative();
+        $values = [];
+        foreach ($rows as $row)
+        {
+            $decoded = json_decode((string)$row[$column], true);
+            if (!is_array($decoded))
+            {
+                continue;
+            }
+            foreach ($decoded as $value)
+            {
+                if (is_string($value) && $value !== '')
+                {
+                    $values[$value] = true;
+                }
+            }
+        }
+        $list = array_keys($values);
+        sort($list, SORT_STRING | SORT_FLAG_CASE);
+        return $list;
+    }
+
+    public function setEntryKalenderEventUid(int $eintragId, ?string $eventUid): ?array
+    {
+        $qb = $this->db->getQueryBuilder();
+        $qb->update(self::TABLE_ENTRIES)
+            ->set('kalender_event_uid', $qb->createNamedParameter($eventUid, IQueryBuilder::PARAM_STR))
+            ->where($qb->expr()->eq('id', $qb->createNamedParameter($eintragId, IQueryBuilder::PARAM_INT)))
+            ->executeStatement();
+        return $this->getEntryById($eintragId);
+    }
+
     public function listEntriesForSprechstunde(int $sprechstundenId): array
     {
         $qb = $this->db->getQueryBuilder();
-        $rows = $qb->select('id', 'sprechstunden_id', 'bereich', 'absender', 'kurzinhalt', 'aktion', 'digital', 'wichtig', 'created_at')
+        $rows = $qb->select(...self::ENTRY_COLUMNS)
             ->from(self::TABLE_ENTRIES)
             ->where($qb->expr()->eq('sprechstunden_id', $qb->createNamedParameter($sprechstundenId, IQueryBuilder::PARAM_INT)))
             ->orderBy('id', 'ASC')
             ->executeQuery()
             ->fetchAllAssociative();
         return array_map(fn(array $row): array => $this->normalizeEntry($row), $rows);
+    }
+
+    /** @return array<string, int> */
+    public function countEntriesByBereich(): array
+    {
+        $qb = $this->db->getQueryBuilder();
+        $rows = $qb->select('bereich', $qb->func()->count('*', 'anzahl'))
+            ->from(self::TABLE_ENTRIES)
+            ->groupBy('bereich')
+            ->executeQuery()
+            ->fetchAllAssociative();
+        $counts = [];
+        foreach ($rows as $row)
+        {
+            $counts[(string)$row['bereich']] = (int)$row['anzahl'];
+        }
+        return $counts;
+    }
+
+    public function reassignBereich(string $alt, string $ziel): int
+    {
+        $qb = $this->db->getQueryBuilder();
+        return $qb->update(self::TABLE_ENTRIES)
+            ->set('bereich', $qb->createNamedParameter($ziel, IQueryBuilder::PARAM_STR))
+            ->where($qb->expr()->eq('bereich', $qb->createNamedParameter($alt, IQueryBuilder::PARAM_STR)))
+            ->executeStatement();
+    }
+
+    private const TABLE_ANHAENGE = 'brsprech_anhaenge';
+
+    private const ANHANG_COLUMNS = ['id', 'eintrag_id', 'file_name', 'mime_type', 'size', 'uploaded_by', 'created_at'];
+
+    public function insertAnhang(int $eintragId, array $meta): array
+    {
+        $meta['eintrag_id'] = $eintragId;
+        $qb = $this->db->getQueryBuilder();
+        $values = [];
+        foreach ($meta as $key => $value)
+        {
+            $values[$key] = $qb->createNamedParameter($this->dbValue($key, $value), $this->dbType($key));
+        }
+        $qb->insert(self::TABLE_ANHAENGE)->values($values)->executeStatement();
+        $anhang = $this->getAnhangById((int)$this->db->lastInsertId(self::TABLE_ANHAENGE));
+        return $anhang ?? throw new \RuntimeException('Der Anhang konnte nach dem Speichern nicht gelesen werden.');
+    }
+
+    public function listAnhaengeForEintrag(int $eintragId): array
+    {
+        $qb = $this->db->getQueryBuilder();
+        $rows = $qb->select(...self::ANHANG_COLUMNS)
+            ->from(self::TABLE_ANHAENGE)
+            ->where($qb->expr()->eq('eintrag_id', $qb->createNamedParameter($eintragId, IQueryBuilder::PARAM_INT)))
+            ->orderBy('id', 'ASC')
+            ->executeQuery()
+            ->fetchAllAssociative();
+        return array_map(fn(array $row): array => $this->normalizeAnhang($row), $rows);
+    }
+
+    public function getAnhangById(int $anhangId): ?array
+    {
+        $qb = $this->db->getQueryBuilder();
+        $row = $qb->select(...self::ANHANG_COLUMNS)
+            ->from(self::TABLE_ANHAENGE)
+            ->where($qb->expr()->eq('id', $qb->createNamedParameter($anhangId, IQueryBuilder::PARAM_INT)))
+            ->executeQuery()
+            ->fetchAssociative();
+        return $row === false ? null : $this->normalizeAnhang($row);
+    }
+
+    public function deleteAnhang(int $anhangId): bool
+    {
+        $qb = $this->db->getQueryBuilder();
+        $affected = $qb->delete(self::TABLE_ANHAENGE)
+            ->where($qb->expr()->eq('id', $qb->createNamedParameter($anhangId, IQueryBuilder::PARAM_INT)))
+            ->executeStatement();
+        return $affected > 0;
+    }
+
+    /** @return list<int> */
+    public function listAnhangIdsForSprechstunde(int $sprechstundenId): array
+    {
+        $qb = $this->db->getQueryBuilder();
+        $rows = $qb->select('a.id')
+            ->from(self::TABLE_ANHAENGE, 'a')
+            ->innerJoin('a', self::TABLE_ENTRIES, 'e', $qb->expr()->eq('a.eintrag_id', 'e.id'))
+            ->where($qb->expr()->eq('e.sprechstunden_id', $qb->createNamedParameter($sprechstundenId, IQueryBuilder::PARAM_INT)))
+            ->executeQuery()
+            ->fetchAllAssociative();
+        return array_values(array_map(static fn (array $row): int => (int)$row['id'], $rows));
     }
 
     private const TABLE_FAELLE = 'brsprech_faelle';
@@ -215,7 +450,22 @@ final class DbSprechstundenStore implements SprechstundenStore
         {
             return 0;
         }
-        foreach ([self::TABLE_FAELLE, self::TABLE_ENTRIES] as $table)
+        $entryIds = [];
+        foreach ($idList as $spId)
+        {
+            foreach ($this->listEntriesForSprechstunde($spId) as $entry)
+            {
+                $entryIds[] = (int)$entry['id'];
+            }
+        }
+        if ($entryIds !== [])
+        {
+            $del = $this->db->getQueryBuilder();
+            $del->delete(self::TABLE_ANHAENGE)
+                ->where($del->expr()->in('eintrag_id', $del->createNamedParameter($entryIds, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_INT_ARRAY)))
+                ->executeStatement();
+        }
+        foreach ([self::TABLE_FAELLE, self::TABLE_ENTRIES, self::TABLE_EDITOREN] as $table)
         {
             $del = $this->db->getQueryBuilder();
             $del->delete($table)
@@ -234,7 +484,11 @@ final class DbSprechstundenStore implements SprechstundenStore
         $this->db->beginTransaction();
         try
         {
-            foreach ([self::TABLE_FAELLE, self::TABLE_ENTRIES] as $table)
+            foreach ($this->listAnhangIdsForSprechstunde($id) as $anhangId)
+            {
+                $this->deleteAnhang($anhangId);
+            }
+            foreach ([self::TABLE_FAELLE, self::TABLE_ENTRIES, self::TABLE_EDITOREN] as $table)
             {
                 $del = $this->db->getQueryBuilder();
                 $del->delete($table)
@@ -282,6 +536,34 @@ final class DbSprechstundenStore implements SprechstundenStore
         $row['sprechstunden_id'] = (int)$row['sprechstunden_id'];
         $row['digital'] = (bool)$row['digital'];
         $row['wichtig'] = (bool)$row['wichtig'];
+        foreach (['beteiligte', 'tags'] as $key)
+        {
+            if (isset($row[$key]) && is_string($row[$key]))
+            {
+                $decoded = json_decode($row[$key], true);
+                $row[$key] = is_array($decoded) ? array_values(array_filter($decoded, 'is_string')) : [];
+            }
+            elseif (!isset($row[$key]))
+            {
+                $row[$key] = [];
+            }
+        }
+        foreach (['termin_start', 'termin_ende', 'created_at'] as $key)
+        {
+            if (isset($row[$key]) && $row[$key] instanceof DateTimeInterface)
+            {
+                $row[$key] = $row[$key]->setTimezone(new DateTimeZone('UTC'))->format(DATE_ATOM);
+            }
+        }
+        return $row;
+    }
+
+    /** @param array<string, mixed> $row @return array<string, mixed> */
+    private function normalizeAnhang(array $row): array
+    {
+        $row['id'] = (int)$row['id'];
+        $row['eintrag_id'] = (int)$row['eintrag_id'];
+        $row['size'] = (int)$row['size'];
         if ($row['created_at'] instanceof DateTimeInterface)
         {
             $row['created_at'] = $row['created_at']->setTimezone(new DateTimeZone('UTC'))->format(DATE_ATOM);
@@ -293,6 +575,8 @@ final class DbSprechstundenStore implements SprechstundenStore
     private function normalize(array $row): array
     {
         $row['id'] = (int)$row['id'];
+        $row['vorbereitung'] = (bool)($row['vorbereitung'] ?? false);
+        $row['nachbereitung'] = (bool)($row['nachbereitung'] ?? false);
         if ($row['created_at'] instanceof DateTimeInterface)
         {
             $row['created_at'] = $row['created_at']->setTimezone(new DateTimeZone('UTC'))->format(DATE_ATOM);
@@ -302,9 +586,13 @@ final class DbSprechstundenStore implements SprechstundenStore
 
     private function dbValue(string $key, mixed $value): mixed
     {
-        if ($key === 'created_at' && $value instanceof DateTimeInterface)
+        if ($value instanceof DateTimeInterface)
         {
             return $value->setTimezone(new DateTimeZone('UTC'));
+        }
+        if (is_array($value))
+        {
+            return json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         }
         return $value;
     }
@@ -313,9 +601,9 @@ final class DbSprechstundenStore implements SprechstundenStore
     {
         return match ($key)
         {
-            'id', 'sprechstunden_id', 'eintrag_id' => IQueryBuilder::PARAM_INT,
-            'digital', 'wichtig' => IQueryBuilder::PARAM_BOOL,
-            'created_at', 'updated_at' => IQueryBuilder::PARAM_DATETIME_IMMUTABLE,
+            'id', 'sprechstunden_id', 'eintrag_id', 'size' => IQueryBuilder::PARAM_INT,
+            'digital', 'wichtig', 'vorbereitung', 'nachbereitung' => IQueryBuilder::PARAM_BOOL,
+            'created_at', 'updated_at', 'termin_start', 'termin_ende', 'invited_at' => IQueryBuilder::PARAM_DATETIME_IMMUTABLE,
             default => null,
         };
     }

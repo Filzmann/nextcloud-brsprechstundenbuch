@@ -6,6 +6,7 @@ namespace OCA\BrSprechstundenbuch\Controller;
 
 use InvalidArgumentException;
 use OCA\BrSprechstundenbuch\AppInfo\Application;
+use OCA\BrSprechstundenbuch\Service\BereichLoeschungErforderlichException;
 use OCA\BrSprechstundenbuch\Service\BereichsKonfigurationService;
 use OCA\BrSprechstundenbuch\Service\SprechstundenService;
 use OCP\AppFramework\Controller;
@@ -41,10 +42,7 @@ final class AdminController extends Controller
         {
             return $denied;
         }
-        return new JSONResponse([
-            'alle_bereiche' => SprechstundenService::BEREICHE,
-            'aktive_bereiche' => $this->bereiche->activeBereiche(),
-        ]);
+        return new JSONResponse($this->bereichePayload([]));
     }
 
     public function setBereiche(): JSONResponse
@@ -59,18 +57,54 @@ final class AdminController extends Controller
         {
             return new JSONResponse(['error' => 'Die Bereichsliste fehlt oder ist ungültig.'], Http::STATUS_UNPROCESSABLE_ENTITY);
         }
+        $loeschungen = $this->request->getParam('loeschungen');
+        if (!is_array($loeschungen))
+        {
+            $loeschungen = [];
+        }
         try
         {
-            $aktive = $this->bereiche->setActiveBereiche($bereiche);
+            $result = $this->bereiche->speichern($bereiche, $loeschungen);
+        }
+        catch (BereichLoeschungErforderlichException $e)
+        {
+            return new JSONResponse([
+                'error' => $e->getMessage(),
+                'key' => $e->key,
+                'label' => $e->label,
+                'anzahl_eintraege' => $e->anzahlEintraege,
+            ], Http::STATUS_UNPROCESSABLE_ENTITY);
         }
         catch (InvalidArgumentException $e)
         {
             return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_UNPROCESSABLE_ENTITY);
         }
-        return new JSONResponse([
+        return new JSONResponse($this->bereichePayload($result['umgebucht']));
+    }
+
+    /**
+     * @param array<string, int> $umgebucht
+     * @return array<string, mixed>
+     */
+    private function bereichePayload(array $umgebucht): array
+    {
+        $counts = $this->bereiche->anzahlEintraegeProBereich();
+        $liste = [];
+        foreach ($this->bereiche->konfiguration() as $b)
+        {
+            $liste[] = [
+                'key' => $b['key'],
+                'label' => $b['label'],
+                'anzahl_eintraege' => $counts[$b['key']] ?? 0,
+            ];
+        }
+        return [
             'alle_bereiche' => SprechstundenService::BEREICHE,
-            'aktive_bereiche' => $aktive,
-        ]);
+            'aktive_bereiche' => $this->bereiche->activeBereiche(),
+            'bereiche' => $liste,
+            'archivierte_labels' => $this->bereiche->archivierteLabels(),
+            'umgebucht' => $umgebucht,
+        ];
     }
 
     private function denyNonAdmin(): ?JSONResponse
