@@ -4,7 +4,7 @@
     <name>BR-Sprechstundenbuch</name>
     <summary>Dokumentation von BR-Sprechstunden: Post, Telefon, E-Mail, Fax, Kopano, Besuche und TODOs mit Aktion/Ablage, Einzelfällen und Sprechstundenberichten.</summary>
     <description>Erfasst in einer BR-Sprechstunde bearbeitete Anliegen je konfigurierbarem Bereich (Absender/Beteiligte, Kurzinhalt, ausgeführte Aktion/Ablage digital oder analog), markiert wichtige Einträge, verknüpft Einzelfälle und stellt Sprechstundenberichte für die Protokolle der folgenden Sitzung bereit.</description>
-    <version>0.1.0-dev.21</version>
+    <version>0.1.0-dev.27</version>
     <licence>agpl</licence>
     <author>Filzmann Software</author>
     <namespace>BrSprechstundenbuch</namespace>

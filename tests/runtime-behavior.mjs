@@ -15,11 +15,12 @@ const ENTRY9 = { id: 9, sprechstunden_id: 7, bereich: 'tel', absender: 'Max, Eri
 const FALL_FIELD_NAMES = ['notiz', 'kontakt_name', 'kontakt_tel', 'kontakt_email', 'betriebszugehoerigkeit', 'einsaetze', 'buero', 'einsatzbegleitung', 'thema', 'information', 'bisherige_massnahmen', 'bookmarks', 'massnahmen', 'weiterleiten_an', 'uebergeben_an']
 
 function makeEl(id) {
-    const el = { id, value: '', checked: false, textContent: '', hidden: false, tabIndex: 0, className: '', type: '', attrs: {}, listeners: {}, children: {}, qsa: {}, appended: [], files: null, dataset: {}, style: {},
+    const el = { id, value: '', checked: false, textContent: '', hidden: false, tabIndex: 0, className: '', type: '', attrs: {}, listeners: {}, children: {}, qsa: {}, appended: [], files: null, dataset: {}, style: {}, classList: { add() {}, remove() {}, contains: () => false },
         setAttribute(n, v) { this.attrs[n] = String(v) }, getAttribute(n) { return n in this.attrs ? this.attrs[n] : null },
         removeAttribute(n) { delete this.attrs[n] },
         addEventListener(n, f) { this.listeners[n] = f },
         appendChild(c) { this.appended.push(c) },
+        after(...els) { this.afterCalled = els },
         remove() { this.removed = true },
         focus() { this.focused = true },
         closest() { return null },
@@ -104,9 +105,7 @@ function run(locale, withTranslations, opts = {}) {
     tr9.children['.brsprech-edit-kurzinhalt'] = makeEl('edit-kurzinhalt-9')
     tr9.children['.brsprech-edit-aktion'] = makeEl('edit-aktion-9')
     tr9.children['.brsprech-edit-wichtig'] = makeEl('edit-wichtig-9')
-    tr9.children['.brsprech-edit-termin-datum'] = makeEl('edit-tdatum-9')
-    tr9.children['.brsprech-edit-termin-start'] = makeEl('edit-tstart-9')
-    tr9.children['.brsprech-edit-termin-ende'] = makeEl('edit-tende-9')
+    tr9.children['.brsprech-kalender-btn'] = makeEl('kal-btn-9')
     tr9.children['.brsprech-edit-dateien'] = makeEl('edit-dateien-9')
     tr9.children['.brsprech-edit-anhaenge'] = makeEl('edit-anhaenge-9')
     tr9.children['.brsprech-edit-save'] = makeEl('edit-save-9')
@@ -115,6 +114,9 @@ function run(locale, withTranslations, opts = {}) {
     tr9.children['#brsprech-edit-beteiligte-9'] = badgeContainer('brsprech-edit-beteiligte-9')
     tr9.children['#brsprech-edit-tags-9'] = badgeContainer('brsprech-edit-tags-9')
     tr9.children['.brsprech-edit-anhaenge'].qsa['.brsprech-edit-anhang-loeschen'] = [(() => { const b = makeEl('edit-anh-loesch-5'); b.setAttribute('data-anhang-id', '5'); return b })()]
+    const tr9b = makeEl('neben-9')
+    tr9b.setAttribute('data-entry-id', '9')
+    tr9.nextElementSibling = tr9b
     detailHost.children['tr[data-entry-id="9"]'] = tr9
     const eintraegeTbody = makeEl('eintraege-tbody')
     detailHost.children['.brsprech-eintraege-table tbody'] = eintraegeTbody
@@ -276,7 +278,7 @@ function run(locale, withTranslations, opts = {}) {
                 if (tag === 'tr') {
                     const tr = makeEl('created-tr')
                     tr.setAttribute('data-entry-id', 'neu')
-                    for (const sel of ['.brsprech-edit-bereich', '.brsprech-edit-kurzinhalt', '.brsprech-edit-aktion', '.brsprech-edit-wichtig', '.brsprech-edit-termin-datum', '.brsprech-edit-termin-start', '.brsprech-edit-termin-ende', '.brsprech-edit-dateien', '.brsprech-edit-anhaenge', '.brsprech-edit-save', '.brsprech-edit-cancel', '.brsprech-edit-zu-fallaufnahme']) {
+                    for (const sel of ['.brsprech-edit-bereich', '.brsprech-edit-kurzinhalt', '.brsprech-edit-aktion', '.brsprech-edit-wichtig', '.brsprech-edit-dateien', '.brsprech-kalender-btn', '.brsprech-edit-anhaenge', '.brsprech-edit-save', '.brsprech-edit-cancel', '.brsprech-edit-zu-fallaufnahme']) {
                         tr.children[sel] = makeEl('neu' + sel)
                     }
                     tr.children['#brsprech-edit-beteiligte-neu'] = badgeContainer('brsprech-edit-beteiligte-neu')
@@ -319,7 +321,7 @@ function run(locale, withTranslations, opts = {}) {
     context.window.location = { reload: () => { context.reloaded = true }, href: '' }
     vm.runInNewContext(l10nSource, context, { filename: l10nPath })
     vm.runInNewContext(appSource, context, { filename: appPath })
-    return { elements, fetches, context, tabs, panels, detailHost, dialogsHost, d, detailEls, oeffnenButtons, fallStatusSelects, bereicheTabelle, anlegenForm, bereichPost, bereichTel, bereichEmail, tr9, eintraegeTbody }
+    return { elements, fetches, context, tabs, panels, detailHost, dialogsHost, d, detailEls, oeffnenButtons, fallStatusSelects, bereicheTabelle, anlegenForm, bereichPost, bereichTel, bereichEmail, tr9, tr9b, eintraegeTbody }
 }
 
 const tick = async (n = 3) => { for (let i = 0; i < n; i++) await new Promise(resolve => setTimeout(resolve, 0)) }
@@ -376,6 +378,10 @@ const tick = async (n = 3) => { for (let i = 0; i < n; i++) await new Promise(re
     assert.equal(r.elements['brsprech-uebersicht'].hidden, true, 'Übersicht wird ausgeblendet')
     assert.ok(r.detailHost.innerHTML.includes('Sprechstunde 01.12.2026 - admin'), `Header-Format falsch: ${r.detailHost.innerHTML.slice(0, 200)}`)
     assert.ok(r.detailHost.innerHTML.includes('Anfrage') && r.detailHost.innerHTML.includes('brief.pdf') && r.detailHost.innerHTML.includes('Max'), 'Ereignis-Tabelle rendert Inhalt/Beteiligte/Anhang')
+    assert.ok(r.detailHost.innerHTML.includes('tr data-entry-id="9" class="brsprech-haupt"'), 'Eintrag hat Hauptzeile')
+    assert.ok(r.detailHost.innerHTML.includes('tr data-entry-id="9" class="brsprech-neben"'), 'Eintrag hat Nebenzeile (Termin/Anhänge/Aktionen)')
+    assert.ok(/<tr data-entry-id="9" class="brsprech-neben"><td colspan="5"><\/td><td><button type="button" class="brsprech-kalender-btn/.test(r.detailHost.innerHTML), 'Nebenzeile: Termin-Spalte enthält nur den Button, der das Overlay öffnet')
+    assert.ok(!/<td>\d{2}\./.test(r.detailHost.innerHTML), 'Kein Termin-Fließtext mehr (nur Button, Zeit im Tooltip)')
     r.detailEls.zurueck.listeners.click()
     assert.equal(r.detailHost.hidden, true)
     assert.equal(r.elements['brsprech-uebersicht'].hidden, false)
@@ -407,19 +413,19 @@ const tick = async (n = 3) => { for (let i = 0; i < n; i++) await new Promise(re
     r.detailEls.ereignisPlus.listeners.click()
     await tick()
     const tbody = r.eintraegeTbody
-    assert.equal(tbody.appended.length, 1, 'neue Zeile wird an die Tabelle angehängt')
+    assert.equal(tbody.appended.length, 2, 'neue Edit-Zeile wird 2-zeilig angehängt (haupt + neben)')
     const tr = tbody.appended[0]
+    const trNeben = tbody.appended[1]
     assert.equal(tr.getAttribute('data-entry-id'), 'neu')
-    assert.ok(tr.innerHTML.includes('brsprech-edit-bereich'), 'neue Zeile ist direkt im Edit-Modus')
+    assert.equal(trNeben.getAttribute('data-entry-id'), 'neu')
+    assert.ok(tr.innerHTML.includes('brsprech-edit-bereich') && tr.innerHTML.includes('colspan="3"'), 'Edit-Hauptzeile: Bereich..Aktion + colspan')
+    assert.ok(trNeben.innerHTML.includes('brsprech-kalender-btn') && trNeben.innerHTML.includes('brsprech-edit-save'), 'Edit-Nebenzeile: Kalender-Button + Anhänge + Speichern/Abbrechen')
     assert.equal(tr.children['.brsprech-edit-bereich'].value, 'post', 'Bereich-Default ist erster aktiver Bereich')
     assert.equal(tr.children['.brsprech-edit-kurzinhalt'].value, '')
     tr.children['.brsprech-edit-bereich'].value = 'tel'
     tr.children['.brsprech-edit-kurzinhalt'].value = 'Neu erfasst'
     tr.children['.brsprech-edit-aktion'].value = 'Person informiert'
     tr.children['.brsprech-edit-wichtig'].checked = true
-    tr.children['.brsprech-edit-termin-datum'].value = '2026-12-02'
-    tr.children['.brsprech-edit-termin-start'].value = '09:00'
-    tr.children['.brsprech-edit-termin-ende'].value = '09:45'
     const betInput = tr.children['#brsprech-edit-beteiligte-neu'].children['.brsprech-badge-text']
     betInput.value = 'Max'
     betInput.listeners.keydown({ key: 'Enter', preventDefault: () => {} })
@@ -440,7 +446,7 @@ const tick = async (n = 3) => { for (let i = 0; i < n; i++) await new Promise(re
     assert.ok(!('digital' in body), 'Payload enthält kein digital-Feld mehr (Ablage läuft über die Aktion)')
     assert.ok(!r.detailHost.innerHTML.includes('Ablage</th>'), 'Keine Ablage-Spalte mehr in der Tabelle')
     assert.ok(!tr.innerHTML.includes('brsprech-edit-digital'), 'Keine Ablage-Checkbox mehr in der Edit-Zeile')
-    assert.equal(body.termin_start, new Date('2026-12-02T09:00').toISOString())
+    assert.equal(body.termin_start, '', 'Neue Zeile ohne Termin-Overlay: termin_start leer')
     const upload = r.fetches.find(f => f.init && f.init.method === 'POST' && f.url.includes('/api/eintraege/11/anhaenge'))
     assert.ok(upload && upload.init.body instanceof FormData, 'Anhang wird nach dem POST hochgeladen')
     assert.ok(r.context.window.location.href.includes('?oeffnen=7'), 'Redirect ins Detail')
@@ -456,8 +462,38 @@ const tick = async (n = 3) => { for (let i = 0; i < n; i++) await new Promise(re
     assert.ok(r.detailHost.innerHTML.includes('brsprech-eintraege-table'), 'Eintrags-Tabelle wird auch leer gerendert')
     r.detailEls.ereignisPlus.listeners.click()
     await tick()
-    assert.equal(r.eintraegeTbody.appended.length, 1, 'neue Zeile wird auch ohne vorhandene Einträge angehängt')
+    assert.equal(r.eintraegeTbody.appended.length, 2, 'neue Zeile wird auch ohne vorhandene Einträge 2-zeilig angehängt')
     assert.equal(r.eintraegeTbody.appended[0].getAttribute('data-entry-id'), 'neu')
+    assert.equal(r.eintraegeTbody.appended[1].getAttribute('data-entry-id'), 'neu')
+}
+
+// 7e. Kalender-Button in der neuen Edit-Zeile: Overlay ohne Server-Id -> Termin lokal, landet im Autosave-Payload
+{
+    const r = run('de-DE', false)
+    r.oeffnenButtons[0].listeners.click()
+    await tick()
+    r.detailEls.ereignisPlus.listeners.click()
+    await tick()
+    const tr = r.eintraegeTbody.appended[0]
+    const kalBtn = tr.children['.brsprech-kalender-btn']
+    assert.ok(kalBtn && kalBtn.listeners.click, 'Edit-Zeile hat Kalender-Button')
+    await kalBtn.listeners.click()
+    await tick()
+    assert.ok(r.d.kalenderDialog.modalShown, 'Overlay öffnet sich auch aus der neuen Zeile')
+    assert.equal(r.d['kal-entry-id'].value, '', 'Neue Zeile hat noch keine Server-ID im Overlay')
+    r.d['kal-datum'].value = '2026-12-05'
+    r.d['kal-beginn'].value = '11:00'
+    r.d['kal-ende-datum'].value = ''
+    r.d['kal-ende'].value = ''
+    await r.d.kalenderForm.listeners.submit({ preventDefault: () => {} })
+    await tick()
+    assert.ok(!r.fetches.some(f => f.init && (f.init.method === 'POST' || f.init.method === 'PUT') && !f.url.includes('/api/sprechstunden') === false && (f.url.includes('/kalendertermin') || f.url.includes('/api/eintraege/'))), 'Neue Zeile: Overlay macht noch kein PUT/POST gegen die API')
+    assert.ok(r.d.kalenderDialog.closed, 'Overlay geschlossen')
+    // Termin zählt als Inhalt -> Autosave persistiert ihn
+    await new Promise(res => setTimeout(res, 900))
+    const post = r.fetches.find(f => f.init && f.init.method === 'POST' && f.url.includes('/api/sprechstunden/7/eintraege'))
+    assert.ok(post, 'Autosave nach Overlay-Termin')
+    assert.equal(JSON.parse(post.init.body).termin_start, new Date('2026-12-05T11:00').toISOString(), 'Overlay-Termin landet im POST-Payload')
 }
 
 // 7b. +Ereignis: Abbrechen entfernt die neue Zeile ohne POST
@@ -490,7 +526,8 @@ const tick = async (n = 3) => { for (let i = 0; i < n; i++) await new Promise(re
     const post = r.fetches.find(f => f.init && f.init.method === 'POST' && f.url.includes('/api/sprechstunden/7/eintraege'))
     assert.ok(post, 'Autosave speichert die neue Zeile per POST, sobald Inhalt da ist (ohne Klick)')
     assert.equal(JSON.parse(post.init.body).kurzinhalt, 'Autosave-Test')
-    assert.equal(tr.getAttribute('data-entry-id'), '11', 'Zeile erhält die serverseitige ID')
+    assert.equal(tr.getAttribute('data-entry-id'), '11', 'Hauptzeile erhält die serverseitige ID')
+    assert.equal(r.eintraegeTbody.appended[1].getAttribute('data-entry-id'), '11', 'Nebenzeile erhält die serverseitige ID')
     tr.children['.brsprech-edit-kurzinhalt'].value = 'Autosave-Test 2'
     tr.listeners.input()
     await new Promise(res => setTimeout(res, 900))
@@ -522,14 +559,14 @@ const tick = async (n = 3) => { for (let i = 0; i < n; i++) await new Promise(re
     r.detailEls.pen.listeners.click()
     const tr = r.tr9
     assert.ok(tr.innerHTML.includes('brsprech-edit-bereich'), 'Zeile ist im Edit-Modus')
+    assert.ok(r.tr9b.removed === true, 'Anzeige-Nebenzeile wird im Edit-Modus entfernt')
+    assert.ok(Array.isArray(r.tr9.afterCalled) && r.tr9.afterCalled.length === 1, 'Edit-Nebenzeile wird nach der Hauptzeile eingefügt')
     assert.equal(tr.children['.brsprech-edit-bereich'].value, 'tel')
     assert.equal(tr.children['.brsprech-edit-kurzinhalt'].value, 'Anfrage')
     assert.equal(tr.children['.brsprech-edit-aktion'].value, 'Beratung')
     assert.equal(tr.children['.brsprech-edit-wichtig'].checked, true)
-    const expectedParts = (() => { const dt = new Date('2026-12-01T10:00:00.000Z'); const p = n => String(n).padStart(2, '0'); return { datum: `${dt.getFullYear()}-${p(dt.getMonth() + 1)}-${p(dt.getDate())}`, zeit: `${p(dt.getHours())}:${p(dt.getMinutes())}` } })()
-    assert.equal(tr.children['.brsprech-edit-termin-datum'].value, expectedParts.datum, 'Termin-Datum vorbefüllt (getrennt)')
-    assert.equal(tr.children['.brsprech-edit-termin-start'].value, expectedParts.zeit, 'Termin-Beginn als Zeitfeld vorbefüllt')
-    assert.equal(tr.children['.brsprech-edit-termin-ende'].value, (() => { const dt = new Date('2026-12-01T10:30:00.000Z'); const p = n => String(n).padStart(2, '0'); return `${p(dt.getHours())}:${p(dt.getMinutes())}` })(), 'Termin-Ende als Zeitfeld vorbefüllt')
+    assert.ok(!tr.innerHTML.includes('brsprech-edit-termin-datum'), 'Edit-Zeile hat keine sichtbaren Datumsfelder mehr')
+    assert.ok(tr.children['.brsprech-kalender-btn'], 'Edit-Zeile hat den Kalender-Button fürs Overlay in der Termin-Zelle')
     assert.equal(tr.children['#brsprech-edit-beteiligte-9'].children['.brsprech-badges'].appended.length, 2, 'Beteiligte-Badges vorbefüllt')
     assert.equal(tr.children['#brsprech-edit-tags-9'].children['.brsprech-badges'].appended.length, 1, 'Tag-Badges vorbefüllt')
     assert.ok(tr.children['.brsprech-edit-anhaenge'].innerHTML.includes('brief.pdf'), 'Anhangliste in der Zeile')
@@ -545,7 +582,7 @@ const tick = async (n = 3) => { for (let i = 0; i < n; i++) await new Promise(re
     assert.deepEqual(body.tags, ['urlaub'])
     assert.ok(!('digital' in body), 'PUT-Payload ohne digital-Feld; Serverwert bleibt via Merge erhalten')
     assert.equal(body.wichtig, true)
-    assert.equal(body.termin_start, '2026-12-01T10:00:00.000Z')
+    assert.equal(body.termin_start, '2026-12-01T10:00:00.000Z', 'PUT behält den Eintragstermin (kommt nicht mehr aus Zeilen-Inputs)')
     assert.ok(r.context.window.location.href.includes('?oeffnen=7'))
 }
 
@@ -670,7 +707,7 @@ const tick = async (n = 3) => { for (let i = 0; i < n; i++) await new Promise(re
     assert.ok(r.dialogsHost.innerHTML.includes('placeholder="Titel"'), 'Titel-Platzhalter')
     assert.ok(r.dialogsHost.innerHTML.includes('brsprech-kalender-zeile'), 'Von/Bis-Zeilen')
     assert.ok(r.detailHost.innerHTML.includes('brsprech-kalender-icon'), 'Trigger ist kleines Kalender-Icon (inline SVG)')
-    assert.ok(r.detailHost.innerHTML.includes('title="In Kalender eintragen"'), 'Trigger hat Tooltip')
+    assert.ok(r.detailHost.innerHTML.includes('title="Termin bearbeiten ('), 'Trigger hat Tooltip inkl. Termin-Zeit')
     // Vorbefüllung aus dem Eintragstermin (2026-12-01T10:00:00Z)
     const dt = new Date('2026-12-01T10:00:00.000Z')
     const p = n => String(n).padStart(2, '0')
@@ -694,6 +731,9 @@ const tick = async (n = 3) => { for (let i = 0; i < n; i++) await new Promise(re
     r.d['kal-auswahl'].value = 'team'
     r.d['kal-description'].value = 'Protokoll'
     await r.d.kalenderForm.listeners.submit({ preventDefault: () => {} })
+    const putTermin = r.fetches.find(f => f.init && f.init.method === 'PUT' && f.url.includes('/api/eintraege/9'))
+    assert.ok(putTermin, 'Overlay-Submit speichert den Termin zuerst am Eintrag (PUT)')
+    assert.equal(JSON.parse(putTermin.init.body).termin_start, new Date('2026-12-02T09:00').toISOString(), 'PUT-Termin-Start')
     const post = r.fetches.find(f => f.init && f.init.method === 'POST' && f.url.includes('/kalendertermin'))
     assert.ok(post && post.url.includes('/api/eintraege/9/kalendertermin'))
     const body = JSON.parse(post.init.body)

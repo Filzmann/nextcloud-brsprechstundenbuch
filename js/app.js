@@ -136,6 +136,8 @@ if (brsprechRoot) {
   let detailSp = null
   let detailEntries = []
 
+  const kalenderIconSvg = '<svg class="brsprech-kalender-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M5 1v2H3a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-2V1h-2v2H7V1H5zM3 7h10v6H3V7z"/></svg>'
+
   const renderDetail = (sp, entries) => {
     detailSp = sp
     detailEntries = entries
@@ -157,9 +159,10 @@ if (brsprechRoot) {
         ? anh.map(a => `<a class="brsprech-anhang-link" href="${esc(anhangUrl(a.id))}">${esc(a.file_name)}</a> (${esc(l10n.t('{size} KB', { size: String(Math.max(1, Math.round((a.size || 0) / 1024))) }))})`).join('<br>')
         : '—'
       const pen = canEdit ? `<button type="button" class="brsprech-eintrag-bearbeiten" data-entry-id="${esc(e.id)}" aria-label="${esc(l10n.t('Eintrag bearbeiten'))}" title="${esc(l10n.t('Eintrag bearbeiten'))}"><span class="icon-rename" aria-hidden="true"></span><span class="hidden-visually">${esc(l10n.t('Eintrag bearbeiten'))}</span></button> ` : ''
-      const kalenderIconSvg = '<svg class="brsprech-kalender-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M5 1v2H3a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-2V1h-2v2H7V1H5zM3 7h10v6H3V7z"/></svg>'
-      const kalender = e.termin_start ? `<button type="button" class="brsprech-kalender-btn" data-entry-id="${esc(e.id)}" title="${esc(l10n.t('In Kalender eintragen'))}" aria-label="${esc(l10n.t('In Kalender eintragen'))}">${kalenderIconSvg}<span class="hidden-visually">${esc(l10n.t('In Kalender eintragen'))}</span></button>` : ''
-      return `<tr data-entry-id="${esc(e.id)}"><td>${esc(bereichLabel(e.bereich))}</td><td>${bet || esc(e.absender || '')}</td><td>${esc(e.kurzinhalt || '')}${e.wichtig ? ` <span class="brsprech-badge brsprech-badge-wichtig">${esc(l10n.t('Wichtig'))}</span>` : ''}</td><td>${tags}</td><td>${esc(e.aktion || '')}</td><td>${e.termin_start ? esc(`${fmtTermin(e.termin_start)}–${fmtTermin(e.termin_ende)}`) : '—'}</td><td>${anhHtml}</td><td>${pen}${kalender}</td></tr>`
+      const terminText = e.termin_start ? ` (${fmtTermin(e.termin_start)}–${fmtTermin(e.termin_ende)})` : ''
+      const kalender = `<button type="button" class="brsprech-kalender-btn" data-entry-id="${esc(e.id)}" title="${esc(l10n.t('Termin bearbeiten'))}${esc(terminText)}" aria-label="${esc(l10n.t('Termin bearbeiten'))}${esc(terminText)}">${kalenderIconSvg}<span class="hidden-visually">${esc(l10n.t('Termin bearbeiten'))}</span></button>`
+      return `<tr data-entry-id="${esc(e.id)}" class="brsprech-haupt"><td>${esc(bereichLabel(e.bereich))}</td><td>${bet || esc(e.absender || '')}</td><td>${esc(e.kurzinhalt || '')}${e.wichtig ? ` <span class="brsprech-badge brsprech-badge-wichtig">${esc(l10n.t('Wichtig'))}</span>` : ''}</td><td>${tags}</td><td>${esc(e.aktion || '')}</td><td colspan="3"></td></tr>`
+        + `<tr data-entry-id="${esc(e.id)}" class="brsprech-neben"><td colspan="5"></td><td>${kalender}</td><td>${anhHtml}</td><td>${pen}</td></tr>`
     }).join('')
     const bearbeiterListe = isErsteller && (sp.bearbeiter || []).length
       ? `<ul class="brsprech-bearbeiter-liste">${(sp.bearbeiter || []).map(b => `<li>${esc(b)} <button type="button" class="brsprech-bearbeiter-entfernen" data-uid="${esc(b)}">${esc(l10n.t('Entfernen'))}</button></li>`).join('')}</ul>`
@@ -539,7 +542,20 @@ if (brsprechRoot) {
           description: dialogsHost.querySelector('#brsprech-kalender-description').value,
           calendar_uri: dialogsHost.querySelector('#brsprech-kalender-auswahl').value || '',
         }
+        if (kalenderNewRowCb) {
+          const cb = kalenderNewRowCb
+          kalenderNewRowCb = null
+          closeDialog(kalenderDialog)
+          cb(startIso, endeIso)
+          return
+        }
         try {
+          const terminSave = await putJson(`/apps/brsprechstundenbuch/api/eintraege/${entryId}`, { termin_start: startIso, termin_ende: endeIso })
+          if (!terminSave.ok) {
+            closeDialog(kalenderDialog)
+            brsprechSetStatus(terminSave.body.error || l10n.t('Termin konnte nicht gespeichert werden.'))
+            return
+          }
           const result = await postJson(`/apps/brsprechstundenbuch/api/eintraege/${entryId}/kalendertermin`, payload)
           closeDialog(kalenderDialog)
           if (result.ok) { window.location.reload(); return }
@@ -555,23 +571,33 @@ if (brsprechRoot) {
   // ---- Inline-Edit einer Eintrags-Zeile direkt in der Ereignistabelle ----
   // entry === null bedeutet: neue Zeile (Speichern legt den Eintrag per POST an)
   let inlineEditId = null
-  const editZeilenHtml = entry => {
+  // Callback der neuen (noch nicht gespeicherten) Edit-Zeile: Overlay trägt nur den Termin lokal ein
+  let kalenderNewRowCb = null
+  const editHauptHtml = entry => {
     const id = entry ? entry.id : 'neu'
     const betId = `brsprech-edit-beteiligte-${id}`
     const tagId = `brsprech-edit-tags-${id}`
     return `
       <td><select class="brsprech-edit-bereich" aria-label="${esc(l10n.t('Bereich'))}">${aktiveBereiche.map(b => `<option value="${esc(b)}">${esc(bereichLabel(b))}</option>`).join('')}</select></td>
       <td>${badgeInputHtml(betId, 'beteiligte')}</td>
-      <td><textarea class="brsprech-edit-kurzinhalt" rows="2" maxlength="2000" aria-label="${esc(l10n.t('Inhalt'))}"></textarea><br><label><input type="checkbox" class="brsprech-edit-wichtig"> ${esc(l10n.t('Wichtig'))}</label> <button type="button" class="brsprech-edit-zu-fallaufnahme" title="${esc(l10n.t('Als Fallaufnahme öffnen'))}" aria-label="${esc(l10n.t('Als Fallaufnahme öffnen'))}">&rarr; ${esc(l10n.t('Fallaufnahme'))}</button></td>
+      <td><div class="brsprech-edit-inhalt"><textarea class="brsprech-edit-kurzinhalt" rows="1" maxlength="2000" aria-label="${esc(l10n.t('Inhalt'))}"></textarea><label><input type="checkbox" class="brsprech-edit-wichtig"> ${esc(l10n.t('Wichtig'))}</label><button type="button" class="brsprech-edit-zu-fallaufnahme" title="${esc(l10n.t('Als Fallaufnahme öffnen'))}" aria-label="${esc(l10n.t('Als Fallaufnahme öffnen'))}">&rarr; ${esc(l10n.t('Fallaufnahme'))}</button></div></td>
       <td>${badgeInputHtml(tagId, 'tags')}</td>
       <td><input type="text" class="brsprech-edit-aktion" maxlength="255" list="brsprech-aktion-datalist-inline" autocomplete="off" aria-label="${esc(l10n.t('Aktion'))}"></td>
-      <td><div class="brsprech-edit-termin"><label>${esc(l10n.t('Datum'))}<input type="date" class="brsprech-edit-termin-datum"></label><label>${esc(l10n.t('Beginn'))}<input type="time" class="brsprech-edit-termin-start"></label><label>${esc(l10n.t('Ende'))}<input type="time" class="brsprech-edit-termin-ende"></label></div></td>
+      <td colspan="3"></td>`
+  }
+  const editNebenHtml = entry => {
+    return `
+      <td colspan="5"></td>
+      <td><button type="button" class="brsprech-kalender-btn" data-entry-id="${esc(entry ? entry.id : 'neu')}" title="${esc(l10n.t('Termin bearbeiten'))}" aria-label="${esc(l10n.t('Termin bearbeiten'))}">${kalenderIconSvg}<span class="hidden-visually">${esc(l10n.t('Termin bearbeiten'))}</span></button></td>
       <td><ul class="brsprech-edit-anhaenge"></ul><label>${esc(l10n.t('Dateien auswählen'))}<input type="file" class="brsprech-edit-dateien" multiple></label></td>
       <td><button type="button" class="brsprech-edit-save icon-checkmark" title="${esc(l10n.t('Änderung speichern'))}" aria-label="${esc(l10n.t('Änderung speichern'))}"><span class="hidden-visually">${esc(l10n.t('Änderung speichern'))}</span></button>
       <button type="button" class="brsprech-edit-cancel icon-close" title="${esc(l10n.t('Abbrechen'))}" aria-label="${esc(l10n.t('Abbrechen'))}"><span class="hidden-visually">${esc(l10n.t('Abbrechen'))}</span></button></td>`
   }
 
-  const verdrahteEditZeile = (tr, entry) => {
+  const verdrahteEditZeile = (tr1, tr2, entry) => {
+    const trs = [tr1, tr2].filter(Boolean)
+    const tr = tr1
+    const q = sel => { for (const t of trs) { const el = t.querySelector(sel); if (el) return el } return null }
     const id = entry ? entry.id : 'neu'
     const betId = `brsprech-edit-beteiligte-${id}`
     const tagId = `brsprech-edit-tags-${id}`
@@ -579,25 +605,21 @@ if (brsprechRoot) {
     const anhHtml = anh.length
       ? anh.map(a => `<li><a class="brsprech-anhang-link" href="${esc(anhangUrl(a.id))}">${esc(a.file_name)}</a> (${esc(l10n.t('{size} KB', { size: String(Math.max(1, Math.round((a.size || 0) / 1024))) }))}) <button type="button" class="brsprech-edit-anhang-loeschen" data-anhang-id="${esc(a.id)}" title="${esc(l10n.t('Anhang entfernen'))}" aria-label="${esc(l10n.t('Anhang entfernen'))}">${esc(l10n.t('Anhang entfernen'))}</button></li>`).join('')
       : `<li>${esc(l10n.t('Keine Anhänge vorhanden.'))}</li>`
-    const bereichSelect = tr.querySelector('.brsprech-edit-bereich')
+    const bereichSelect = q('.brsprech-edit-bereich')
     if (bereichSelect) bereichSelect.value = (entry && entry.bereich) || (aktiveBereiche[0] || '')
-    const kurzInput = tr.querySelector('.brsprech-edit-kurzinhalt')
+    const kurzInput = q('.brsprech-edit-kurzinhalt')
     if (kurzInput) kurzInput.value = (entry && entry.kurzinhalt) || ''
-    const aktionInput = tr.querySelector('.brsprech-edit-aktion')
+    const aktionInput = q('.brsprech-edit-aktion')
     if (aktionInput) aktionInput.value = (entry && entry.aktion) || ''
-    const wichtigInput = tr.querySelector('.brsprech-edit-wichtig')
+    const wichtigInput = q('.brsprech-edit-wichtig')
     if (wichtigInput) wichtigInput.checked = !!(entry && entry.wichtig)
-    const tDatum = tr.querySelector('.brsprech-edit-termin-datum')
-    if (tDatum) tDatum.value = entry && entry.termin_start ? isoToLocalDatum(entry.termin_start) : ''
-    const tStart = tr.querySelector('.brsprech-edit-termin-start')
-    if (tStart) tStart.value = entry && entry.termin_start ? isoToLocalZeit(entry.termin_start) : ''
-    const tEnde = tr.querySelector('.brsprech-edit-termin-ende')
-    if (tEnde) tEnde.value = entry && entry.termin_ende ? isoToLocalZeit(entry.termin_ende) : ''
-    const betInput = setupBadgeInput(tr.querySelector('#' + betId), vorschlaege.beteiligte || [])
-    const tagInput = setupBadgeInput(tr.querySelector('#' + tagId), vorschlaege.tags || [])
+    // Termin wird nur über das Kalender-Overlay gesetzt (neue Zeile: lokal bis zum Autosave)
+    let terminOverride = null
+    const betInput = setupBadgeInput(q('#' + betId), vorschlaege.beteiligte || [])
+    const tagInput = setupBadgeInput(q('#' + tagId), vorschlaege.tags || [])
     ;(entry && Array.isArray(entry.beteiligte) ? entry.beteiligte : []).forEach(v => betInput.add(v))
     ;(entry && Array.isArray(entry.tags) ? entry.tags : []).forEach(v => tagInput.add(v))
-    const anhList = tr.querySelector('.brsprech-edit-anhaenge')
+    const anhList = q('.brsprech-edit-anhaenge')
     if (anhList) {
       anhList.innerHTML = anhHtml
       if (entry) {
@@ -624,13 +646,13 @@ if (brsprechRoot) {
         })
       }
     }
-    const fallBtn = tr.querySelector('.brsprech-edit-zu-fallaufnahme')
+    const fallBtn = q('.brsprech-edit-zu-fallaufnahme')
     if (fallBtn) fallBtn.addEventListener('click', () => {
-      const kurz = tr.querySelector('.brsprech-edit-kurzinhalt')
+      const kurz = q('.brsprech-edit-kurzinhalt')
       openFallDialog({ spId: detailSp.id, entryId: entry ? String(entry.id) : '', notiz: kurz ? kurz.value : '' })
     })
-    const val = sel => { const el = tr.querySelector(sel); return el ? el.value : '' }
-    const chk = sel => { const el = tr.querySelector(sel); return el ? !!el.checked : false }
+    const val = sel => { const el = q(sel); return el ? el.value : '' }
+    const chk = sel => { const el = q(sel); return el ? !!el.checked : false }
     const payloadBauen = () => ({
       bereich: val('.brsprech-edit-bereich'),
       beteiligte: betInput.values(),
@@ -638,11 +660,11 @@ if (brsprechRoot) {
       aktion: val('.brsprech-edit-aktion'),
       tags: tagInput.values(),
       wichtig: chk('.brsprech-edit-wichtig'),
-      termin_start: datumZeitToIso(val('.brsprech-edit-termin-datum'), val('.brsprech-edit-termin-start')),
-      termin_ende: datumZeitToIso(val('.brsprech-edit-termin-datum'), val('.brsprech-edit-termin-ende')),
+      termin_start: entry ? (entry.termin_start || '') : (terminOverride ? terminOverride.start : ''),
+      termin_ende: entry ? (entry.termin_ende || '') : (terminOverride ? terminOverride.ende : ''),
     })
     const dateienHochladen = async savedId => {
-      const fileInput = tr.querySelector('.brsprech-edit-dateien')
+      const fileInput = q('.brsprech-edit-dateien')
       if (!savedId || !fileInput || !fileInput.files || fileInput.files.length === 0) return true
       for (const file of Array.from(fileInput.files)) {
         const formData = new FormData()
@@ -663,8 +685,8 @@ if (brsprechRoot) {
       if (val('.brsprech-edit-aktion').trim() !== '') return true
       if (betInput.values().length > 0 || tagInput.values().length > 0) return true
       if (chk('.brsprech-edit-wichtig')) return true
-      if (val('.brsprech-edit-termin-datum') !== '' || val('.brsprech-edit-termin-start') !== '' || val('.brsprech-edit-termin-ende') !== '') return true
-      const fileInput = tr.querySelector('.brsprech-edit-dateien')
+      if (terminOverride) return true
+      const fileInput = q('.brsprech-edit-dateien')
       if (fileInput && fileInput.files && fileInput.files.length > 0) return true
       if (val('.brsprech-edit-bereich') !== (aktiveBereiche[0] || '')) return true
       return false
@@ -683,13 +705,13 @@ if (brsprechRoot) {
         }
         if (!autoSavedId && result.body.eintrag) {
           autoSavedId = result.body.eintrag.id
-          tr.setAttribute('data-entry-id', String(autoSavedId))
+          trs.forEach(t => t.setAttribute('data-entry-id', String(autoSavedId)))
           detailEntries.push({ id: autoSavedId, sprechstunden_id: detailSp.id, ...payload, anhaenge: [] })
         }
         const local = detailEntries.find(e => String(e.id) === String(autoSavedId))
         if (local) Object.assign(local, payload)
         if (!(await dateienHochladen(autoSavedId))) return
-        tr.classList.add('brsprech-autosaved')
+        trs.forEach(t => t.classList.add('brsprech-autosaved'))
         brsprechSetStatus(l10n.t('Eintrag gespeichert.'))
       } catch (error) {
         brsprechSetStatus(l10n.t('Eintrag konnte nicht gespeichert werden.'))
@@ -700,12 +722,21 @@ if (brsprechRoot) {
       autoSaveTimer = window.setTimeout(autosave, 700)
     }
     if (!entry) {
-      // Event-Delegation auf der Zeile: input/change/keydown bubbeln (auch von Badge-Feldern und Datei-Input)
-      tr.addEventListener('input', scheduleAutosave)
-      tr.addEventListener('change', scheduleAutosave)
-      tr.addEventListener('keydown', scheduleAutosave)
+      // Event-Delegation auf beiden Zeilen: input/change/keydown bubbeln (auch von Badge-Feldern und Datei-Input)
+      trs.forEach(t => {
+        t.addEventListener('input', scheduleAutosave)
+        t.addEventListener('change', scheduleAutosave)
+        t.addEventListener('keydown', scheduleAutosave)
+      })
     }
-    const saveBtn = tr.querySelector('.brsprech-edit-save')
+    const kalBtn = q('.brsprech-kalender-btn')
+    if (kalBtn) kalBtn.addEventListener('click', () => {
+      openKalenderOverlay(entry ? String(entry.id) : '', entry, entry ? null : (start, ende) => {
+        terminOverride = { start, ende }
+        scheduleAutosave()
+      })
+    })
+    const saveBtn = q('.brsprech-edit-save')
     if (saveBtn) saveBtn.addEventListener('click', async () => {
       if (!entry && !hatInhalt()) {
         brsprechSetStatus(l10n.t('Zeile ist leer — nichts zu speichern.'))
@@ -730,7 +761,7 @@ if (brsprechRoot) {
         brsprechSetStatus(l10n.t('Eintrag konnte nicht gespeichert werden.'))
       }
     })
-    const cancelBtn = tr.querySelector('.brsprech-edit-cancel')
+    const cancelBtn = q('.brsprech-edit-cancel')
     if (cancelBtn) cancelBtn.addEventListener('click', () => {
       inlineEditId = null
       renderDetail(detailSp, detailEntries)
@@ -745,8 +776,19 @@ if (brsprechRoot) {
     inlineEditId = entry.id
     const tr = detailHost.querySelector(`tr[data-entry-id="${esc(entry.id)}"]`)
     if (!tr) { inlineEditId = null; return }
-    tr.innerHTML = editZeilenHtml(entry)
-    verdrahteEditZeile(tr, entry)
+    let neben = tr.nextElementSibling
+    while (neben && neben.getAttribute && neben.getAttribute('data-entry-id') === String(entry.id)) {
+      const next = neben.nextElementSibling
+      neben.remove()
+      neben = next
+    }
+    tr.classList.remove('brsprech-haupt')
+    tr.innerHTML = editHauptHtml(entry)
+    const tr2 = document.createElement('tr')
+    tr2.setAttribute('data-entry-id', String(entry.id))
+    tr2.innerHTML = editNebenHtml(entry)
+    tr.after(tr2)
+    verdrahteEditZeile(tr, tr2, entry)
   }
 
   // +Ereignis: hängt eine neue leere Zeile im Edit-Modus an die Ereignistabelle an
@@ -759,8 +801,28 @@ if (brsprechRoot) {
     const tr = document.createElement('tr')
     tr.setAttribute('data-entry-id', 'neu')
     tbody.appendChild(tr)
-    tr.innerHTML = editZeilenHtml(null)
-    verdrahteEditZeile(tr, null)
+    const tr2 = document.createElement('tr')
+    tr2.setAttribute('data-entry-id', 'neu')
+    tbody.appendChild(tr2)
+    tr.innerHTML = editHauptHtml(null)
+    tr2.innerHTML = editNebenHtml(null)
+    verdrahteEditZeile(tr, tr2, null)
+  }
+
+  // Kalender-Overlay (Nextcloud-Calendar-Optik) für einen Eintrag oder eine neue Edit-Zeile
+  const openKalenderOverlay = async (entryId, entry, newRowCb) => {
+    buildDialogs()
+    kalenderNewRowCb = newRowCb || null
+    const entryIdInput = dialogsHost.querySelector('#brsprech-kalender-entry-id')
+    if (entryIdInput) entryIdInput.value = entryId || ''
+    dialogsHost.querySelector('#brsprech-kalender-summary').value = entry && entry.kurzinhalt ? entry.kurzinhalt : ''
+    dialogsHost.querySelector('#brsprech-kalender-datum').value = entry && entry.termin_start ? isoToLocalDatum(entry.termin_start) : ''
+    dialogsHost.querySelector('#brsprech-kalender-beginn').value = entry && entry.termin_start ? isoToLocalZeit(entry.termin_start) : ''
+    dialogsHost.querySelector('#brsprech-kalender-ende-datum').value = entry && entry.termin_ende ? isoToLocalDatum(entry.termin_ende) : (entry && entry.termin_start ? isoToLocalDatum(entry.termin_start) : '')
+    dialogsHost.querySelector('#brsprech-kalender-ende').value = entry && entry.termin_ende ? isoToLocalZeit(entry.termin_ende) : ''
+    dialogsHost.querySelector('#brsprech-kalender-description').value = ''
+    await ladeKalenderAuswahl()
+    showDialog(dialogsHost.querySelector('#brsprech-kalender-dialog'))
   }
 
   // ---- Handler in der Detailansicht ----
@@ -811,18 +873,9 @@ if (brsprechRoot) {
       })
     })
     detailHost.querySelectorAll('.brsprech-kalender-btn').forEach(button => {
-      button.addEventListener('click', async () => {
-        buildDialogs()
+      button.addEventListener('click', () => {
         const entry = detailEntries.find(e => String(e.id) === String(button.getAttribute('data-entry-id')))
-        dialogsHost.querySelector('#brsprech-kalender-entry-id').value = button.getAttribute('data-entry-id') || ''
-        dialogsHost.querySelector('#brsprech-kalender-summary').value = entry && entry.kurzinhalt ? entry.kurzinhalt : ''
-        dialogsHost.querySelector('#brsprech-kalender-datum').value = entry && entry.termin_start ? isoToLocalDatum(entry.termin_start) : ''
-        dialogsHost.querySelector('#brsprech-kalender-beginn').value = entry && entry.termin_start ? isoToLocalZeit(entry.termin_start) : ''
-        dialogsHost.querySelector('#brsprech-kalender-ende-datum').value = entry && entry.termin_ende ? isoToLocalDatum(entry.termin_ende) : (entry && entry.termin_start ? isoToLocalDatum(entry.termin_start) : '')
-        dialogsHost.querySelector('#brsprech-kalender-ende').value = entry && entry.termin_ende ? isoToLocalZeit(entry.termin_ende) : ''
-        dialogsHost.querySelector('#brsprech-kalender-description').value = ''
-        await ladeKalenderAuswahl()
-        showDialog(dialogsHost.querySelector('#brsprech-kalender-dialog'))
+        openKalenderOverlay(button.getAttribute('data-entry-id') || '', entry, null)
       })
     })
     detailHost.querySelectorAll('.brsprech-loeschen').forEach(button => {

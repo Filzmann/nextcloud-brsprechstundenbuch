@@ -124,6 +124,19 @@ export async function run(api) {
         if (!terminEntry.termin_start || !terminEntry.termin_ende) {
             throw new Error(`Termin muss am Eintrag gespeichert sein: ${terminEntryResult.body}`);
         }
+        // 2-zeiliger Eintrag (Test für schlankere, umbrechende Tabelle)
+        const zweizeilenResult = await api.evaluate(`(async () => {
+            const response = await fetch(OC.generateUrl('/apps/brsprechstundenbuch/api/sprechstunden/${created.id}/eintraege'), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'requesttoken': OC.requestToken },
+                body: JSON.stringify({ bereich: 'post', kurzinhalt: 'Smoke Zeile eins' + String.fromCharCode(10) + 'Smoke Zeile zwei' }),
+            });
+            return { status: response.status, body: await response.text() };
+        })()`);
+        if (zweizeilenResult.status !== 201) {
+            throw new Error(`2-zeiliger Eintrag erwartet 201, got ${zweizeilenResult.status}: ${zweizeilenResult.body}`);
+        }
+        const zweizeilenEntry = JSON.parse(zweizeilenResult.body).eintrag;
         const anhangResult = await api.evaluate(`(async () => {
             const form = new FormData();
             form.append('file', new Blob(['smoke-anhang'], { type: 'text/plain' }), 'smoke.txt');
@@ -426,6 +439,36 @@ export async function run(api) {
         if (!spalten.dl.some(v => v.includes('Ablage'))) {
             throw new Error(`Aktions-Dropdown braucht Ablage-Vorschläge (digital/analog) mit Freitext, got ${JSON.stringify(spalten.dl)}`);
         }
+        // 2-zeiliges Layout: Hauptzeile (Bereich/Beteiligte/Inhalt/Tags/Aktion) + Nebenzeile (Termin/Anhänge/Aktionen)
+        const zeilenLayout = await api.evaluate(`(() => {
+            const haupt = document.querySelector('#brsprech-sp-${created.id} tr.brsprech-haupt[data-entry-id="${terminEntry.id}"]');
+            const neben = document.querySelector('#brsprech-sp-${created.id} tr.brsprech-neben[data-entry-id="${terminEntry.id}"]');
+            const ohneTermin = document.querySelector('#brsprech-sp-${created.id} tr.brsprech-neben[data-entry-id="${createdEntry.id}"]');
+            if (!haupt || !neben) return { fehler: 'haupt/neben fehlen' };
+            const nebenTds = Array.from(neben.querySelectorAll('td'));
+            const terminTd = nebenTds[1];
+            return {
+                hauptZellen: haupt.querySelectorAll('td').length,
+                nebenZellen: nebenTds.length,
+                nurButton: terminTd.children.length === 1 && terminTd.children[0].tagName === 'BUTTON' && terminTd.children[0].classList.contains('brsprech-kalender-btn'),
+                tooltipHatZeit: (terminTd.querySelector('button').getAttribute('title') || '').includes('10:00'),
+                buttonAuchOhneTermin: !!(ohneTermin && ohneTermin.querySelector('button.brsprech-kalender-btn')),
+                aktionenNurStift: nebenTds[3].querySelectorAll('button').length === 1 && nebenTds[3].querySelector('button').classList.contains('brsprech-eintrag-bearbeiten'),
+            };
+        })()`);
+        if (zeilenLayout.fehler || zeilenLayout.hauptZellen !== 6 || zeilenLayout.nebenZellen !== 4 || !zeilenLayout.nurButton || !zeilenLayout.tooltipHatZeit || !zeilenLayout.buttonAuchOhneTermin || !zeilenLayout.aktionenNurStift) {
+            throw new Error(`2-zeiliges Layout mit Termin-Button in der Nebenzeile erwartet, got ${JSON.stringify(zeilenLayout)}`);
+        }
+        // 2-zeiliger Eintrag: Inhalt bricht um (pre-line), beide Zeilen sichtbar
+        const zweiZeilen = await api.evaluate(`(() => {
+            const tr = document.querySelector('#brsprech-sp-${created.id} tr.brsprech-haupt[data-entry-id="${zweizeilenEntry.id}"]');
+            const inhaltTd = tr.querySelectorAll('td')[2];
+            const cs = getComputedStyle(inhaltTd);
+            return { whiteSpace: cs.whiteSpace, text: inhaltTd.textContent };
+        })()`);
+        if (zweiZeilen.whiteSpace !== 'pre-line' || !zweiZeilen.text.includes('Smoke Zeile eins') || !zweiZeilen.text.includes('Smoke Zeile zwei')) {
+            throw new Error(`2-zeiliger Eintrag muss umbrechen (pre-line) und beide Zeilen zeigen, got ${JSON.stringify(zweiZeilen)}`);
+        }
         // UI: +Ereignis hängt direkt eine neue leere Edit-Zeile an die Ereignistabelle an (kein Overlay mehr)
         const t0Zeile = await api.evaluate(`performance.timeOrigin`);
         await api.evaluate(`document.querySelector('.brsprech-ereignis-plus').click()`);
@@ -436,17 +479,21 @@ export async function run(api) {
             throw new Error('Ereignis-Overlay darf nicht mehr existieren');
         }
         const neueZeile = await api.evaluate(`(() => {
-            const tr = document.querySelector(${JSON.stringify(neueZeileSel)});
+            const zeilen = Array.from(document.querySelectorAll(${JSON.stringify(neueZeileSel)}));
+            const alle = zeilen.map(tr => tr).concat(zeilen.flatMap(tr => Array.from(tr.querySelectorAll('*'))));
+            const q = sel => { for (const z of zeilen) { const el = z.querySelector(sel); if (el) return el } return null };
             return {
-                bereich: tr.querySelector('.brsprech-edit-bereich').value,
-                leer: tr.querySelector('.brsprech-edit-kurzinhalt').value === '',
-                hatBadgeFelder: tr.querySelectorAll('.brsprech-badge-input').length,
-                hatDatei: tr.querySelector('.brsprech-edit-dateien') !== null,
-                hatSaveCancel: tr.querySelector('.brsprech-edit-save') !== null && tr.querySelector('.brsprech-edit-cancel') !== null,
+                zweiZeilen: zeilen.length === 2,
+                bereich: (q('.brsprech-edit-bereich') || {}).value || '',
+                leer: (q('.brsprech-edit-kurzinhalt') || {}).value === '',
+                hatBadgeFelder: zeilen.reduce((n, z) => n + z.querySelectorAll('.brsprech-badge-input').length, 0),
+                hatDatei: q('.brsprech-edit-dateien') !== null,
+                hatTermin: q('.brsprech-kalender-btn') !== null,
+                hatSaveCancel: q('.brsprech-edit-save') !== null && q('.brsprech-edit-cancel') !== null,
             };
         })()`);
-        if (!neueZeile.bereich || !neueZeile.leer || neueZeile.hatBadgeFelder < 2 || !neueZeile.hatDatei || !neueZeile.hatSaveCancel) {
-            throw new Error(`Neue Zeile muss leer vorbefüllt sein (Bereich-Default, Badges, Datei, Save/Cancel), got ${JSON.stringify(neueZeile)}`);
+        if (!neueZeile.zweiZeilen || !neueZeile.bereich || !neueZeile.leer || neueZeile.hatBadgeFelder < 2 || !neueZeile.hatDatei || !neueZeile.hatTermin || !neueZeile.hatSaveCancel) {
+            throw new Error(`Neue Edit-Zeile muss 2-zeilig leer vorbefüllt sein (Haupt: Bereich-Default/Badges/Inhalt/Aktion; Neben: Termin/Datei/Save/Cancel), got ${JSON.stringify(neueZeile)}`);
         }
         // Badge-Felder + Datei-Upload direkt in der Zeile, dann speichern → POST + Anhang-Upload + Redirect
         await api.evaluate(`(() => {
@@ -460,7 +507,7 @@ export async function run(api) {
             tagInput.value = 'zeile';
             tagInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
             tr.querySelector('.brsprech-edit-aktion').value = 'Person informiert';
-            const fileInput = tr.querySelector('.brsprech-edit-dateien');
+            const fileInput = document.querySelector('#brsprech-sp-${created.id} .brsprech-eintraege-table tbody tr[data-entry-id="neu"]:last-child .brsprech-edit-dateien') || tr.querySelector('.brsprech-edit-dateien');
             const dt = new DataTransfer();
             dt.items.add(new File(['smoke-zeilen-anhang'], 'zeile.txt', { type: 'text/plain' }));
             fileInput.files = dt.files;
@@ -485,7 +532,7 @@ export async function run(api) {
             throw new Error(`Nach dem Autosave muss die Zeile eine serverseitige ID tragen, got ${autosaveId}`);
         }
         await api.evaluate(`document.querySelector('#brsprech-sp-${created.id} .brsprech-eintraege-table tbody tr:last-child .brsprech-edit-save').click()`);
-        await api.waitFor(`document.readyState === 'complete' && typeof OC !== 'undefined' && performance.timeOrigin !== ${t0Zeile} && Array.from(document.querySelectorAll('#brsprech-sp-${created.id} .brsprech-eintraege-table tbody tr')).some(tr => tr.textContent.includes('Smoke-Ereignis via Zeile') && tr.textContent.includes('Smoke-Badge') && tr.textContent.includes('zeile') && tr.textContent.includes('zeile.txt'))`, 'Neu erfasste Zeile inkl. Badges, Tag und Anhang erscheint nach Reload in der Detail-Tabelle', 30000);
+        await api.waitFor(`document.readyState === 'complete' && typeof OC !== 'undefined' && performance.timeOrigin !== ${t0Zeile} && (() => { const text = Array.from(document.querySelectorAll('#brsprech-sp-${created.id} .brsprech-eintraege-table tbody tr')).map(tr => tr.textContent).join(' '); return text.includes('Smoke-Ereignis via Zeile') && text.includes('Smoke-Badge') && text.includes('zeile') && text.includes('zeile.txt'); })()`, 'Neu erfasste Zeile inkl. Badges, Tag und Anhang erscheint nach Reload in der Detail-Tabelle (über Haupt-/Nebenzeile verteilt)', 30000);
         // UI: Stift schaltet die Eintrags-Zeile direkt in den Inline-Edit-Modus (vorbefüllte Felder), Speichern ist PUT
         await api.waitFor(`document.readyState === 'complete' && document.querySelector('#brsprech-sp-${created.id} .brsprech-eintrag-bearbeiten') !== null`, 'Stift-Button nach Reload vorhanden', 30000);
         const editEntryId = await api.evaluate(`document.querySelector('#brsprech-sp-${created.id} .brsprech-eintrag-bearbeiten').getAttribute('data-entry-id')`);
@@ -493,22 +540,25 @@ export async function run(api) {
         await api.evaluate(`document.querySelector('#brsprech-sp-${created.id} .brsprech-eintrag-bearbeiten').click()`);
         await api.waitFor(`document.readyState === 'complete' && document.querySelector(${JSON.stringify(editRowSel)} + ' .brsprech-edit-bereich') !== null`, 'Zeile im Inline-Edit-Modus mit Bereich-Select', 15000);
         const prefill = await api.evaluate(`(() => {
-            const tr = document.querySelector(${JSON.stringify(editRowSel)});
+            const zeilen = Array.from(document.querySelectorAll(${JSON.stringify(editRowSel)}));
+            const q = sel => { for (const z of zeilen) { const el = z.querySelector(sel); if (el) return el } return null };
+            const qa = sel => zeilen.reduce((n, z) => n + z.querySelectorAll(sel).length, 0);
             return {
-                bereich: tr.querySelector('.brsprech-edit-bereich').value,
-                kurzinhalt: tr.querySelector('.brsprech-edit-kurzinhalt').value,
-                hatBadgeInput: tr.querySelectorAll('.brsprech-badge-input').length,
-                hatSaveCancel: tr.querySelector('.brsprech-edit-save') !== null && tr.querySelector('.brsprech-edit-cancel') !== null,
-                saveTitel: (tr.querySelector('.brsprech-edit-save') || {}).getAttribute('title') || '',
-                keinAblageFeld: tr.querySelectorAll('.brsprech-edit-digital').length === 0,
-                aktionCombobox: tr.querySelector('.brsprech-edit-aktion') !== null && tr.querySelector('.brsprech-edit-aktion').getAttribute('list') === 'brsprech-aktion-datalist-inline',
-                terminFelder: {
-                    datum: tr.querySelectorAll('.brsprech-edit-termin input[type="date"]').length,
-                    zeiten: tr.querySelectorAll('.brsprech-edit-termin input[type="time"]').length,
-                    keinDatetimeLocal: tr.querySelectorAll('.brsprech-edit-termin input[type="datetime-local"]').length,
-                },
+                zweiEditZeilen: zeilen.length === 2,
+                bereich: (q('.brsprech-edit-bereich') || {}).value || '',
+                kurzinhalt: (q('.brsprech-edit-kurzinhalt') || {}).value || '',
+                hatBadgeInput: qa('.brsprech-badge-input'),
+                hatSaveCancel: q('.brsprech-edit-save') !== null && q('.brsprech-edit-cancel') !== null,
+                saveTitel: (q('.brsprech-edit-save') || {}).getAttribute('title') || '',
+                keinAblageFeld: qa('.brsprech-edit-digital') === 0,
+                aktionCombobox: q('.brsprech-edit-aktion') !== null && q('.brsprech-edit-aktion').getAttribute('list') === 'brsprech-aktion-datalist-inline',
+                terminInputs: qa('input[type="date"]') + qa('input[type="time"]') + qa('input[type="datetime-local"]'),
+                hatKalenderBtn: q('.brsprech-kalender-btn') !== null,
             };
         })()`);
+        if (!prefill.zweiEditZeilen) {
+            throw new Error('Inline-Edit muss 2-zeilig sein (Haupt- + Nebenzeile)');
+        }
         if (!prefill.bereich || !prefill.kurzinhalt) {
             throw new Error(`Inline-Edit muss Felder vorbefüllen, got ${JSON.stringify(prefill)}`);
         }
@@ -518,18 +568,28 @@ export async function run(api) {
         if (!prefill.hatSaveCancel || !prefill.saveTitel) {
             throw new Error('Inline-Edit braucht Speichern/Abbrechen-Icon-Buttons mit Tooltip');
         }
-        if (prefill.terminFelder.datum !== 1 || prefill.terminFelder.zeiten !== 2 || prefill.terminFelder.keinDatetimeLocal !== 0) {
-            throw new Error(`Termin-Zelle muss wie im Kalender-Editor getrennte Felder Datum + Beginn/Ende sein, got ${JSON.stringify(prefill.terminFelder)}`);
+        if (prefill.terminInputs !== 0 || !prefill.hatKalenderBtn) {
+            throw new Error(`Termin-Zelle der Edit-Zeile darf keine Datumsfelder zeigen, nur den Kalender-Button fürs Overlay, got ${JSON.stringify(prefill)}`);
         }
+        // Termin in der Edit-Zeile nur über das Kalender-Overlay erreichbar
+        await api.evaluate(`(() => {
+            const zeilen = Array.from(document.querySelectorAll(${JSON.stringify(editRowSel)}));
+            const btn = zeilen.map(z => z.querySelector('.brsprech-kalender-btn')).find(b => b);
+            btn.click();
+        })()`);
+        await api.waitFor(`document.getElementById('brsprech-kalender-dialog') && document.getElementById('brsprech-kalender-dialog').open === true`, 'Kalender-Overlay aus der Edit-Zeile geöffnet', 15000);
+        await api.evaluate(`document.getElementById('brsprech-kalender-abbrechen').click()`);
+        await api.waitFor(`document.getElementById('brsprech-kalender-dialog').open === false`, 'Kalender-Overlay wieder geschlossen', 15000);
         if (!prefill.keinAblageFeld || !prefill.aktionCombobox) {
             throw new Error(`Edit-Zeile ohne Ablage-Checkbox, dafür Aktion als Combobox erwartet, got ${JSON.stringify(prefill)}`);
         }
         await api.evaluate(`(() => {
-            const tr = document.querySelector(${JSON.stringify(editRowSel)});
-            tr.querySelector('.brsprech-edit-kurzinhalt').value = 'Smoke-Ereignis inline bearbeitet';
-            tr.querySelector('.brsprech-edit-save').click();
+            const zeilen = Array.from(document.querySelectorAll(${JSON.stringify(editRowSel)}));
+            zeilen[0].querySelector('.brsprech-edit-kurzinhalt').value = 'Smoke-Ereignis inline bearbeitet';
+            const save = zeilen.map(z => z.querySelector('.brsprech-edit-save')).find(b => b);
+            save.click();
         })()`);
-        await api.waitFor(`document.readyState === 'complete' && Array.from(document.querySelectorAll('#brsprech-sp-${created.id} .brsprech-eintraege-table tbody tr')).some(tr => tr.textContent.includes('Smoke-Ereignis inline bearbeitet'))`, 'Inline bearbeitetes Ereignis erscheint nach PUT-Reload in der Tabelle', 30000);
+        await api.waitFor(`document.readyState === 'complete' && Array.from(document.querySelectorAll('#brsprech-sp-${created.id} .brsprech-eintraege-table tbody tr')).map(tr => tr.textContent).join(' ').includes('Smoke-Ereignis inline bearbeitet')`, 'Inline bearbeitetes Ereignis erscheint nach PUT-Reload in der Tabelle', 30000);
         // UI: Stift an einem Eintrag schaltet dessen Zeile inline bearbeitbar (vorbefüllt inkl. Anhangliste), Speichern ist PUT
         const entryRowSel = `#brsprech-sp-${created.id} tr[data-entry-id="${createdEntry.id}"]`;
         await api.waitFor(`document.readyState === 'complete' && document.querySelector('.brsprech-eintrag-bearbeiten[data-entry-id="${createdEntry.id}"]') !== null`, 'Stift am Smoke-Eintrag vorhanden', 30000);
@@ -539,16 +599,17 @@ export async function run(api) {
         if (!inlinePrefill) {
             throw new Error('Inline-Edit muss den bisherigen Inhalt vorbefüllen');
         }
-        const inlineAnhang = await api.evaluate(`document.querySelector(${JSON.stringify(entryRowSel)} + ' .brsprech-edit-anhaenge').textContent.includes('smoke.txt')`);
+        const inlineAnhang = await api.evaluate(`Array.from(document.querySelectorAll(${JSON.stringify(entryRowSel)} + ' .brsprech-edit-anhaenge')).some(el => el.textContent.includes('smoke.txt'))`);
         if (!inlineAnhang) {
             throw new Error('Bestehende Anhänge müssen in der Inline-Zeile gelistet sein');
         }
         await api.evaluate(`(() => {
-            const tr = document.querySelector(${JSON.stringify(entryRowSel)});
-            tr.querySelector('.brsprech-edit-kurzinhalt').value = 'Smoke-Eintrag per Stift geändert';
-            tr.querySelector('.brsprech-edit-save').click();
+            const zeilen = Array.from(document.querySelectorAll(${JSON.stringify(entryRowSel)}));
+            const q = sel => { for (const z of zeilen) { const el = z.querySelector(sel); if (el) return el } return null };
+            q('.brsprech-edit-kurzinhalt').value = 'Smoke-Eintrag per Stift geändert';
+            q('.brsprech-edit-save').click();
         })()`);
-        await api.waitFor(`document.readyState === 'complete' && Array.from(document.querySelectorAll('#brsprech-sp-${created.id} .brsprech-eintraege-table tbody tr')).some(tr => tr.textContent.includes('Smoke-Eintrag per Stift geändert'))`, 'Per Stift inline geänderter Eintrag erscheint nach Reload', 30000);
+        await api.waitFor(`document.readyState === 'complete' && Array.from(document.querySelectorAll('#brsprech-sp-${created.id} .brsprech-eintraege-table tbody tr')).map(tr => tr.textContent).join(' ').includes('Smoke-Eintrag per Stift geändert')`, 'Per Stift inline geänderter Eintrag erscheint nach Reload', 30000);
         // UI: "→ Fallaufnahme" in der Inline-Zeile kopiert den Inhalt in die Fall-Notiz und öffnet den Fall-Dialog
         await api.waitFor(`document.readyState === 'complete' && document.querySelector('.brsprech-eintrag-bearbeiten[data-entry-id="${createdEntry.id}"]') !== null`, 'Stift nach Inline-Save vorhanden', 30000);
         await api.evaluate(`document.querySelector('.brsprech-eintrag-bearbeiten[data-entry-id="${createdEntry.id}"]').click()`);
