@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace OCA\BrSprechstundenbuch\Repository;
 
+use DateTimeImmutable;
+
 interface SprechstundenStore
 {
     /** @param array<string, mixed> $row @return array<string, mixed> */
@@ -20,11 +22,56 @@ interface SprechstundenStore
     /** @return array<string, mixed>|null */
     public function getById(int $id): ?array;
 
+    /** @return list<string> member_uid der eingeladenen Bearbeiter */
+    public function listEditorsForSprechstunde(int $sprechstundenId): array;
+
+    public function isEditor(int $sprechstundenId, string $memberUid): bool;
+
+    /** @return array<string, mixed> die neue Bearbeiter-Zeile */
+    public function addEditor(int $sprechstundenId, string $memberUid, string $invitedBy, DateTimeImmutable $invitedAt): array;
+
+    public function removeEditor(int $sprechstundenId, string $memberUid): bool;
+
     /** @param array<string, mixed> $entry @return array<string, mixed> */
     public function insertEntry(int $sprechstundenId, array $entry): array;
 
+    /** @return array<string, mixed>|null */
+    public function getEntryById(int $eintragId): ?array;
+
+    /** @param array<string, mixed> $changes @return array<string, mixed>|null */
+    public function updateEntry(int $eintragId, array $changes): ?array;
+
     /** @return list<array<string, mixed>> */
     public function listEntriesForSprechstunde(int $sprechstundenId): array;
+
+    /** @return array<string, int> Anzahl Einträge je Bereichs-Key */
+    public function countEntriesByBereich(): array;
+
+    /** Ordnet alle Einträge eines Bereichs einem Zielbereich zu. @return int Anzahl umgebuchter Einträge */
+    public function reassignBereich(string $alt, string $ziel): int;
+
+    /** @return list<string> alle bekannten Tags über alle Einträge (Vorschläge) */
+    public function listAllTags(): array;
+
+    /** @return list<string> alle bekannten Beteiligten über alle Einträge (Vorschläge) */
+    public function listAllBeteiligte(): array;
+
+    /** Setzt die Kalender-Event-UID eines Eintrags; @return array<string, mixed>|null */
+    public function setEntryKalenderEventUid(int $eintragId, ?string $eventUid): ?array;
+
+    /** @param array<string, mixed> $meta @return array<string, mixed> */
+    public function insertAnhang(int $eintragId, array $meta): array;
+
+    /** @return list<array<string, mixed>> */
+    public function listAnhaengeForEintrag(int $eintragId): array;
+
+    /** @return array<string, mixed>|null */
+    public function getAnhangById(int $anhangId): ?array;
+
+    public function deleteAnhang(int $anhangId): bool;
+
+    /** @return list<int> Anhang-IDs aller Einträge einer Sprechstunde (Kaskadenlöschung) */
+    public function listAnhangIdsForSprechstunde(int $sprechstundenId): array;
 
     /** @param array<string, mixed> $fall @return array<string, mixed> */
     public function insertFall(int $sprechstundenId, array $fall): array;

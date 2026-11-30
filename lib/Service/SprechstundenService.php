@@ -18,6 +18,9 @@ final class SprechstundenService
     /** Konfigurierbare Bereiche der Sprechstunde (Spec: Post, Tel, E-Mail, Fax, Kopano, Besuch, TODOs). */
     public const BEREICHE = ['post', 'tel', 'email', 'fax', 'kopano', 'besuch', 'todo'];
 
+    /** Anlässe einer Sprechstunde: regulärer Slot, Nachbereitung der BR-Sitzung oder sonstiger Anlass. */
+    public const ANLAESSE = ['regel', 'br_sitzung', 'sonstiges'];
+
     private const LIMITS = [
         'absender' => 255,
         'kurzinhalt' => 2000,
@@ -32,31 +35,157 @@ final class SprechstundenService
     {
     }
 
-    /** @return array<string, mixed> */
-    public function create(string $memberUid, string $date): array
+    /**
+     * Regulärer Sprechstunden-Slot je Wochentag: montags und freitags 10-13 Uhr,
+     * mittwochs 12-15 Uhr; an den anderen Tagen gibt es keinen regulären Slot.
+     * @return array{anlass: string, start_time: string, end_time: string}|null
+     */
+    public static function defaultSlotForDate(string $date): ?array
+    {
+        $weekday = (int)(new DateTimeImmutable($date))->format('N');
+        return match ($weekday)
+        {
+            1, 5 => ['anlass' => 'regel', 'start_time' => '10:00', 'end_time' => '13:00'],
+            3 => ['anlass' => 'regel', 'start_time' => '12:00', 'end_time' => '15:00'],
+            default => null,
+        };
+    }
+
+    /**
+     * @param array<string, mixed> $options anlass, start_time, end_time, vorbereitung, nachbereitung
+     * @return array<string, mixed>
+     */
+    public function create(string $memberUid, ?string $date = null, array $options = []): array
     {
         $this->assertBrMember($memberUid);
-        $normalized = self::normalizeDate($date);
+        $normalized = self::normalizeDate($date ?? (new DateTimeImmutable('today'))->format('Y-m-d'));
         if ($this->store->existsForMemberDate($memberUid, $normalized))
         {
             throw new SprechstundenDuplicateException('Für dieses Datum existiert bereits eine Sprechstunde.');
         }
+        $slot = self::defaultSlotForDate($normalized);
+        $anlass = $options['anlass'] ?? ($slot['anlass'] ?? 'sonstiges');
+        if (!is_string($anlass) || !in_array($anlass, self::ANLAESSE, true))
+        {
+            throw new InvalidArgumentException('Der Anlass ist nicht zulässig.');
+        }
+        $startTime = $options['start_time'] ?? ($slot['start_time'] ?? null);
+        $endTime = $options['end_time'] ?? ($slot['end_time'] ?? null);
+        if ($anlass === 'regel')
+        {
+            if ($slot === null)
+            {
+                throw new InvalidArgumentException('Reguläre Sprechstunden sind nur montags und freitags 10-13 Uhr sowie mittwochs 12-15 Uhr vorgesehen.');
+            }
+            if ($startTime !== $slot['start_time'] || $endTime !== $slot['end_time'])
+            {
+                throw new InvalidArgumentException('Reguläre Sprechstunden finden montags und freitags 10-13 Uhr sowie mittwochs 12-15 Uhr statt.');
+            }
+        }
+        else
+        {
+            // Außerhalb des regulären Slots (z. B. Nachbereitung der BR-Sitzung) sind
+            // Zeiten optional, aber Start und Ende müssen gemeinsam angegeben werden.
+            if (($startTime === null) !== ($endTime === null))
+            {
+                throw new InvalidArgumentException('Zu einer Sprechstunde müssen Start- und Endzeit gemeinsam angegeben werden.');
+            }
+        }
+        if ($startTime !== null && $endTime !== null)
+        {
+            self::assertValidTimes($startTime, $endTime);
+        }
         return $this->store->insert([
             'member_uid' => $memberUid,
             'sprechstunde_date' => $normalized,
+            'anlass' => $anlass,
+            'start_time' => $startTime,
+            'end_time' => $endTime,
+            'vorbereitung' => (bool)($options['vorbereitung'] ?? false),
+            'nachbereitung' => (bool)($options['nachbereitung'] ?? false),
             'created_at' => new DateTimeImmutable('now', new DateTimeZone('UTC')),
         ]);
     }
 
     /**
      * Sichtbarkeit (fachliche Entscheidung Simon, 28.11.2026): Alle BR-Mitglieder
-     * sehen alle Sprechstunden; Schreiben bleibt auf eigene Sprechstunden beschränkt.
+     * sehen alle Sprechstunden samt Bearbeiterliste.
      * @return list<array<string, mixed>>
      */
     public function listVisible(string $memberUid): array
     {
         $this->assertBrMember($memberUid);
-        return $this->store->listAll();
+        $rows = $this->store->listAll();
+        foreach ($rows as $i => $row)
+        {
+            $rows[$i]['bearbeiter'] = $this->store->listEditorsForSprechstunde((int)$row['id']);
+        }
+        return $rows;
+    }
+
+    /**
+     * Schreibrecht (Entscheidung 28.11.2026, erweitert): Nur der Ersteller oder
+     * vom Ersteller eingeladene Bearbeiter dürfen eine Sprechstunde weiterschreiben.
+     */
+    public function canEdit(string $memberUid, int $sprechstundenId): bool
+    {
+        if (!$this->access->isBrMember($memberUid))
+        {
+            return false;
+        }
+        $sprechstunde = $this->store->getById($sprechstundenId);
+        if ($sprechstunde === null)
+        {
+            return false;
+        }
+        return ($sprechstunde['member_uid'] ?? null) === $memberUid
+            || $this->store->isEditor($sprechstundenId, $memberUid);
+    }
+
+    /** @return array<string, mixed> die Sprechstunde; wirft sonst SprechstundenAccessDeniedException */
+    public function assertCanEdit(string $memberUid, int $sprechstundenId): array
+    {
+        $this->assertBrMember($memberUid);
+        $sprechstunde = $this->store->getById($sprechstundenId);
+        if ($sprechstunde === null
+            || (($sprechstunde['member_uid'] ?? null) !== $memberUid && !$this->store->isEditor($sprechstundenId, $memberUid)))
+        {
+            throw new SprechstundenAccessDeniedException('Nur der Ersteller oder eingeladene Bearbeiter dürfen diese Sprechstunde bearbeiten.');
+        }
+        return $sprechstunde;
+    }
+
+    /**
+     * Der Ersteller lädt einen weiteren Bearbeiter ein (Sprechstunde zu zweit,
+     * Einarbeitung neuer Mitglieder). Nur BR-Mitglieder können eingeladen werden.
+     * @return array<string, mixed>
+     */
+    public function inviteEditor(string $memberUid, int $sprechstundenId, string $editorUid): array
+    {
+        $this->assertOwnSprechstunde($memberUid, $sprechstundenId);
+        $editorUid = trim($editorUid);
+        if ($editorUid === '' || $editorUid === $memberUid)
+        {
+            throw new InvalidArgumentException('Der eingeladene Bearbeiter ist ungültig.');
+        }
+        if (!$this->access->isBrMember($editorUid))
+        {
+            throw new InvalidArgumentException('Nur BR-Mitglieder können als Bearbeiter eingeladen werden.');
+        }
+        if ($this->store->isEditor($sprechstundenId, $editorUid))
+        {
+            throw new SprechstundenDuplicateException('Dieser Nutzer ist bereits Bearbeiter dieser Sprechstunde.');
+        }
+        return $this->store->addEditor($sprechstundenId, $editorUid, $memberUid, new DateTimeImmutable('now', new DateTimeZone('UTC')));
+    }
+
+    public function removeEditor(string $memberUid, int $sprechstundenId, string $editorUid): void
+    {
+        $this->assertOwnSprechstunde($memberUid, $sprechstundenId);
+        if (!$this->store->removeEditor($sprechstundenId, trim($editorUid)))
+        {
+            throw new InvalidArgumentException('Dieser Nutzer ist kein Bearbeiter dieser Sprechstunde.');
+        }
     }
 
     /**
@@ -70,17 +199,62 @@ final class SprechstundenService
         $this->store->deleteSprechstunde($sprechstundenId);
     }
 
+    private const LIST_LIMITS = ['beteiligte' => 20, 'tags' => 20];
+    private const LIST_ITEM_LIMITS = ['beteiligte' => 64, 'tags' => 32];
+
     /** @param array<string, mixed> $data @return array<string, mixed> */
     public function addEntry(string $memberUid, int $sprechstundenId, array $data): array
     {
-        $this->assertOwnSprechstunde($memberUid, $sprechstundenId);
+        $this->assertCanEdit($memberUid, $sprechstundenId);
+        $entry = $this->validateEntryFields($data);
+        $entry['kalender_event_uid'] = null;
+        $entry['created_at'] = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+        return $this->store->insertEntry($sprechstundenId, $entry);
+    }
+
+    /** @param array<string, mixed> $data @return array<string, mixed> */
+    public function updateEntry(string $memberUid, int $eintragId, array $data): array
+    {
+        if (!$this->access->isBrMember($memberUid))
+        {
+            throw new SprechstundenAccessDeniedException('Nur der Ersteller oder eingeladene Bearbeiter dürfen diese Sprechstunde bearbeiten.');
+        }
+        $existing = $this->store->getEntryById($eintragId);
+        if ($existing === null)
+        {
+            throw new SprechstundenAccessDeniedException('Nur der Ersteller oder eingeladene Bearbeiter dürfen diese Sprechstunde bearbeiten.');
+        }
+        $this->assertCanEdit($memberUid, (int)$existing['sprechstunden_id']);
+        $merged = array_merge($existing, $data);
+        $entry = $this->validateEntryFields($merged);
+        $entry['kalender_event_uid'] = $existing['kalender_event_uid'] ?? null;
+        return $this->store->updateEntry($eintragId, $entry)
+            ?? throw new \DomainException('Eintrag nicht gefunden.');
+    }
+
+    /**
+     * Validiert die Felder eines Ereignisses (Eintrags). Beteiligte und Tags sind
+     * Listen (Badge-Felder); absender bleibt als abgeleitete Anzeige-Zeichenkette erhalten.
+     * @param array<string, mixed> $data @return array<string, mixed>
+     */
+    private function validateEntryFields(array $data): array
+    {
         $bereich = $data['bereich'] ?? null;
         if (!is_string($bereich) || !in_array($bereich, $this->bereiche->activeBereiche(), true))
         {
             throw new InvalidArgumentException('Der Bereich ist nicht zulässig.');
         }
         $entry = ['bereich' => $bereich];
-        foreach (['absender', 'kurzinhalt', 'aktion'] as $field)
+        $beteiligte = self::normalizeStringList($data['beteiligte'] ?? null, 'beteiligte');
+        if ($beteiligte === [] && is_string($data['absender'] ?? null) && trim($data['absender']) !== '')
+        {
+            // Legacy: einzelnes Absender-Feld wird als ein Beteiligter übernommen
+            $beteiligte = self::normalizeStringList([$data['absender']], 'beteiligte');
+        }
+        $entry['beteiligte'] = $beteiligte;
+        $entry['absender'] = substr(implode(', ', $beteiligte), 0, self::LIMITS['absender']);
+        $entry['tags'] = self::normalizeStringList($data['tags'] ?? null, 'tags');
+        foreach (['kurzinhalt', 'aktion'] as $field)
         {
             $value = $data[$field] ?? '';
             if (!is_string($value) || strlen($value) > self::LIMITS[$field])
@@ -91,16 +265,80 @@ final class SprechstundenService
         }
         $entry['digital'] = (bool)($data['digital'] ?? true);
         $entry['wichtig'] = (bool)($data['wichtig'] ?? false);
-        $entry['created_at'] = new DateTimeImmutable('now', new DateTimeZone('UTC'));
-        return $this->store->insertEntry($sprechstundenId, $entry);
+        $terminStart = self::normalizeDateTime($data['termin_start'] ?? null);
+        $terminEnde = self::normalizeDateTime($data['termin_ende'] ?? null);
+        if (($terminStart === null) !== ($terminEnde === null))
+        {
+            throw new InvalidArgumentException('Zu einem Termin müssen Start und Ende angegeben werden.');
+        }
+        if ($terminStart !== null && $terminEnde <= $terminStart)
+        {
+            throw new InvalidArgumentException('Das Termin-Ende muss nach dem Termin-Start liegen.');
+        }
+        $entry['termin_start'] = $terminStart;
+        $entry['termin_ende'] = $terminEnde;
+        return $entry;
+    }
+
+    /** @return list<string> */
+    private static function normalizeStringList(mixed $value, string $field): array
+    {
+        if ($value === null || $value === '' || $value === [])
+        {
+            return [];
+        }
+        if (!is_array($value))
+        {
+            throw new InvalidArgumentException('Ein Feld ist ungültig oder zu lang.');
+        }
+        if (count($value) > self::LIST_LIMITS[$field])
+        {
+            throw new InvalidArgumentException('Zu viele Einträge in einem Listenfeld.');
+        }
+        $list = [];
+        foreach ($value as $item)
+        {
+            if (!is_string($item) || trim($item) === '' || strlen($item) > self::LIST_ITEM_LIMITS[$field])
+            {
+                throw new InvalidArgumentException('Ein Feld ist ungültig oder zu lang.');
+            }
+            $trimmed = trim($item);
+            if (!in_array($trimmed, $list, true))
+            {
+                $list[] = $trimmed;
+            }
+        }
+        return $list;
     }
 
     /** @return list<array<string, mixed>> */
     public function listEntries(string $memberUid, int $sprechstundenId): array
     {
-        // Lesen: jedes BR-Mitglied (Entscheidung 28.11.2026); Schreiben: nur eigene Sprechstunde (addEntry).
+        // Lesen: jedes BR-Mitglied (Entscheidung 28.11.2026); Schreiben: Ersteller oder eingeladene Bearbeiter (addEntry).
         $this->assertBrMember($memberUid);
-        return $this->store->listEntriesForSprechstunde($sprechstundenId);
+        $entries = $this->store->listEntriesForSprechstunde($sprechstundenId);
+        foreach ($entries as $i => $entry)
+        {
+            $entries[$i]['anhaenge'] = $this->store->listAnhaengeForEintrag((int)$entry['id']);
+        }
+        // Ereignisse nach Eintrags-Typ (Bereich, konfigurierte Reihenfolge) sortiert, dann nach Anlage; unbekannte (archivierte) zuletzt
+        $order = array_flip($this->bereiche->activeBereiche());
+        usort($entries, static function (array $a, array $b) use ($order): int {
+            $oa = $order[$a['bereich']] ?? 99;
+            $ob = $order[$b['bereich']] ?? 99;
+            return $oa === $ob ? ((int)$a['id'] <=> (int)$b['id']) : $oa <=> $ob;
+        });
+        return $entries;
+    }
+
+    /** @return array{beteiligte: list<string>, tags: list<string>} bekannte Werte für Badge-Felder */
+    public function vorschlaege(string $memberUid): array
+    {
+        $this->assertBrMember($memberUid);
+        return [
+            'beteiligte' => $this->store->listAllBeteiligte(),
+            'tags' => $this->store->listAllTags(),
+        ];
     }
 
     /** Erlaubte Statuswerte der Einzelfall-Akte. */
@@ -134,7 +372,7 @@ final class SprechstundenService
     /** @param array<string, mixed> $data @return array<string, mixed> */
     public function createFall(string $memberUid, int $sprechstundenId, array $data): array
     {
-        $this->assertOwnSprechstunde($memberUid, $sprechstundenId);
+        $this->assertCanEdit($memberUid, $sprechstundenId);
         $fall = $this->validateFallFields($data);
         $eintragId = $data['eintrag_id'] ?? null;
         if ($eintragId !== null && $eintragId !== '')
@@ -233,13 +471,9 @@ final class SprechstundenService
         $fall = $this->store->getFallById($fallId);
         if ($fall === null)
         {
-            throw new SprechstundenAccessDeniedException('Nur BR-Mitglieder dürfen Sprechstunden erfassen.');
+            throw new SprechstundenAccessDeniedException('Nur der Ersteller oder eingeladene Bearbeiter dürfen diese Sprechstunde bearbeiten.');
         }
-        $sprechstunde = $this->store->getById((int)$fall['sprechstunden_id']);
-        if ($sprechstunde === null || ($sprechstunde['member_uid'] ?? null) !== $memberUid)
-        {
-            throw new SprechstundenAccessDeniedException('Nur BR-Mitglieder dürfen Sprechstunden erfassen.');
-        }
+        $this->assertCanEdit($memberUid, (int)$fall['sprechstunden_id']);
         return $fall;
     }
 
@@ -249,6 +483,11 @@ final class SprechstundenService
         {
             throw new SprechstundenAccessDeniedException('Nur BR-Mitglieder dürfen Sprechstunden erfassen.');
         }
+    }
+
+    public function assertBrMembership(string $memberUid): void
+    {
+        $this->assertBrMember($memberUid);
     }
 
     private function assertOwnSprechstunde(string $memberUid, int $sprechstundenId): void
@@ -269,5 +508,50 @@ final class SprechstundenService
             throw new InvalidArgumentException('Das Datum muss im Format JJJJ-MM-TT angegeben werden.');
         }
         return $date;
+    }
+
+    /** Parst ISO-8601-/SQL-Zeitstempel aus Requestdaten (inkl. Millisekunden und Z); null/leer ergibt null. */
+    public static function normalizeDateTime(mixed $value): ?DateTimeImmutable
+    {
+        if ($value === null || $value === '')
+        {
+            return null;
+        }
+        if ($value instanceof DateTimeImmutable)
+        {
+            return $value->setTimezone(new DateTimeZone('UTC'));
+        }
+        if (!is_string($value) || preg_match('/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:?\d{2})?$/', $value) !== 1)
+        {
+            throw new InvalidArgumentException('Der Termin ist ungültig.');
+        }
+        $parsed = DateTimeImmutable::createFromFormat('Y-m-d\TH:i:s.vP', $value)
+            ?: DateTimeImmutable::createFromFormat('Y-m-d\TH:i:s.v\Z', $value)
+            ?: DateTimeImmutable::createFromFormat(DATE_ATOM, $value)
+            ?: DateTimeImmutable::createFromFormat('Y-m-d\TH:i:s\Z', $value)
+            ?: DateTimeImmutable::createFromFormat('Y-m-d\TH:i:s', $value)
+            ?: DateTimeImmutable::createFromFormat('Y-m-d\TH:i', $value)
+            ?: DateTimeImmutable::createFromFormat('Y-m-d H:i:s', $value)
+            ?: DateTimeImmutable::createFromFormat('Y-m-d H:i', $value);
+        if ($parsed === false)
+        {
+            throw new InvalidArgumentException('Der Termin ist ungültig.');
+        }
+        return $parsed->setTimezone(new DateTimeZone('UTC'));
+    }
+
+    private static function assertValidTimes(mixed $startTime, mixed $endTime): void
+    {
+        foreach ([$startTime, $endTime] as $time)
+        {
+            if (!is_string($time) || preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $time) !== 1)
+            {
+                throw new InvalidArgumentException('Die Uhrzeit muss im Format SS:MM angegeben werden.');
+            }
+        }
+        if (strcmp((string)$endTime, (string)$startTime) <= 0)
+        {
+            throw new InvalidArgumentException('Die Endzeit muss nach der Startzeit liegen.');
+        }
     }
 }

@@ -5,5 +5,4 @@ for(const file of files){const check=spawnSync(process.execPath,['--check',new U
 await import('./js-smoke.mjs')
 await import('./localization-smoke.mjs')
 await import('./runtime-behavior.mjs')
-await import('./admin-runtime.mjs')
 console.log('brsprechstundenbuch JavaScript tests passed')

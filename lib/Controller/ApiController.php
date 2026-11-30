@@ -6,6 +6,9 @@ namespace OCA\BrSprechstundenbuch\Controller;
 
 use InvalidArgumentException;
 use OCA\BrSprechstundenbuch\AppInfo\Application;
+use OCA\BrSprechstundenbuch\Service\AnhangService;
+use OCA\BrSprechstundenbuch\Service\KalenderEventException;
+use OCA\BrSprechstundenbuch\Service\KalenderTerminService;
 use OCA\BrSprechstundenbuch\Service\SprechstundenAccessDeniedException;
 use OCA\BrSprechstundenbuch\Service\SprechstundenDuplicateException;
 use OCA\BrSprechstundenbuch\Service\SprechstundenService;
@@ -13,6 +16,7 @@ use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
+use OCP\AppFramework\Http\DataDownloadResponse;
 use OCP\AppFramework\Http\JSONResponse;
 use OCP\IRequest;
 use OCP\IUserSession;
@@ -23,6 +27,8 @@ final class ApiController extends Controller
         IRequest $request,
         private IUserSession $userSession,
         private SprechstundenService $sprechstunden,
+        private AnhangService $anhaenge,
+        private KalenderTerminService $kalenderTermine,
     )
     {
         parent::__construct(Application::APP_ID, $request);
@@ -39,7 +45,12 @@ final class ApiController extends Controller
         }
         try
         {
-            return new JSONResponse(['sprechstunden' => $this->sprechstunden->listVisible($uid)]);
+            $rows = $this->sprechstunden->listVisible($uid);
+            foreach ($rows as $i => $row)
+            {
+                $rows[$i]['can_edit'] = $this->sprechstunden->canEdit($uid, (int)$row['id']);
+            }
+            return new JSONResponse(['sprechstunden' => $rows]);
         }
         catch (SprechstundenAccessDeniedException $e)
         {
@@ -55,14 +66,17 @@ final class ApiController extends Controller
         {
             return new JSONResponse(['error' => 'Nicht angemeldet.'], Http::STATUS_UNAUTHORIZED);
         }
+        // Datumsvorgabe ist der aktuelle Tag; ausführendes BR-Mitglied ist der eingeloggte Nutzer.
         $date = $this->request->getParam('date');
-        if (!is_string($date) || $date === '')
+        if ($date !== null && !is_string($date))
         {
             return new JSONResponse(['error' => 'Das Datum muss im Format JJJJ-MM-TT angegeben werden.'], Http::STATUS_UNPROCESSABLE_ENTITY);
         }
+        $options = $this->request->getParams();
+        unset($options['date'], $options['_route']);
         try
         {
-            $sprechstunde = $this->sprechstunden->create($uid, $date);
+            $sprechstunde = $this->sprechstunden->create($uid, is_string($date) && $date !== '' ? $date : null, $options);
             return new JSONResponse(['sprechstunde' => $sprechstunde], Http::STATUS_CREATED);
         }
         catch (SprechstundenAccessDeniedException $e)
@@ -245,6 +259,235 @@ final class ApiController extends Controller
         catch (SprechstundenAccessDeniedException $e)
         {
             return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_FORBIDDEN);
+        }
+        catch (InvalidArgumentException $e)
+        {
+            return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_UNPROCESSABLE_ENTITY);
+        }
+    }
+
+    #[NoAdminRequired]
+    public function addBearbeiter(int $id): JSONResponse
+    {
+        $uid = $this->currentUid();
+        if ($uid === null)
+        {
+            return new JSONResponse(['error' => 'Nicht angemeldet.'], Http::STATUS_UNAUTHORIZED);
+        }
+        $editorUid = $this->request->getParam('uid');
+        if (!is_string($editorUid) || trim($editorUid) === '')
+        {
+            return new JSONResponse(['error' => 'Der Bearbeiter fehlt.'], Http::STATUS_UNPROCESSABLE_ENTITY);
+        }
+        try
+        {
+            $editor = $this->sprechstunden->inviteEditor($uid, $id, $editorUid);
+            return new JSONResponse(['bearbeiter' => $editor], Http::STATUS_CREATED);
+        }
+        catch (SprechstundenAccessDeniedException $e)
+        {
+            return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_FORBIDDEN);
+        }
+        catch (SprechstundenDuplicateException $e)
+        {
+            return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_CONFLICT);
+        }
+        catch (InvalidArgumentException $e)
+        {
+            return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_UNPROCESSABLE_ENTITY);
+        }
+    }
+
+    #[NoAdminRequired]
+    public function removeBearbeiter(int $id, string $uid): JSONResponse
+    {
+        $current = $this->currentUid();
+        if ($current === null)
+        {
+            return new JSONResponse(['error' => 'Nicht angemeldet.'], Http::STATUS_UNAUTHORIZED);
+        }
+        try
+        {
+            $this->sprechstunden->removeEditor($current, $id, $uid);
+            return new JSONResponse(['ok' => true]);
+        }
+        catch (SprechstundenAccessDeniedException $e)
+        {
+            return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_FORBIDDEN);
+        }
+        catch (InvalidArgumentException $e)
+        {
+            return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_UNPROCESSABLE_ENTITY);
+        }
+    }
+
+    #[NoAdminRequired]
+    public function addAnhang(int $id): JSONResponse
+    {
+        $uid = $this->currentUid();
+        if ($uid === null)
+        {
+            return new JSONResponse(['error' => 'Nicht angemeldet.'], Http::STATUS_UNAUTHORIZED);
+        }
+        $file = $this->request->getUploadedFile('file');
+        if (!is_array($file) || ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || !is_string($file['tmp_name'] ?? null) || !is_file($file['tmp_name']))
+        {
+            return new JSONResponse(['error' => 'Es wurde keine Datei übertragen.'], Http::STATUS_UNPROCESSABLE_ENTITY);
+        }
+        $content = file_get_contents($file['tmp_name']);
+        if ($content === false)
+        {
+            return new JSONResponse(['error' => 'Die Datei konnte nicht gelesen werden.'], Http::STATUS_UNPROCESSABLE_ENTITY);
+        }
+        try
+        {
+            $anhang = $this->anhaenge->addAnhang(
+                $uid,
+                $id,
+                is_string($file['name'] ?? null) ? $file['name'] : 'datei',
+                is_string($file['type'] ?? null) ? $file['type'] : 'application/octet-stream',
+                $content,
+            );
+            return new JSONResponse(['anhang' => $anhang], Http::STATUS_CREATED);
+        }
+        catch (SprechstundenAccessDeniedException $e)
+        {
+            return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_FORBIDDEN);
+        }
+        catch (InvalidArgumentException $e)
+        {
+            return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_UNPROCESSABLE_ENTITY);
+        }
+    }
+
+    #[NoAdminRequired]
+    #[NoCSRFRequired]
+    public function getAnhang(int $id): DataDownloadResponse|JSONResponse
+    {
+        $uid = $this->currentUid();
+        if ($uid === null)
+        {
+            return new JSONResponse(['error' => 'Nicht angemeldet.'], Http::STATUS_UNAUTHORIZED);
+        }
+        try
+        {
+            $anhang = $this->anhaenge->getAnhang($uid, $id);
+            return new DataDownloadResponse(
+                $anhang['content'],
+                (string)$anhang['meta']['file_name'],
+                (string)$anhang['meta']['mime_type'],
+            );
+        }
+        catch (SprechstundenAccessDeniedException $e)
+        {
+            return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_FORBIDDEN);
+        }
+    }
+
+    #[NoAdminRequired]
+    public function removeAnhang(int $id): JSONResponse
+    {
+        $uid = $this->currentUid();
+        if ($uid === null)
+        {
+            return new JSONResponse(['error' => 'Nicht angemeldet.'], Http::STATUS_UNAUTHORIZED);
+        }
+        try
+        {
+            $this->anhaenge->removeAnhang($uid, $id);
+            return new JSONResponse(['ok' => true]);
+        }
+        catch (SprechstundenAccessDeniedException $e)
+        {
+            return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_FORBIDDEN);
+        }
+        catch (InvalidArgumentException $e)
+        {
+            return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_UNPROCESSABLE_ENTITY);
+        }
+    }
+
+    #[NoAdminRequired]
+    public function updateEntry(int $id): JSONResponse
+    {
+        $uid = $this->currentUid();
+        if ($uid === null)
+        {
+            return new JSONResponse(['error' => 'Nicht angemeldet.'], Http::STATUS_UNAUTHORIZED);
+        }
+        try
+        {
+            $entry = $this->sprechstunden->updateEntry($uid, $id, $this->request->getParams());
+            return new JSONResponse(['eintrag' => $entry]);
+        }
+        catch (SprechstundenAccessDeniedException $e)
+        {
+            return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_FORBIDDEN);
+        }
+        catch (InvalidArgumentException $e)
+        {
+            return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_UNPROCESSABLE_ENTITY);
+        }
+    }
+
+    #[NoAdminRequired]
+    #[NoCSRFRequired]
+    public function vorschlaege(): JSONResponse
+    {
+        $uid = $this->currentUid();
+        if ($uid === null)
+        {
+            return new JSONResponse(['error' => 'Nicht angemeldet.'], Http::STATUS_UNAUTHORIZED);
+        }
+        try
+        {
+            return new JSONResponse($this->sprechstunden->vorschlaege($uid));
+        }
+        catch (SprechstundenAccessDeniedException $e)
+        {
+            return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_FORBIDDEN);
+        }
+    }
+
+    #[NoAdminRequired]
+    #[NoCSRFRequired]
+    public function listKalender(): JSONResponse
+    {
+        $uid = $this->currentUid();
+        if ($uid === null)
+        {
+            return new JSONResponse(['error' => 'Nicht angemeldet.'], Http::STATUS_UNAUTHORIZED);
+        }
+        try
+        {
+            return new JSONResponse(['kalender' => $this->kalenderTermine->listCalendars($uid)]);
+        }
+        catch (SprechstundenAccessDeniedException $e)
+        {
+            return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_FORBIDDEN);
+        }
+    }
+
+    #[NoAdminRequired]
+    public function createKalendertermin(int $id): JSONResponse
+    {
+        $uid = $this->currentUid();
+        if ($uid === null)
+        {
+            return new JSONResponse(['error' => 'Nicht angemeldet.'], Http::STATUS_UNAUTHORIZED);
+        }
+        try
+        {
+            $result = $this->kalenderTermine->createFromEntry($uid, $id, $this->request->getParams());
+            return new JSONResponse($result, Http::STATUS_CREATED);
+        }
+        catch (SprechstundenAccessDeniedException $e)
+        {
+            return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_FORBIDDEN);
+        }
+        catch (KalenderEventException $e)
+        {
+            return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_BAD_GATEWAY);
         }
         catch (InvalidArgumentException $e)
         {

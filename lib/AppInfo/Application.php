@@ -8,6 +8,8 @@ use OCA\BrSprechstundenbuch\Listener\StandaloneNavigationListener;
 use OCA\BrSprechstundenbuch\Permission\BrSprechstundenbuchPermissionProviderListener;
 use OCA\BrSprechstundenbuch\Privacy\BrSprechstundenbuchPersonalDataProviderListener;
 use OCA\BrSprechstundenbuch\Privacy\BrSprechstundenbuchProcessingMetadataProviderListener;
+use OCA\BrSprechstundenbuch\Repository\AnhangStorage;
+use OCA\BrSprechstundenbuch\Repository\AppDataAnhangStorage;
 use OCA\BrSprechstundenbuch\Repository\DbSprechstundenStore;
 use OCA\BrSprechstundenbuch\Repository\SprechstundenStore;
 use OCA\FlzDataProtection\PublicApi\V1\RegisterPersonalDataProvidersEvent;
@@ -26,6 +28,7 @@ final class Application extends App implements IBootstrap {
 
     public function register(IRegistrationContext $context): void {
         $context->registerServiceAlias(SprechstundenStore::class, DbSprechstundenStore::class);
+        $context->registerServiceAlias(AnhangStorage::class, AppDataAnhangStorage::class);
         $context->registerEventListener(LoadAdditionalEntriesEvent::class, StandaloneNavigationListener::class);
         $context->registerEventListener(RegisterProcessingMetadataProvidersEvent::class, BrSprechstundenbuchProcessingMetadataProviderListener::class);
         $context->registerEventListener(RegisterPersonalDataProvidersEvent::class, BrSprechstundenbuchPersonalDataProviderListener::class);

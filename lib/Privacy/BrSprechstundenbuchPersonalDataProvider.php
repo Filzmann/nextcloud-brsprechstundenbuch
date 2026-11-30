@@ -22,7 +22,8 @@ final class BrSprechstundenbuchPersonalDataProvider implements PersonalDataProvi
 {
     private const CONTENT_RESTRICTIONS = [
         'Freitextfelder (Absender/Beteiligte, Kurzinhalt, Aktion/Ablage, Notiz, Thema, Maßnahmen usw.) werden nicht ausgegeben, weil sie Drittpersonen betreffen können.',
-        'Inhalte verknüpfter Dateien existieren nicht; die App legt keine Dateien an.',
+        'Inhalte angehängter Dokumente werden nicht ausgegeben; nur deren Anzahl je Sprechstunde erscheint in den Attributen.',
+        'Termine und Kalender-Event-UIDs werden als Metadaten nicht einzeln ausgegeben; nur die Anzahl der Einträge ist sichtbar.',
     ];
 
     public function __construct(
@@ -74,6 +75,10 @@ final class BrSprechstundenbuchPersonalDataProvider implements PersonalDataProvi
                     'Datum' => $this->date($row['sprechstunde_date'] ?? ''),
                     'Anzahl Einträge' => count($this->store->listEntriesForSprechstunde($spId)),
                     'Anzahl Einzelfälle' => count($this->store->listFaelleForSprechstunde($spId)),
+                    'Anzahl Anhänge' => array_sum(array_map(
+                        fn(array $e): int => count($this->store->listAnhaengeForEintrag((int)$e['id'])),
+                        $this->store->listEntriesForSprechstunde($spId),
+                    )),
                     'Erfasst am' => $this->dateTime($row['created_at'] ?? ''),
                 ],
             );

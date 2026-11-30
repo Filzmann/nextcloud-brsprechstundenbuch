@@ -12,7 +12,11 @@
       "data_categories": [
         "Sprechstunden-Einträge je Bereich (Post, Telefon, E-Mail, Fax, Kopano, Besuch, TODOs): Absender/Beteiligte, Kurzinhalt, ausgeführte Aktion/Ablage, digital/analog, Wichtig-Markierung",
         "BR-Mitglied-UID als erfassende Person der Sprechstunde",
-        "Verknüpfung zu einem Einzelfall"
+        "Verknüpfung zu einem Einzelfall",
+        "Anlass, Uhrzeiten sowie Vor-/Nachbereitung der Sprechstunde (regulärer Slot montags/freitags 10-13 Uhr, mittwochs 12-15 Uhr; Nachbereitung der BR-Sitzung als eigener Anlass)",
+        "Optionaler Termin je Eintrag (Start/Ende, UTC) und die Kalender-Event-UID nach Übertragung in den Nextcloud-Kalender des ausführenden Nutzers",
+        "Anhang-Metadaten je Eintrag (Dateiname, MIME-Typ, Größe, hochladende Person); Binärdaten liegen in der AppData-Ablage der App",
+        "Eingeladene Bearbeiter-UIDs je Sprechstunde (nur BR-Mitglieder, Einladung ausschließlich durch den Ersteller)"
       ],
       "data_subjects": [
         "Beschäftigte und sonstige Personen, die in der Sprechstunde ein Anliegen vortragen (Absender/Beteiligte)",
@@ -23,8 +27,8 @@
         "Nachweis und Bericht für die Protokolle der folgenden BR-Sitzung"
       ],
       "access_roles": [
-        "BR-Mitglied für eigene Sprechstunden und Einträge",
-        "Gesonderte, serverseitig aufgelöste Rechte für fremde Sprechstunden (noch zu entscheiden)"
+        "Alle BR-Mitglieder (lesend) für alle Sprechstunden, Einträge, Anhänge und Einzelfälle",
+        "Nur der Ersteller oder eingeladene Bearbeiter (schreibend) für eigene Sprechstunden samt Einträgen, Anhängen, Terminen und Fällen"
       ],
       "recipients": [
         {
@@ -52,7 +56,7 @@
         "duration_or_deadline": "Löschung 1 Jahr nach Amtszeitende (fachliche Entscheidung Simon, 28.11.2026); umgesetzt als täglicher Background-Job (RetentionJob), Amtszeitende = Ende der Mitgliedschaft in der BR-Mitgliedergruppe; zusätzlich manuelles Löschrecht: das BR-Mitglied kann eine eigene Sprechstunde samt Einträgen und Fällen jederzeit vor Ablauf der Frist löschen (DELETE /api/sprechstunden/{id}, nur eigene, CSRF, Eigentümerprüfung serverseitig; Entscheidung Simon, 28.11.2026)",
         "action": "delete",
         "conditions_or_holds": [
-          "Technische Umsetzung (Prüfung der Gruppenmitgliedschaft mit Lösch-Job) folgt mit der Retention-Vertical; bis dahin manuelles Review."
+          "Der tägliche RetentionJob prüft die BR-Mitgliedschaft; bei unbekanntem Provider-Stand wird nicht gelöscht. Bei erneuter Mitgliedschaft wird der Amtszeitende-Marker entfernt."
         ]
       },
       "logging": {
@@ -67,8 +71,8 @@
           "affected_data": "Persistierte Sprechstunden-Einträge",
           "planned_processing": "Betriebliche Sicherung",
           "missing_decision": "Backup-Relevanz und -Umfang",
-          "reason": "Noch keine persistierten Daten; Entscheidung folgt mit dem Datenmodell.",
-          "technical_impact": "Kein personenbezogener Datenverlust möglich, solange nichts persistiert wird.",
+          "reason": "Die App persistiert Sprechstunden, Einträge und Anhänge; die betriebliche Backupentscheidung bleibt offen.",
+          "technical_impact": "Umfang und Behandlung von Datenbank- und AppData-Sicherungen sind nicht festgelegt.",
           "privacy_preserving_alternative": "Keine Kopien personenbezogener Einträge außerhalb der App.",
           "responsible_party": "ungeklärt",
           "blocking": false
@@ -78,22 +82,22 @@
           "affected_data": "Persistierte Sprechstunden-Einträge",
           "planned_processing": "Restore",
           "missing_decision": "Restore-Verhalten",
-          "reason": "Noch keine persistierten Daten.",
-          "technical_impact": "Kein Personenbezug ohne Persistenz.",
+          "reason": "Die App persistiert personenbezogene Fachdaten; die Restoreentscheidung bleibt offen.",
+          "technical_impact": "Der Umgang mit zwischenzeitlich gelöschten Daten nach einer Wiederherstellung ist nicht festgelegt.",
           "privacy_preserving_alternative": "Keine Kopien.",
           "responsible_party": "ungeklärt",
           "blocking": false
         }
       },
       "exports_and_reports": {
-        "article_15_relevance": "Subjectgebundene Auskunft über den app-eigenen PersonalDataProvider, sobald dieser mit der ersten Fachfunktion umgesetzt ist; die App bleibt Source of Truth ihrer Daten.",
+        "article_15_relevance": "Subjectgebundene Auskunft über den app-eigenen PersonalDataProvider: eigene Sprechstunden-Metadaten mit Anzahlen; Freitext und Dokumentinhalte sind wegen möglichen Drittpersonenbezugs ausgeschlossen, Status partial. Die App bleibt Source of Truth ihrer Daten.",
         "other_outputs": [
           "Sprechstundenbericht: vorausgefüllte (Sub-)TOPs unter „Bericht aus den Sprechstunden“ in brtop — Sitzung nach der Sprechstunde (fachliche Entscheidung Simon, 28.11.2026; Cross-App-Vertrag folgt)"
         ],
         "minimization": "Berichte enthalten nur die für das Sitzungsprotokoll erforderlichen Einträge; keine pauschalen Datenexporte."
       },
       "data_subject_rights": {
-        "article_15": "Subjectgebundene Auskunft über den app-eigenen PersonalDataProvider (ab erster Fachfunktion).",
+        "article_15": "Der app-eigene PersonalDataProvider liefert eigene Sprechstunden-Metadaten mit Anzahlen als partial; Freitext und Dokumentinhalte werden wegen möglichen Drittpersonenbezugs nicht ausgegeben.",
         "rectification": "Berichtigung erfolgt in der fachlich zuständigen App (brsprechstundenbuch).",
         "restriction": {
           "status": "PRIVACY-DECISION-REQUIRED",
@@ -110,10 +114,10 @@
           "status": "PRIVACY-DECISION-REQUIRED",
           "affected_data": "Sprechstunden-Einträge mit Personenbezug",
           "planned_processing": "Löschung/Anonymisierung",
-          "missing_decision": "Löschfrist und -verfahren nicht entschieden.",
-          "reason": "Retention-Entscheidung steht aus.",
-          "technical_impact": "Kein automatisches Lösch-Gate umgesetzt.",
-          "privacy_preserving_alternative": "Manuelles Entfernen einzelner Einträge durch Berechtigte.",
+          "missing_decision": "Verfahren für individuelle Lösch-/Anonymisierungsanträge außerhalb der beschlossenen Retention.",
+          "reason": "Amtszeitende + 1 Jahr und das manuelle Löschen eigener Sprechstunden sind entschieden; der individuelle Betroffenenrechtspfad bleibt offen.",
+          "technical_impact": "RetentionJob und manuelles Löschen eigener Sprechstunden sind umgesetzt; ein gesonderter Betroffenenrechtsmechanismus fehlt.",
+          "privacy_preserving_alternative": "Keine zusätzlichen personenbezogenen Kopien für die Antragsbearbeitung anlegen.",
           "responsible_party": "Datenschutzbeauftragte",
           "blocking": true
         }
@@ -149,7 +153,8 @@
         "Fallverfolgung einzelner Beratungsanliegen aus der Sprechstunde"
       ],
       "access_roles": [
-        "BR-Mitglied mit gesondertem Einzelfall-Recht (serverseitig, noch zu entscheiden)"
+        "Alle BR-Mitglieder (lesend) für alle Einzelfälle",
+        "Ersteller oder eingeladene Bearbeiter der zugehörigen Sprechstunde (schreibend)"
       ],
       "recipients": [
         {
@@ -177,7 +182,7 @@
         "duration_or_deadline": "Löschung 1 Jahr nach Amtszeitende (fachliche Entscheidung Simon, 28.11.2026); umgesetzt als täglicher Background-Job (RetentionJob), Amtszeitende = Ende der Mitgliedschaft in der BR-Mitgliedergruppe; zusätzlich manuelles Löschrecht: das BR-Mitglied kann eine eigene Sprechstunde samt Einträgen und Fällen jederzeit vor Ablauf der Frist löschen (DELETE /api/sprechstunden/{id}, nur eigene, CSRF, Eigentümerprüfung serverseitig; Entscheidung Simon, 28.11.2026)",
         "action": "delete",
         "conditions_or_holds": [
-          "Technische Umsetzung (Prüfung der Gruppenmitgliedschaft mit Lösch-Job) folgt mit der Retention-Vertical; bis dahin manuelles Review."
+          "Der tägliche RetentionJob prüft die BR-Mitgliedschaft; bei unbekanntem Provider-Stand wird nicht gelöscht. Bei erneuter Mitgliedschaft wird der Amtszeitende-Marker entfernt."
         ]
       },
       "logging": {
@@ -192,8 +197,8 @@
           "affected_data": "Persistierte Einzelfall-Akten",
           "planned_processing": "Betriebliche Sicherung",
           "missing_decision": "Backup-Relevanz",
-          "reason": "Noch keine persistierten Daten.",
-          "technical_impact": "Kein personenbezogener Datenverlust möglich, solange nichts persistiert wird.",
+          "reason": "Die App persistiert Einzelfall-Akten; die betriebliche Backupentscheidung bleibt offen.",
+          "technical_impact": "Umfang und Behandlung von Datenbanksicherungen sind nicht festgelegt.",
           "privacy_preserving_alternative": "Keine Kopien.",
           "responsible_party": "ungeklärt",
           "blocking": false
@@ -203,22 +208,22 @@
           "affected_data": "Persistierte Einzelfall-Akten",
           "planned_processing": "Restore",
           "missing_decision": "Restore-Verhalten",
-          "reason": "Noch keine persistierten Daten.",
-          "technical_impact": "Kein Personenbezug ohne Persistenz.",
+          "reason": "Die App persistiert personenbezogene Einzelfall-Akten; die Restoreentscheidung bleibt offen.",
+          "technical_impact": "Der Umgang mit zwischenzeitlich gelöschten Daten nach einer Wiederherstellung ist nicht festgelegt.",
           "privacy_preserving_alternative": "Keine Kopien.",
           "responsible_party": "ungeklärt",
           "blocking": false
         }
       },
       "exports_and_reports": {
-        "article_15_relevance": "Subjectgebundene Auskunft über den app-eigenen PersonalDataProvider, sobald umgesetzt.",
+        "article_15_relevance": "Der app-eigene PersonalDataProvider nennt die Anzahl der Einzelfälle je eigener Sprechstunde. Fallinhalte werden wegen möglichen Drittpersonenbezugs nicht ausgegeben; Status partial.",
         "other_outputs": [
           "Kein Export von Einzelfällen vorgesehen; Berichtauszug nur nach fachlicher Entscheidung"
         ],
         "minimization": "Kein pauschaler Export von Einzelfall-Akten."
       },
       "data_subject_rights": {
-        "article_15": "Subjectgebundene Auskunft über den app-eigenen PersonalDataProvider (ab erster Fachfunktion).",
+        "article_15": "Der app-eigene PersonalDataProvider nennt die Anzahl der Einzelfälle je eigener Sprechstunde; Fallinhalte bleiben wegen möglichen Drittpersonenbezugs ausgeschlossen, Status partial.",
         "rectification": "Berichtigung in der fachlich zuständigen App.",
         "restriction": {
           "status": "PRIVACY-DECISION-REQUIRED",
@@ -235,10 +240,10 @@
           "status": "PRIVACY-DECISION-REQUIRED",
           "affected_data": "Einzelfall-Akten",
           "planned_processing": "Löschung/Anonymisierung",
-          "missing_decision": "Löschfrist nicht entschieden.",
-          "reason": "Retention-Entscheidung steht aus.",
-          "technical_impact": "Kein automatisches Lösch-Gate umgesetzt.",
-          "privacy_preserving_alternative": "Manuelles Löschen durch Berechtigte.",
+          "missing_decision": "Verfahren für individuelle Lösch-/Anonymisierungsanträge außerhalb der beschlossenen Retention.",
+          "reason": "Amtszeitende + 1 Jahr und das manuelle Löschen eigener Sprechstunden einschließlich Fällen sind entschieden; der individuelle Betroffenenrechtspfad bleibt offen.",
+          "technical_impact": "RetentionJob und kaskadierendes Löschen eigener Sprechstunden sind umgesetzt; ein gesonderter Betroffenenrechtsmechanismus fehlt.",
+          "privacy_preserving_alternative": "Keine zusätzlichen personenbezogenen Kopien für die Antragsbearbeitung anlegen.",
           "responsible_party": "Datenschutzbeauftragte",
           "blocking": true
         }

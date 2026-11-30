@@ -2,70 +2,55 @@
 script('brsprechstundenbuch','l10n');
 script('brsprechstundenbuch','app');
 style('brsprechstundenbuch','app');
-$bereichLabels = ['post' => 'Post', 'tel' => 'Telefon', 'email' => 'E-Mail', 'fax' => 'Fax', 'kopano' => 'Kopano', 'besuch' => 'Besuch', 'todo' => 'TODOs'];
-$bereiche = [];
-foreach (($_['aktive_bereiche'] ?? array_keys($bereichLabels)) as $aktiv) { $bereiche[$aktiv] = $bereichLabels[$aktiv] ?? $aktiv; }
-$alleBereichLabels = $bereichLabels;
+$bereichLabels = $_['bereich_labels'] ?? ['post' => 'Post', 'tel' => 'Telefon', 'email' => 'E-Mail', 'fax' => 'Fax', 'kopano' => 'Kopano', 'besuch' => 'Besuch', 'todo' => 'TODOs'];
 $statusWerte = ['offen', 'in_bearbeitung', 'erledigt'];
+$anlassLabels = $_['anlass_labels'] ?? ['regel' => 'Reguläre Sprechstunde', 'br_sitzung' => 'Nachbereitung der BR-Sitzung', 'sonstiges' => 'Sonstiger Anlass'];
+$isAdmin = (bool)($_['is_admin'] ?? false);
+$vorschlaege = $_['vorschlaege'] ?? ['beteiligte' => [], 'tags' => []];
+$oeffnenId = $_['oeffnen_id'] ?? null;
+$aktiveBereiche = array_values(array_filter($_['aktive_bereiche'] ?? array_keys($bereichLabels), 'is_string'));
+$spDatum = static fn(string $date): string => (new DateTimeImmutable($date))->format('d.m.Y');
 ?>
-<main id="brsprechstundenbuch-app" aria-labelledby="brsprechstundenbuch-title">
+<main id="brsprechstundenbuch-app" aria-labelledby="brsprechstundenbuch-title" data-current-uid="<?php p((string)($_['current_uid'] ?? '')); ?>" data-aktive-bereiche="<?php p((string)json_encode($aktiveBereiche, JSON_UNESCAPED_UNICODE)); ?>" data-bereich-labels="<?php p((string)json_encode($bereichLabels, JSON_UNESCAPED_UNICODE)); ?>" data-vorschlaege="<?php p((string)json_encode($vorschlaege, JSON_UNESCAPED_UNICODE)); ?>"<?php if ($oeffnenId !== null): ?> data-oeffnen-id="<?php p((string)$oeffnenId); ?>"<?php endif; ?>>
   <div class="orgsuite-host" data-orgsuite data-suite="br" data-current-app="brsprechstundenbuch"></div>
   <header>
     <h1 id="brsprechstundenbuch-title"><?php p($l->t('BR-Sprechstundenbuch')); ?></h1>
     <p id="brsprechstundenbuch-status" role="status"><?php p($l->t('Sprechstundenbuch wird geladen …')); ?></p>
   </header>
-  <section aria-labelledby="brsprechstundenbuch-about-title">
-    <h2 id="brsprechstundenbuch-about-title"><?php p($l->t('Sprechstunden dokumentieren')); ?></h2>
-    <p><?php p($l->t('In einer Sprechstunde bearbeitet das BR-Mitglied Post, Telefonate, E-Mails, Faxe, Kopano, Besuche und TODOs je konfigurierbarem Bereich mit Absender/Beteiligten, Kurzinhalt und ausgeführter Aktion oder Ablage (digital oder analog). Wichtige Einträge lassen sich markieren, aus Einträgen kann ein Einzelfall entstehen, und Sprechstundenberichte stehen für das Protokoll der folgenden Sitzung bereit.')); ?></p>
-  </section>
   <?php if ($zugriff): ?>
   <div role="tablist" aria-label="<?php p($l->t('BR-Sprechstundenbuch')); ?>" id="brsprech-tabs">
     <button type="button" role="tab" id="tab-sprechstunden" aria-selected="true" aria-controls="panel-sprechstunden"><?php p($l->t('Sprechstunden')); ?></button>
     <button type="button" role="tab" id="tab-faelle" aria-selected="false" aria-controls="panel-faelle" tabindex="-1"><?php p($l->t('Einzelfälle')); ?></button>
+    <?php if ($isAdmin): ?>
+    <button type="button" role="tab" id="tab-einstellungen" aria-selected="false" aria-controls="panel-einstellungen" tabindex="-1"><?php p($l->t('Einstellungen')); ?></button>
+    <?php endif; ?>
   </div>
   <section id="panel-sprechstunden" role="tabpanel" aria-labelledby="tab-sprechstunden">
     <h2 class="hidden-visually"><?php p($l->t('Sprechstunden')); ?></h2>
-    <?php if ($sprechstunden === []): ?>
-    <p id="brsprechstundenbuch-empty"><?php p($l->t('Noch keine Sprechstunde erfasst.')); ?></p>
-    <?php endif; ?>
-    <?php foreach ($sprechstunden as $sprechstunde): ?>
-    <section class="brsprech-sp" aria-labelledby="brsprech-sp-<?php p((int)$sprechstunde['id']); ?>">
-      <h3 id="brsprech-sp-<?php p((int)$sprechstunde['id']); ?>"><?php p($l->t('Sprechstunde vom {datum}', ['datum' => $l->l('date', (new DateTimeImmutable((string)$sprechstunde['sprechstunde_date']))->getTimestamp())])); ?></h3>
-      <?php if ($sprechstunde['eintraege'] === []): ?>
-      <p><?php p($l->t('Noch keine Einträge in dieser Sprechstunde.')); ?></p>
+    <div id="brsprech-uebersicht">
+      <p class="brsprech-toolbar">
+        <button type="button" id="brsprechstundenbuch-jetzt" class="primary">+ <?php p($l->t('Ich habe jetzt Sprechstunde')); ?></button>
+      </p>
+      <?php if ($sprechstunden === []): ?>
+      <p id="brsprechstundenbuch-empty"><?php p($l->t('Noch keine Sprechstunde erfasst.')); ?></p>
       <?php else: ?>
-      <div class="table-scroll"><table><thead><tr><th><?php p($l->t('Bereich')); ?></th><th><?php p($l->t('Absender/Beteiligte')); ?></th><th><?php p($l->t('Kurzinhalt')); ?></th><th><?php p($l->t('Aktion/Ablage')); ?></th><th><?php p($l->t('Digital/Analog')); ?></th><th><?php p($l->t('Wichtig')); ?></th><th><span class="hidden-visually"><?php p($l->t('Zum Einzelfall')); ?></span></th></tr></thead><tbody>
-        <?php foreach ($sprechstunde['eintraege'] as $eintrag): ?>
-        <tr><td><?php p($l->t($alleBereichLabels[$eintrag['bereich']] ?? (string)$eintrag['bereich'])); ?></td><td><?php p((string)$eintrag['absender']); ?></td><td><?php p((string)$eintrag['kurzinhalt']); ?></td><td><?php p((string)$eintrag['aktion']); ?></td><td><?php p($l->t($eintrag['digital'] ? 'digital' : 'analog')); ?></td><td><?php p($l->t($eintrag['wichtig'] ? 'Ja' : 'Nein')); ?></td><td><button type="button" class="brsprech-zum-fall" data-sp-id="<?php p((int)$sprechstunde['id']); ?>" data-entry-id="<?php p((int)$eintrag['id']); ?>"><?php p($l->t('Zum Einzelfall')); ?></button></td></tr>
+      <div class="table-scroll"><table id="brsprech-sp-table"><thead><tr><th><?php p($l->t('Datum')); ?></th><th><?php p($l->t('Uhrzeit')); ?></th><th><?php p($l->t('Anlass')); ?></th><th><?php p($l->t('BR-Mitglied')); ?></th><th><?php p($l->t('Bearbeiter')); ?></th><th><?php p($l->t('Einträge')); ?></th><th><span class="hidden-visually"><?php p($l->t('Details')); ?></span></th></tr></thead><tbody>
+        <?php foreach ($sprechstunden as $sprechstunde): ?>
+        <tr><td><?php p($spDatum((string)$sprechstunde['sprechstunde_date'])); ?></td><td><?php
+          $zeit = trim((string)($sprechstunde['start_time'] ?? '') . '–' . (string)($sprechstunde['end_time'] ?? ''), '–');
+          if ($zeit !== '') { p($zeit); }
+          if (!empty($sprechstunde['vorbereitung'])) { echo ' +'; p($l->t('Vorbereitung')); }
+          if (!empty($sprechstunde['nachbereitung'])) { echo ' +'; p($l->t('Nachbereitung')); }
+        ?></td><td><?php p($l->t($anlassLabels[$sprechstunde['anlass'] ?? 'sonstiges'] ?? 'Sonstiger Anlass')); ?></td><td><?php p((string)$sprechstunde['member_uid']); ?></td><td><?php p($sprechstunde['bearbeiter'] === [] ? '—' : implode(', ', $sprechstunde['bearbeiter'])); ?></td><td><?php p((string)count($sprechstunde['eintraege'])); ?></td><td><button type="button" class="button brsprech-sp-oeffnen" data-sp-id="<?php p((int)$sprechstunde['id']); ?>"><?php p($l->t('Öffnen')); ?></button></td></tr>
         <?php endforeach; ?>
       </tbody></table></div>
       <?php endif; ?>
-      <form class="brsprech-eintrag-form" data-sp-id="<?php p((int)$sprechstunde['id']); ?>">
-        <h4><?php p($l->t('+ Eintrag erfassen')); ?></h4>
-        <label><?php p($l->t('Bereich')); ?><select name="bereich" required>
-          <?php foreach ($bereiche as $key => $label): ?><option value="<?php p($key); ?>"><?php p($l->t($label)); ?></option><?php endforeach; ?>
-        </select></label>
-        <label><?php p($l->t('Absender/Beteiligte')); ?><input type="text" name="absender" maxlength="255"></label>
-        <label><?php p($l->t('Kurzinhalt')); ?><textarea name="kurzinhalt" rows="2" maxlength="2000"></textarea></label>
-        <label><?php p($l->t('Aktion/Ablage')); ?><input type="text" name="aktion" maxlength="255"></label>
-        <label><input type="checkbox" name="digital" value="1" checked> <?php p($l->t('Ablage digital')); ?></label>
-        <label><input type="checkbox" name="wichtig" value="1"> <?php p($l->t('Wichtig')); ?></label>
-        <button type="submit"><?php p($l->t('Eintrag speichern')); ?></button>
-      </form>
-      <?php if (($sprechstunde['member_uid'] ?? null) === ($current_uid ?? null)): ?>
-      <button type="button" class="brsprech-loeschen" data-sp-id="<?php p((int)$sprechstunde['id']); ?>"><?php p($l->t('Sprechstunde löschen')); ?></button>
-      <?php endif; ?>
-    </section>
-    <?php endforeach; ?>
-    <form id="brsprechstundenbuch-create">
-      <h3><?php p($l->t('+ Sprechstunde anlegen')); ?></h3>
-      <label for="brsprechstundenbuch-date"><?php p($l->t('Datum der Sprechstunde')); ?></label>
-      <input type="date" id="brsprechstundenbuch-date" name="date" required>
-      <button type="submit"><?php p($l->t('Anlegen')); ?></button>
-    </form>
+    </div>
+    <div id="brsprech-detail-host" hidden></div>
   </section>
   <section id="panel-faelle" role="tabpanel" aria-labelledby="tab-faelle" hidden>
     <h2 class="hidden-visually"><?php p($l->t('Einzelfälle')); ?></h2>
+    <p class="brsprech-toolbar"><button type="button" class="primary" id="brsprech-fall-neu">+ <?php p($l->t('Einzelfall anlegen')); ?></button></p>
     <?php if ($faelle === []): ?>
     <p><?php p($l->t('Noch kein Einzelfall angelegt.')); ?></p>
     <?php else: ?>
@@ -77,30 +62,38 @@ $statusWerte = ['offen', 'in_bearbeitung', 'erledigt'];
       <?php endforeach; ?>
     </tbody></table></div>
     <?php endif; ?>
-    <form id="brsprech-fall-create">
-      <h3><?php p($l->t('+ Einzelfall anlegen')); ?></h3>
-      <label><?php p($l->t('Sprechstunde')); ?><select name="sprechstunden_id" id="brsprech-fall-sp" required>
-        <?php foreach ($sprechstunden as $sprechstunde): ?><option value="<?php p((int)$sprechstunde['id']); ?>"><?php p($l->t('Sprechstunde vom {datum}', ['datum' => $l->l('date', (new DateTimeImmutable((string)$sprechstunde['sprechstunde_date']))->getTimestamp())])); ?></option><?php endforeach; ?>
-      </select></label>
-      <label><?php p($l->t('Verknüpfter Eintrag')); ?><select name="eintrag_id" id="brsprech-fall-eintrag"><option value=""><?php p($l->t('Kein Eintrag')); ?></option></select></label>
-      <label><?php p($l->t('Notiz (Kontakt, annehmende Person)')); ?><textarea name="notiz" rows="2" maxlength="4000"></textarea></label>
-      <label><?php p($l->t('Name')); ?><input type="text" name="kontakt_name" maxlength="255"></label>
-      <label><?php p($l->t('Tel.')); ?><input type="text" name="kontakt_tel" maxlength="64"></label>
-      <label><?php p($l->t('E-Mail')); ?><input type="email" name="kontakt_email" maxlength="255"></label>
-      <label><?php p($l->t('Betriebszugehörigkeit')); ?><input type="text" name="betriebszugehoerigkeit" maxlength="64"></label>
-      <label><?php p($l->t('Einsätze (aktuell)')); ?><input type="text" name="einsaetze" maxlength="255"></label>
-      <label><?php p($l->t('Büro')); ?><input type="text" name="buero" maxlength="64"></label>
-      <label><?php p($l->t('Einsatzbegleitung')); ?><input type="text" name="einsatzbegleitung" maxlength="255"></label>
-      <label><?php p($l->t('Thema / Fragestellung')); ?><input type="text" name="thema" maxlength="500"></label>
-      <label><?php p($l->t('Information')); ?><textarea name="information" rows="2" maxlength="4000"></textarea></label>
-      <label><?php p($l->t('Bisherige Maßnahmen')); ?><textarea name="bisherige_massnahmen" rows="2" maxlength="4000"></textarea></label>
-      <label><?php p($l->t('Bookmarks')); ?><textarea name="bookmarks" rows="1" maxlength="2000"></textarea></label>
-      <label><?php p($l->t('Maßnahmen')); ?><textarea name="massnahmen" rows="2" maxlength="4000"></textarea></label>
-      <label><?php p($l->t('Weiterleiten an')); ?><input type="text" name="weiterleiten_an" maxlength="255"></label>
-      <label><?php p($l->t('Übergeben an')); ?><input type="text" name="uebergeben_an" maxlength="255"></label>
-      <button type="submit"><?php p($l->t('Fall speichern')); ?></button>
-    </form>
   </section>
+  <?php if ($isAdmin): ?>
+  <section id="panel-einstellungen" role="tabpanel" aria-labelledby="tab-einstellungen" hidden>
+    <h2 class="hidden-visually"><?php p($l->t('Einstellungen')); ?></h2>
+    <div id="brsprech-bereiche-bereich">
+      <h3><?php p($l->t('Bereiche konfigurieren')); ?></h3>
+      <p><?php p($l->t('Bereiche für neue Einträge. Beim Löschen eines Bereichs mit bestehenden Einträgen wird nach dem Verfahren für die Alteinträge gefragt.')); ?></p>
+      <div class="table-scroll"><table id="brsprech-bereiche-tabelle">
+        <thead><tr><th><?php p($l->t('Bereich')); ?></th><th><?php p($l->t('Einträge')); ?></th><th><span class="hidden-visually"><?php p($l->t('Aktionen')); ?></span></th></tr></thead>
+        <tbody>
+        <?php foreach (($_['bereichs_liste'] ?? []) as $b): ?>
+        <tr data-key="<?php p((string)$b['key']); ?>" data-anzahl="<?php p((string)$b['anzahl_eintraege']); ?>">
+          <td class="brsprech-bereich-zelle"><span class="brsprech-bereich-label"><?php p((string)$b['label']); ?></span> <span class="brsprech-bereich-key">(<?php p((string)$b['key']); ?>)</span></td>
+          <td class="brsprech-bereich-anzahl"><?php p((string)$b['anzahl_eintraege']); ?></td>
+          <td class="brsprech-bereich-aktionen">
+            <button type="button" class="brsprech-bereich-rename icon-rename" data-key="<?php p((string)$b['key']); ?>" title="<?php p($l->t('Bereich umbenennen')); ?>" aria-label="<?php p($l->t('Bereich umbenennen')); ?>"><span class="hidden-visually"><?php p($l->t('Bereich umbenennen')); ?></span></button>
+            <button type="button" class="brsprech-bereich-loeschen icon-delete" data-key="<?php p((string)$b['key']); ?>" title="<?php p($l->t('Bereich löschen')); ?>" aria-label="<?php p($l->t('Bereich löschen')); ?>"><span class="hidden-visually"><?php p($l->t('Bereich löschen')); ?></span></button>
+          </td>
+        </tr>
+        <?php endforeach; ?>
+        </tbody>
+      </table></div>
+      <form id="brsprech-bereich-anlegen-form">
+        <label for="brsprech-bereich-neu"><?php p($l->t('Neuer Bereich')); ?></label>
+        <input type="text" id="brsprech-bereich-neu" name="label" maxlength="64" required>
+        <button type="submit" class="primary icon-add" title="<?php p($l->t('Bereich anlegen')); ?>" aria-label="<?php p($l->t('Bereich anlegen')); ?>"><span class="hidden-visually"><?php p($l->t('Bereich anlegen')); ?></span></button>
+      </form>
+      <p id="brsprech-bereiche-status" role="status"></p>
+    </div>
+  </section>
+  <?php endif; ?>
+  <div id="brsprech-dialogs"></div>
   <?php else: ?>
   <section aria-labelledby="brsprechstundenbuch-denied-title">
     <h2 id="brsprechstundenbuch-denied-title"><?php p($l->t('Kein Zugriff')); ?></h2>

@@ -26,6 +26,8 @@ namespace {
     $store->insert(['member_uid' => 'alice', 'sprechstunde_date' => '2026-11-28', 'created_at' => new DateTimeImmutable('2026-11-28 10:00:00')]);
     $spId = (int)$store->listForMember('alice')[0]['id'];
     $store->insertEntry($spId, ['sprechstunden_id' => $spId, 'bereich' => 'tel', 'absender' => 'Max', 'kurzinhalt' => 'Geheim', 'aktion' => 'Beratung', 'digital' => true, 'wichtig' => true]);
+    $eintragId = (int)$store->listEntriesForSprechstunde($spId)[0]['id'];
+    $store->insertAnhang($eintragId, ['eintrag_id' => $eintragId, 'file_name' => 'brief.pdf', 'mime_type' => 'application/pdf', 'size' => 12, 'uploaded_by' => 'alice', 'created_at' => new DateTimeImmutable('2026-11-28 10:05:00')]);
     $store->insertFall($spId, ['sprechstunden_id' => $spId, 'eintrag_id' => null, 'status' => 'offen', 'thema' => 'Drittperson']);
     $store->insert(['member_uid' => 'bob', 'sprechstunde_date' => '2026-11-27', 'created_at' => new DateTimeImmutable('2026-11-27 09:00:00')]);
 
@@ -44,8 +46,11 @@ namespace {
     $entry = $page->entries()[0];
     if ($entry->reference() !== 'sprechstunde:' . $spId) throw new RuntimeException('Referenz falsch: ' . $entry->reference());
     $attrs = $entry->attributes();
-    if (($attrs['Anzahl Einträge'] ?? null) !== 1 || ($attrs['Anzahl Einzelfälle'] ?? null) !== 1) {
+    if (($attrs['Anzahl Einträge'] ?? null) !== 1 || ($attrs['Anzahl Einzelfälle'] ?? null) !== 1 || ($attrs['Anzahl Anhänge'] ?? null) !== 1) {
         throw new RuntimeException('Attribute müssen Anzahlen enthalten: ' . json_encode($attrs));
+    }
+    if (in_array('brief.pdf', $attrs, true)) {
+        throw new RuntimeException('Anhang-Dateinamen dürfen nicht in den Attributen ausgegeben werden.');
     }
     if (in_array('Geheim', $attrs, true) || in_array('Drittperson', $attrs, true)) {
         throw new RuntimeException('Freitext darf nicht ausgegeben werden.');

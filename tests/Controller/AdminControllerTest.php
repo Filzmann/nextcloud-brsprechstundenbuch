@@ -64,6 +64,7 @@ namespace {
     use OCA\BrSprechstundenbuch\Service\BereichsKonfigurationService;
     use OCA\BrSprechstundenbuch\Service\SprechstundenService;
     use OCA\BrSprechstundenbuch\Tests\Support\FakeAppConfig;
+    use OCA\BrSprechstundenbuch\Tests\Support\InMemorySprechstundenStore;
     use OCP\AppFramework\Http;
     use OCP\IGroupManager;
     use OCP\IRequest;
@@ -94,8 +95,8 @@ namespace {
             public function isAdmin(string $uid): bool { return in_array($uid, $this->admins, true); }
         };
     };
-    $controllerWith = static function (?string $uid, array $admins, array $params, FakeAppConfig $config) use ($requestWith, $userWith, $groupsWith): AdminController {
-        return new AdminController($requestWith($params), $userWith($uid), $groupsWith($admins), new BereichsKonfigurationService($config));
+    $controllerWith = static function (?string $uid, array $admins, array $params, FakeAppConfig $config, ?InMemorySprechstundenStore $store = null) use ($requestWith, $userWith, $groupsWith): AdminController {
+        return new AdminController($requestWith($params), $userWith($uid), $groupsWith($admins), new BereichsKonfigurationService($config, $store ?? new InMemorySprechstundenStore()));
     };
 
     // Positiv: Admin liest und setzt Bereiche
@@ -141,6 +142,90 @@ namespace {
     $admin4 = $controllerWith('admin', ['admin'], ['bereiche' => []], $config);
     if ($admin4->setBereiche()->getStatus() !== Http::STATUS_UNPROCESSABLE_ENTITY) {
         throw new RuntimeException('Leere Bereichsmenge muss 422 liefern.');
+    }
+
+    // Detail-Liste: GET liefert Bereiche mit Label und Eintrags-Anzahl sowie archivierte Labels
+    $configB = new FakeAppConfig();
+    $storeB = new InMemorySprechstundenStore();
+    $storeB->insertEntry(1, ['bereich' => 'tel', 'kurzinhalt' => 'x']);
+    $listB = $controllerWith('admin', ['admin'], [], $configB, $storeB)->listBereiche();
+    $dataB = $listB->getData();
+    if ($listB->getStatus() !== 200 || !isset($dataB['bereiche']) || !is_array($dataB['bereiche'])) {
+        throw new RuntimeException('GET muss bereiche-Detailfeld liefern: ' . json_encode($dataB));
+    }
+    $telRow = null;
+    foreach ($dataB['bereiche'] as $row) {
+        if ($row['key'] === 'tel') { $telRow = $row; }
+    }
+    if ($telRow === null || $telRow['label'] !== 'Telefon' || $telRow['anzahl_eintraege'] !== 1) {
+        throw new RuntimeException('GET muss Label + Anzahl je Bereich liefern: ' . json_encode($telRow));
+    }
+    if (!array_key_exists('archivierte_labels', $dataB)) {
+        throw new RuntimeException('GET muss archivierte_labels liefern.');
+    }
+
+    // Anlegen per Objektliste: custom Bereich erscheint in der Liste
+    $configC = new FakeAppConfig();
+    $neu = array_map(static fn(string $k): array => ['key' => $k, 'label' => $k], SprechstundenService::BEREICHE);
+    $neu[] = ['key' => 'rundgang', 'label' => 'Rundgang'];
+    $setC = $controllerWith('admin', ['admin'], ['bereiche' => $neu], $configC)->setBereiche();
+    if ($setC->getStatus() !== 200 || !in_array('rundgang', $setC->getData()['aktive_bereiche'], true)) {
+        throw new RuntimeException('Anlegen eines custom Bereichs muss 200 liefern: ' . json_encode($setC->getData()));
+    }
+    $listC = $controllerWith('admin', ['admin'], [], $configC)->listBereiche()->getData();
+    $rg = null;
+    foreach ($listC['bereiche'] as $row) { if ($row['key'] === 'rundgang') { $rg = $row; } }
+    if ($rg === null || $rg['label'] !== 'Rundgang') {
+        throw new RuntimeException('Custom-Bereich muss mit Label gelistet werden: ' . json_encode($listC['bereiche']));
+    }
+
+    // Löschen eines Bereichs MIT Einträgen ohne Verfahren -> 422 mit Anzahl (UI fragt nach)
+    $configD = new FakeAppConfig();
+    $storeD = new InMemorySprechstundenStore();
+    $storeD->insertEntry(1, ['bereich' => 'fax', 'kurzinhalt' => 'alt']);
+    $listeOhneFax = array_map(static fn(string $k): array => ['key' => $k, 'label' => $k], array_values(array_filter(SprechstundenService::BEREICHE, static fn(string $k): bool => $k !== 'fax')));
+    $delD = $controllerWith('admin', ['admin'], ['bereiche' => $listeOhneFax], $configD, $storeD)->setBereiche();
+    $dataD = $delD->getData();
+    if ($delD->getStatus() !== Http::STATUS_UNPROCESSABLE_ENTITY || ($dataD['key'] ?? null) !== 'fax' || ($dataD['anzahl_eintraege'] ?? null) !== 1) {
+        throw new RuntimeException('Löschen mit Einträgen ohne Verfahren muss 422 + key + anzahl liefern: ' . json_encode($dataD));
+    }
+    if (in_array('fax', (new BereichsKonfigurationService($configD, $storeD))->activeBereiche(), true) === false) {
+        throw new RuntimeException('Nach 422 muss der Bereich noch aktiv sein.');
+    }
+
+    // Löschen mit Verfahren "zuordnen": 200, umgebucht, Einträge migriert
+    $configE = new FakeAppConfig();
+    $storeE = new InMemorySprechstundenStore();
+    $storeE->insertEntry(1, ['bereich' => 'fax', 'kurzinhalt' => 'alt']);
+    $storeE->insertEntry(1, ['bereich' => 'fax', 'kurzinhalt' => 'alt2']);
+    $delE = $controllerWith('admin', ['admin'], ['bereiche' => $listeOhneFax, 'loeschungen' => ['fax' => ['verfahren' => 'zuordnen', 'ziel' => 'post']]], $configE, $storeE)->setBereiche();
+    if ($delE->getStatus() !== 200 || ($delE->getData()['umgebucht']['fax'] ?? null) !== 2) {
+        throw new RuntimeException('Zuordnen muss 200 + umgebucht=2 liefern: ' . json_encode($delE->getData()));
+    }
+    $faxLeft = array_filter($storeE->entries[1], static fn(array $e): bool => $e['bereich'] === 'fax');
+    if (count($faxLeft) !== 0) {
+        throw new RuntimeException('Einträge müssen nach post migriert sein.');
+    }
+    $listE = $controllerWith('admin', ['admin'], [], $configE, $storeE)->listBereiche()->getData();
+    if (($listE['archivierte_labels']['fax'] ?? null) !== null) {
+        throw new RuntimeException('Bei Zuordnen darf kein Label archiviert werden.');
+    }
+
+    // Löschen mit Verfahren "behalten": 200, Label archiviert, Einträge unverändert
+    $configF = new FakeAppConfig();
+    $storeF = new InMemorySprechstundenStore();
+    $storeF->insertEntry(1, ['bereich' => 'fax', 'kurzinhalt' => 'alt']);
+    $delF = $controllerWith('admin', ['admin'], ['bereiche' => $listeOhneFax, 'loeschungen' => ['fax' => ['verfahren' => 'behalten']]], $configF, $storeF)->setBereiche();
+    if ($delF->getStatus() !== 200) {
+        throw new RuntimeException('Behalten muss 200 liefern: ' . json_encode($delF->getData()));
+    }
+    $listF = $controllerWith('admin', ['admin'], [], $configF, $storeF)->listBereiche()->getData();
+    if (($listF['archivierte_labels']['fax'] ?? null) !== 'Fax') {
+        throw new RuntimeException('Behalten muss das Label archivieren: ' . json_encode($listF['archivierte_labels']));
+    }
+    $faxLeftF = array_filter($storeF->entries[1], static fn(array $e): bool => $e['bereich'] === 'fax');
+    if (count($faxLeftF) !== 1) {
+        throw new RuntimeException('Behalten darf Einträge nicht verändern.');
     }
 
     echo "AdminControllerTest: OK\n";

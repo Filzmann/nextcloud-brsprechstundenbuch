@@ -42,6 +42,43 @@ final class InMemorySprechstundenStore implements SprechstundenStore {
         return isset($this->rows[$id]) ? $this->rows[$id] : null;
     }
 
+    /** @var array<int, list<array<string, mixed>>> key: sprechstunden_id */
+    public array $editors = [];
+
+    /** @return list<string> */
+    public function listEditorsForSprechstunde(int $sprechstundenId): array {
+        return array_values(array_map(static fn (array $row): string => (string)$row['member_uid'], $this->editors[$sprechstundenId] ?? []));
+    }
+
+    public function isEditor(int $sprechstundenId, string $memberUid): bool {
+        foreach ($this->editors[$sprechstundenId] ?? [] as $row) {
+            if ((string)$row['member_uid'] === $memberUid) return true;
+        }
+        return false;
+    }
+
+    public function addEditor(int $sprechstundenId, string $memberUid, string $invitedBy, \DateTimeImmutable $invitedAt): array {
+        $row = [
+            'id' => count($this->editors, COUNT_RECURSIVE) + 1,
+            'sprechstunden_id' => $sprechstundenId,
+            'member_uid' => $memberUid,
+            'invited_by' => $invitedBy,
+            'invited_at' => $invitedAt->setTimezone(new \DateTimeZone('UTC'))->format(DATE_ATOM),
+        ];
+        $this->editors[$sprechstundenId][] = $row;
+        return $row;
+    }
+
+    public function removeEditor(int $sprechstundenId, string $memberUid): bool {
+        foreach ($this->editors[$sprechstundenId] ?? [] as $i => $row) {
+            if ((string)$row['member_uid'] === $memberUid) {
+                unset($this->editors[$sprechstundenId][$i]);
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** @var array<int, list<array<string, mixed>>> */
     public array $entries = [];
     private int $nextEntryId = 1;
@@ -53,8 +90,136 @@ final class InMemorySprechstundenStore implements SprechstundenStore {
         return $entry;
     }
 
+    public function getEntryById(int $eintragId): ?array {
+        foreach ($this->entries as $list) {
+            foreach ($list as $entry) {
+                if ((int)$entry['id'] === $eintragId) return $entry;
+            }
+        }
+        return null;
+    }
+
+    public function updateEntry(int $eintragId, array $changes): ?array {
+        foreach ($this->entries as $spId => $list) {
+            foreach ($list as $i => $entry) {
+                if ((int)$entry['id'] === $eintragId) {
+                    $this->entries[$spId][$i] = array_merge($entry, $changes);
+                    return $this->entries[$spId][$i];
+                }
+            }
+        }
+        return null;
+    }
+
+    /** @return list<string> */
+    public function listAllTags(): array {
+        $values = [];
+        foreach ($this->entries as $list) {
+            foreach ($list as $entry) {
+                foreach ((array)($entry['tags'] ?? []) as $tag) {
+                    if (is_string($tag) && $tag !== '') $values[$tag] = true;
+                }
+            }
+        }
+        $list = array_keys($values);
+        sort($list, SORT_STRING | SORT_FLAG_CASE);
+        return $list;
+    }
+
+    /** @return list<string> */
+    public function listAllBeteiligte(): array {
+        $values = [];
+        foreach ($this->entries as $list) {
+            foreach ($list as $entry) {
+                foreach ((array)($entry['beteiligte'] ?? []) as $b) {
+                    if (is_string($b) && $b !== '') $values[$b] = true;
+                }
+            }
+        }
+        $list = array_keys($values);
+        sort($list, SORT_STRING | SORT_FLAG_CASE);
+        return $list;
+    }
+
+    public function setEntryKalenderEventUid(int $eintragId, ?string $eventUid): ?array {
+        foreach ($this->entries as $spId => $list) {
+            foreach ($list as $i => $entry) {
+                if ((int)$entry['id'] === $eintragId) {
+                    $entry['kalender_event_uid'] = $eventUid;
+                    $this->entries[$spId][$i] = $entry;
+                    return $entry;
+                }
+            }
+        }
+        return null;
+    }
+
     public function listEntriesForSprechstunde(int $sprechstundenId): array {
         return array_values($this->entries[$sprechstundenId] ?? []);
+    }
+
+    /** @return array<string, int> */
+    public function countEntriesByBereich(): array {
+        $counts = [];
+        foreach ($this->entries as $list) {
+            foreach ($list as $entry) {
+                $key = (string)($entry['bereich'] ?? '');
+                $counts[$key] = ($counts[$key] ?? 0) + 1;
+            }
+        }
+        return $counts;
+    }
+
+    public function reassignBereich(string $alt, string $ziel): int {
+        $n = 0;
+        foreach ($this->entries as $spId => $list) {
+            foreach ($list as $i => $entry) {
+                if (($entry['bereich'] ?? null) === $alt) {
+                    $this->entries[$spId][$i]['bereich'] = $ziel;
+                    $n++;
+                }
+            }
+        }
+        return $n;
+    }
+
+    /** @var array<int, array<string, mixed>> key: anhang_id */
+    public array $anhaenge = [];
+    private int $nextAnhangId = 1;
+
+    public function insertAnhang(int $eintragId, array $meta): array {
+        $meta['id'] = $this->nextAnhangId++;
+        $meta['eintrag_id'] = $eintragId;
+        $this->anhaenge[$meta['id']] = $meta;
+        return $meta;
+    }
+
+    public function listAnhaengeForEintrag(int $eintragId): array {
+        return array_values(array_filter(
+            $this->anhaenge,
+            static fn (array $row): bool => (int)$row['eintrag_id'] === $eintragId,
+        ));
+    }
+
+    public function getAnhangById(int $anhangId): ?array {
+        return $this->anhaenge[$anhangId] ?? null;
+    }
+
+    public function deleteAnhang(int $anhangId): bool {
+        if (!isset($this->anhaenge[$anhangId])) return false;
+        unset($this->anhaenge[$anhangId]);
+        return true;
+    }
+
+    /** @return list<int> */
+    public function listAnhangIdsForSprechstunde(int $sprechstundenId): array {
+        $ids = [];
+        foreach ($this->listEntriesForSprechstunde($sprechstundenId) as $entry) {
+            foreach ($this->listAnhaengeForEintrag((int)$entry['id']) as $anhang) {
+                $ids[] = (int)$anhang['id'];
+            }
+        }
+        return $ids;
     }
 
     /** @var array<int, array<string, mixed>> */
@@ -107,11 +272,25 @@ final class InMemorySprechstundenStore implements SprechstundenStore {
         }
         foreach ($this->entries as $spId => $list)
         {
-            if (in_array((int)$spId, $spIds, true)) unset($this->entries[$spId]);
+            if (in_array((int)$spId, $spIds, true))
+            {
+                foreach ($list as $entry)
+                {
+                    foreach ($this->listAnhaengeForEintrag((int)$entry['id']) as $anhang)
+                    {
+                        unset($this->anhaenge[(int)$anhang['id']]);
+                    }
+                }
+                unset($this->entries[$spId]);
+            }
         }
         foreach ($this->faelle as $i => $fall)
         {
             if (in_array((int)$fall['sprechstunden_id'], $spIds, true)) unset($this->faelle[$i]);
+        }
+        foreach ($this->editors as $spId => $list)
+        {
+            if (in_array((int)$spId, $spIds, true)) unset($this->editors[$spId]);
         }
         return count($spIds);
     }
@@ -120,7 +299,12 @@ final class InMemorySprechstundenStore implements SprechstundenStore {
     {
         if (!isset($this->rows[$id])) return false;
         unset($this->rows[$id]);
+        foreach ($this->listAnhangIdsForSprechstunde($id) as $anhangId)
+        {
+            unset($this->anhaenge[$anhangId]);
+        }
         unset($this->entries[$id]);
+        unset($this->editors[$id]);
         foreach ($this->faelle as $i => $fall)
         {
             if ((int)$fall['sprechstunden_id'] === $id) unset($this->faelle[$i]);

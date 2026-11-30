@@ -1,4 +1,6 @@
 #brsprechstundenbuch-app { width: 100%; max-width: none; min-height: 100%; box-sizing: border-box; background: var(--color-main-background); color: var(--color-main-text); padding: 24px; overflow-y: auto; }
+/* NC-Core-CSS kann [hidden] ueberschreiben — Tabs/Detail brauchen die explizite Regel */
+#brsprechstundenbuch-app [hidden] { display: none !important; }
 #brsprechstundenbuch-app header { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; }
 #brsprechstundenbuch-status { color: var(--color-text-maxcontrast); }
 #brsprechstundenbuch-app .table-scroll { overflow-x: auto; }
@@ -8,6 +10,81 @@
 #brsprech-tabs [role="tab"] { border: 1px solid var(--color-border); border-bottom: none; background: transparent; padding: 6px 14px; cursor: pointer; }
 #brsprech-tabs [role="tab"][aria-selected="true"] { background: var(--color-primary-element-light); font-weight: bold; }
 #brsprech-tabs [role="tab"]:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
-.brsprech-sp { margin-bottom: 18px; }
+#brsprech-detail-host { margin-bottom: 18px; }
+#brsprech-detail-host h3 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.brsprech-ereignis-anhaenge { border: 1px solid var(--color-border); border-radius: 4px; margin: 8px 0; padding: 4px 8px; }
+.brsprech-ereignis-anhaenge ul { list-style: none; padding: 0; margin: 4px 0; }
+.brsprech-ereignis-anhaenge li { margin: 2px 0; }
+.brsprech-bearbeiter-plus { border-radius: 50%; width: 28px; height: 28px; line-height: 1; padding: 0; font-weight: bold; cursor: pointer; }
 .brsprech-eintrag-form label, #brsprech-fall-create label { display: block; margin: 4px 0; }
 .hidden-visually { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+#brsprechstundenbuch-app .brsprech-toolbar { margin: 8px 0 12px; }
+#brsprechstundenbuch-app .brsprech-toolbar .primary { font-weight: bold; }
+#brsprechstundenbuch-app .brsprech-meta { color: var(--color-text-maxcontrast); }
+#brsprechstundenbuch-app .brsprech-bearbeiter-liste { list-style: none; padding: 0; margin: 4px 0; }
+#brsprechstundenbuch-app .brsprech-bearbeiter-liste li { margin: 2px 0; }
+#brsprechstundenbuch-app .brsprech-anhang-form { display: inline-flex; gap: 6px; align-items: center; margin-top: 4px; }
+#brsprechstundenbuch-app .brsprech-badge { display: inline-flex; align-items: center; gap: 2px; border: 1px solid var(--color-border-dark); border-radius: 10px; background: var(--color-background-dark); padding: 1px 4px 1px 8px; margin: 1px 3px 1px 0; font-size: 0.9em; }
+#brsprechstundenbuch-app .brsprech-badge-wichtig { background: var(--color-error); color: var(--color-primary-text); border-color: var(--color-error); }
+#brsprechstundenbuch-app .brsprech-badge-remove { border: none; background: transparent; cursor: pointer; padding: 0 2px; color: inherit; font-weight: bold; }
+#brsprechstundenbuch-app .brsprech-badge-input { position: relative; border: 1px solid var(--color-border-dark); border-radius: 4px; padding: 2px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; background: var(--color-main-background); }
+#brsprechstundenbuch-app .brsprech-badge-input:focus-within { outline: 2px solid var(--color-primary); outline-offset: 1px; }
+#brsprechstundenbuch-app .brsprech-badge-input .brsprech-badge-text { border: none; outline: none; flex: 1; min-width: 120px; background: transparent; color: var(--color-main-text); }
+#brsprechstundenbuch-app .brsprech-badge-suggest { position: absolute; top: 100%; left: 0; right: 0; z-index: 10; list-style: none; margin: 2px 0 0; padding: 0; border: 1px solid var(--color-border); border-radius: 4px; background: var(--color-main-background); max-height: 180px; overflow-y: auto; }
+#brsprechstundenbuch-app .brsprech-badge-suggest button { display: block; width: 100%; text-align: left; border: none; background: transparent; padding: 4px 8px; cursor: pointer; }
+#brsprechstundenbuch-app .brsprech-badge-suggest button:hover, #brsprechstundenbuch-app .brsprech-badge-suggest button:focus-visible { background: var(--color-primary-element-light); }
+#brsprechstundenbuch-app .brsprech-eintrag-bearbeiten { border: none; background: transparent; cursor: pointer; padding: 2px 4px; }
+#brsprechstundenbuch-app .brsprech-eintrag-bearbeiten:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 1px; }
+#brsprech-bearbeiter-dialog, #brsprech-fall-dialog, #brsprech-kalender-dialog { border: 1px solid var(--color-border); border-radius: 8px; padding: 16px; max-width: 560px; width: 90%; background: var(--color-main-background); color: var(--color-main-text); max-height: 85vh; overflow-y: auto; }
+#brsprech-bearbeiter-dialog::backdrop, #brsprech-fall-dialog::backdrop, #brsprech-kalender-dialog::backdrop { background: rgba(0, 0, 0, 0.3); }
+#brsprech-bearbeiter-dialog label, #brsprech-fall-dialog label, #brsprech-kalender-dialog label { display: block; margin: 6px 0; }
+#brsprech-bearbeiter-dialog input[type="text"], #brsprech-fall-dialog input, #brsprech-fall-dialog select, #brsprech-fall-dialog textarea, #brsprech-kalender-dialog input, #brsprech-kalender-dialog textarea { width: 100%; box-sizing: border-box; }
+#brsprech-bearbeiter-dialog button, #brsprech-fall-dialog button, #brsprech-kalender-dialog button { margin-right: 8px; margin-top: 8px; }
+#brsprech-bereiche-tabelle .brsprech-bereich-aktionen { white-space: nowrap; text-align: right; }
+#brsprech-bereiche-tabelle .brsprech-bereich-aktionen button { display: inline-flex; width: 32px; height: 32px; padding: 0; margin-left: 4px; vertical-align: middle; }
+#brsprech-bereiche-tabelle .brsprech-bereich-key { color: var(--color-text-maxcontrast); font-size: 0.85em; }
+#brsprech-bereiche-tabelle .brsprech-bereich-rename-input { width: 100%; max-width: 320px; }
+#brsprech-bereich-anlegen-form { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+#brsprech-bereich-anlegen-form button { display: inline-flex; width: 34px; height: 34px; padding: 0; justify-content: center; align-items: center; }
+
+/* Inline-Edit einer Eintrags-Zeile direkt in der Ereignistabelle */
+#brsprechstundenbuch-app .brsprech-eintraege-table td select,
+#brsprechstundenbuch-app .brsprech-eintraege-table td input[type="text"],
+#brsprechstundenbuch-app .brsprech-eintraege-table td input[type="date"],
+#brsprechstundenbuch-app .brsprech-eintraege-table td input[type="time"],
+#brsprechstundenbuch-app .brsprech-eintraege-table td textarea { width: 100%; box-sizing: border-box; min-width: 120px; }
+#brsprechstundenbuch-app .brsprech-eintraege-table .brsprech-edit-termin { display: flex; gap: .4rem; flex-wrap: nowrap; align-items: flex-end; }
+#brsprechstundenbuch-app .brsprech-eintraege-table .brsprech-edit-termin label { display: flex; flex-direction: column; gap: .15rem; font-size: .8em; font-weight: 600; color: var(--color-text-maxcontrast); flex: 1; min-width: 0; }
+#brsprechstundenbuch-app .brsprech-eintraege-table .brsprech-edit-termin label:first-child { flex: 1.3; }
+#brsprechstundenbuch-app .brsprech-eintraege-table .brsprech-edit-termin input { min-width: 0; padding: 4px 6px; border: 1px solid var(--color-border-dark); border-radius: var(--border-radius); background: var(--color-main-background); color: var(--color-main-text); }
+#brsprechstundenbuch-app .brsprech-eintraege-table .brsprech-edit-anhaenge { margin: 0 0 .25rem; padding-left: 1rem; }
+#brsprechstundenbuch-app .brsprech-eintraege-table .brsprech-edit-save,
+#brsprechstundenbuch-app .brsprech-eintraege-table .brsprech-edit-cancel { margin-right: .25rem; }
+#brsprechstundenbuch-app .brsprech-eintraege-table tr.brsprech-autosaved .brsprech-edit-save { color: var(--color-success); }
+
+/* Kalender-Overlay am Editor des Nextcloud-Calendar angelehnt (eigene Styles, keine OCA\Calendar-Assets) */
+#brsprechstundenbuch-app .brsprech-kalender-dialog { max-width: 600px; width: 92%; padding: 0; overflow: hidden; }
+#brsprechstundenbuch-app .brsprech-kalender-form { min-width: min(540px, 88vw); padding: 0 20px 18px; }
+#brsprechstundenbuch-app .brsprech-kalender-kopf { display: flex; align-items: center; gap: .5rem; margin: 0 -20px 14px; padding: 10px 14px; border-bottom: 1px solid var(--color-border); }
+#brsprechstundenbuch-app .brsprech-kalender-farbpunkt { flex: none; width: 16px; height: 16px; border-radius: 50%; background: var(--color-primary-element); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.2); }
+#brsprechstundenbuch-app .brsprech-kalender-auswahl-wrap { position: relative; flex: 1; display: flex; align-items: center; }
+#brsprechstundenbuch-app .brsprech-kalender-auswahl-wrap::after { content: "▾"; position: absolute; right: 8px; pointer-events: none; color: var(--color-text-maxcontrast); }
+#brsprechstundenbuch-app .brsprech-kalender-auswahl-wrap select { flex: 1; appearance: none; border: none; background: transparent; font-weight: 600; font-size: 1.05rem; padding: 4px 24px 4px 4px; color: var(--color-main-text); cursor: pointer; }
+#brsprechstundenbuch-app .brsprech-kalender-auswahl-wrap select:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 1px; border-radius: var(--border-radius); }
+#brsprechstundenbuch-app .brsprech-kalender-close { margin-left: auto; width: 32px; height: 32px; padding: 0; border: none; background: transparent; cursor: pointer; border-radius: 50%; }
+#brsprechstundenbuch-app .brsprech-kalender-close:hover, #brsprechstundenbuch-app .brsprech-kalender-close:focus-visible { background: var(--color-background-hover); outline: 2px solid var(--color-primary); }
+#brsprechstundenbuch-app .brsprech-kalender-titel { width: 100%; box-sizing: border-box; font-size: 1.35rem; font-weight: 600; padding: 10px 12px; margin-bottom: 14px; border: 1px solid var(--color-border-dark); border-radius: var(--border-radius); background: var(--color-main-background); color: var(--color-main-text); }
+#brsprechstundenbuch-app .brsprech-kalender-titel:focus { border-color: var(--color-primary); outline: 2px solid var(--color-primary-element-light); }
+#brsprechstundenbuch-app .brsprech-kalender-zeile { display: flex; align-items: center; gap: .5rem; margin-bottom: .6rem; }
+#brsprechstundenbuch-app .brsprech-kalender-zeilenlabel { flex: none; width: 3rem; color: var(--color-text-maxcontrast); }
+#brsprechstundenbuch-app .brsprech-kalender-zeile input { flex: 1; min-width: 0; padding: 6px 8px; border: 1px solid var(--color-border-dark); border-radius: var(--border-radius); background: var(--color-main-background); color: var(--color-main-text); }
+#brsprechstundenbuch-app .brsprech-kalender-zeile input:focus { border-color: var(--color-primary); outline: 2px solid var(--color-primary-element-light); }
+#brsprechstundenbuch-app .brsprech-kalender-beschreibung { display: flex; align-items: flex-start; gap: .5rem; margin-top: .8rem; }
+#brsprechstundenbuch-app .brsprech-kalender-beschreibung .icon-list { margin-top: 8px; color: var(--color-text-maxcontrast); }
+#brsprechstundenbuch-app .brsprech-kalender-beschreibung textarea { flex: 1; padding: 8px 10px; border: 1px solid var(--color-border-dark); border-radius: var(--border-radius); background: var(--color-main-background); color: var(--color-main-text); }
+#brsprechstundenbuch-app .brsprech-kalender-beschreibung textarea:focus { border-color: var(--color-primary); outline: 2px solid var(--color-primary-element-light); }
+#brsprechstundenbuch-app .brsprech-kalender-aktionen { display: flex; justify-content: flex-end; gap: .5rem; margin: 1rem 0 0; }
+/* Trigger in der Eintrags-Zeile: kleines Kalender-Icon mit Tooltip */
+#brsprechstundenbuch-app .brsprech-kalender-btn { display: inline-flex; align-items: center; border: none; background: transparent; cursor: pointer; padding: 2px 4px; border-radius: var(--border-radius); color: var(--color-main-text); }
+#brsprechstundenbuch-app .brsprech-kalender-icon { display: block; }
+#brsprechstundenbuch-app .brsprech-kalender-btn:hover, #brsprechstundenbuch-app .brsprech-kalender-btn:focus-visible { background: var(--color-background-hover); outline: 2px solid var(--color-primary); }
