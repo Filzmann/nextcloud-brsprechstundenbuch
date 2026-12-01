@@ -1,0 +1,4 @@
+id	kategorie	zielgruppe	datei	beschreibung	synthetische_daten
+hauptansicht	hauptansicht	nutzer	screenshots/hauptansicht.png	Hauptansicht von BR-Sprechstundenbuch mit synthetischen Demo-Daten	ja
+bedienung	bedienung	nutzer	screenshots/bedienung.png	Kernbedienung von BR-Sprechstundenbuch mit synthetischen Demo-Daten	ja
+admin	admin	admin	screenshots/admin.png	Admin-Bereich von BR-Sprechstundenbuch mit synthetischen Demo-Daten	ja

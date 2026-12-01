@@ -46,5 +46,6 @@ FLZ_BROWSER_FLOW="$PWD/tests/js/browser-ddev-smoke.mjs" \
 - [Architektur](docs/architecture.md)
 - [Lokalisierungsinventar](docs/l10n-inventory.md)
 - [Manuelle Abnahme](docs/manual-acceptance.md)
+- [Handbuch](docs/manual/HANDBUCH.md)
 - [Offene Arbeit](ROADMAP.md)
 - [Änderungen](CHANGELOG.md)
