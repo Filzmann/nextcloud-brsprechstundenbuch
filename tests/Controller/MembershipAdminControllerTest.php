@@ -1,0 +1,143 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OCP
+{
+    interface IRequest
+    {
+        public function getParam(string $key, mixed $default = null): mixed;
+    }
+    interface IUser
+    {
+        public function getUID(): string;
+    }
+    interface IUserSession
+    {
+        public function getUser(): ?IUser;
+    }
+    interface IGroupManager
+    {
+        public function isAdmin(string $uid): bool;
+        public function groupExists(string $gid): bool;
+    }
+    interface IURLGenerator
+    {
+        public function linkToRoute(string $routeName, array $arguments = []): string;
+    }
+}
+
+namespace OCP\AppFramework\Http
+{
+    class RedirectResponse
+    {
+        public function __construct(private string $url)
+        {
+        }
+        public function getRedirectURL(): string
+        {
+            return $this->url;
+        }
+    }
+}
+
+namespace
+{
+    require_once dirname(__DIR__) . '/bootstrap.php';
+
+    use OCA\BrSprechstundenbuch\Controller\MembershipAdminController;
+    use OCA\BrSprechstundenbuch\Service\MembershipSettings;
+    use OCA\BrSprechstundenbuch\Tests\Support\FakeAppConfig;
+    use OCA\BrSprechstundenbuch\Tests\Support\InMemorySprechstundenStore;
+
+    $groups = new class implements \OCP\IGroupManager
+    {
+        public function isAdmin(string $uid): bool
+        {
+            return $uid === 'technical-admin';
+        }
+        public function groupExists(string $gid): bool
+        {
+            return $gid === 'gremium';
+        }
+    };
+    $url = new class implements \OCP\IURLGenerator
+    {
+        public function linkToRoute(string $routeName, array $arguments = []): string
+        {
+            return '/' . $routeName . '?' . http_build_query($arguments);
+        }
+    };
+    $config = new FakeAppConfig();
+    $settings = new MembershipSettings($config, $groups, new InMemorySprechstundenStore());
+    $controller = static function (?string $uid, mixed $group) use ($groups, $url, $settings): MembershipAdminController
+    {
+        $request = new class($group) implements \OCP\IRequest
+        {
+            public function __construct(private mixed $group)
+            {
+            }
+            public function getParam(string $key, mixed $default = null): mixed
+            {
+                return $key === 'member_group_id' ? $this->group : $default;
+            }
+        };
+        $session = new class($uid) implements \OCP\IUserSession
+        {
+            public function __construct(private ?string $uid)
+            {
+            }
+            public function getUser(): ?\OCP\IUser
+            {
+                return $this->uid === null ? null : new class($this->uid) implements \OCP\IUser
+                {
+                    public function __construct(private string $uid)
+                    {
+                    }
+                    public function getUID(): string
+                    {
+                        return $this->uid;
+                    }
+                };
+            }
+        };
+        return new MembershipAdminController($request, $session, $groups, $settings, $url);
+    };
+    foreach ([[null, 401], ['member', 403]] as [$uid, $status])
+    {
+        if ($controller($uid, 'gremium')->save()->getStatus() !== $status || $config->values !== [])
+        {
+            throw new RuntimeException('Anonyme und Nicht-Admins dürfen die native Gruppenwahl nicht verändern.');
+        }
+    }
+    $saved = $controller('technical-admin', 'gremium')->save();
+    if (!$saved instanceof \OCP\AppFramework\Http\RedirectResponse || $settings->state()['active_group_id'] !== 'gremium')
+    {
+        throw new RuntimeException('Technische Admins müssen die Gruppe ohne fachlichen Mitgliedszugriff konfigurieren können.');
+    }
+    if (!str_contains($saved->getRedirectURL(), 'section=brsprechstundenbuch') || !str_contains($saved->getRedirectURL(), 'membership_status=saved'))
+    {
+        throw new RuntimeException('Speichern muss in die eigene native Adminsektion zurückführen.');
+    }
+    $before = $config->values;
+    foreach (['missing', [], null] as $invalid)
+    {
+        $result = $controller('technical-admin', $invalid)->save();
+        if (!str_contains($result->getRedirectURL(), 'membership_status=invalid') || $config->values !== $before)
+        {
+            throw new RuntimeException('Ungültige Gruppenwahl muss ohne Konfigurationsänderung zurückgemeldet werden.');
+        }
+    }
+    $method = new ReflectionMethod(MembershipAdminController::class, 'save');
+    foreach ($method->getAttributes() as $attribute)
+    {
+        if (in_array($attribute->getName(), [
+            'OCP\\AppFramework\\Http\\Attribute\\NoAdminRequired',
+            'OCP\\AppFramework\\Http\\Attribute\\NoCSRFRequired',
+        ], true))
+        {
+            throw new RuntimeException('Gruppenkonfiguration darf keine Admin-/CSRF-Ausnahme erhalten.');
+        }
+    }
+    echo "MembershipAdminControllerTest: OK\n";
+}

@@ -9,15 +9,28 @@ diese Datei, `.agents/skills/work-in-nextcloud-app/SKILL.md`, bei
 Verhaltensänderungen zusätzlich `.agents/skills/test-driven-change/SKILL.md`,
 und `git status --short` vollständig zu lesen.
 
-Architekturwahl (ADR 0001): eigenständige Nextcloud-Laufzeit-App (Kategorie B)
-mit begründeter Abhängigkeit zu einer anderen Nextcloud-App — BR-Rollen werden
-read-only über den öffentlichen V1-Vertrag von `flz_permission_matrix`
-(`BrRoleSnapshotService`, fail-closed ohne Provider) aufgelöst, Privacy-Provider
-über die Event-Verträge von `flz_data_protection`. Es gibt keine
-LocalBase-Abhängigkeit und keine gebundelte Bibliothek. Fehlende, deaktivierte
-oder inkompatible Provider bleiben sichtbar und erteilen keine Rechte. Direkte
-Fremdtabellen-, private AppConfig-, interne Klassen-, Controller-, Asset- oder
-Dateipfadzugriffe anderer Apps sind verboten.
+Architekturwahl (ADR 0001): eigenständige Nextcloud-Laufzeit-App (Kategorie B).
+Die technische Nextcloud-Administration wählt ausdrücklich eine vorhandene native
+Gremiengruppe in der app-eigenen Administration. Ohne gültige Gruppenwahl bleiben
+Fachzugriff und Retention gesperrt; native Administration allein erteilt keine
+Fachrechte. Die Berechtigungsmatrix ist ausschließlich optionaler Consumer des
+öffentlichen PermissionProvider-Vertrags und niemals Rollenquelle oder
+Installationsvoraussetzung. Privacy-Provider verwenden die optionalen
+Event-Verträge von `flz_data_protection`. Keine LocalBase-Abhängigkeit, keine
+gebundelte Bibliothek und keine Zugriffe auf interne Fremdapp-Daten.
+
+Änderung oder Löschung der gewählten Gruppe hält automatische Aufbewahrungsaktionen
+dauerhaft an und zeigt einen Hinweis. Bestehende Amtszeitmarker bleiben unverändert;
+erneutes Speichern oder Neuanlegen derselben Gruppenkennung hebt die Pause nicht
+auf. Auch Erstkonfiguration mit bestehenden Fachdaten pausiert. Das geprüfte
+Wiederaufnahmeverfahren ist vor einer Freigabe gesondert festzulegen.
+
+Im aktuellen Entwicklungsstand bleibt automatische Retention für die neue lokale
+Gruppenkonfiguration grundsätzlich pausiert, auch bei Erstkonfiguration ohne
+Fachdaten. Der requestlokale AppConfig-Cache und die fehlende gemeinsame
+Synchronisierung von Gruppenwechsel und Löschung verhindern einen belastbaren
+Parallelitätsnachweis. Das ist ein Storeblocker und keine neue Aufbewahrungsfrist;
+Fachzugriff und ausdrücklich erlaubte manuelle Löschung bleiben davon getrennt.
 
 ## Fach- und Sicherheitsvertrag
 
@@ -30,7 +43,7 @@ Dateipfadzugriffe anderer Apps sind verboten.
 - Sprechstundenberichte dienen ausschließlich den Protokollen der folgenden
   BR-Sitzung.
 - Controller bleiben dünn. Autorisierung erfolgt serverseitig vor jedem Lesen
-  und Schreiben (BR-Mitgliedschaft fail-closed über flz_permission_matrix V1).
+  und Schreiben (Mitgliedschaft in der app-lokal gewählten nativen Gruppe).
   Schreibende Requests bleiben CSRF-geschützt; Navigation erteilt keine Rechte.
 - Rechtsgrundlage entschieden (28.11.2026): Art. 6 Abs. 1 lit. c DSGVO (BetrVG);
   Retention: Löschung 1 Jahr nach Amtszeitende. Betroffenenrechte und Backup

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OCA\BrSprechstundenbuch\AppInfo;
 
 use OCA\BrSprechstundenbuch\Listener\StandaloneNavigationListener;
+use OCA\BrSprechstundenbuch\Listener\MembershipGroupDeletedListener;
 use OCA\BrSprechstundenbuch\Permission\BrSprechstundenbuchPermissionProviderListener;
 use OCA\BrSprechstundenbuch\Privacy\BrSprechstundenbuchPersonalDataProviderListener;
 use OCA\BrSprechstundenbuch\Privacy\BrSprechstundenbuchProcessingMetadataProviderListener;
@@ -20,20 +21,29 @@ use OCP\AppFramework\Bootstrap\IBootstrap;
 use OCP\AppFramework\Bootstrap\IBootContext;
 use OCP\AppFramework\Bootstrap\IRegistrationContext;
 use OCP\Navigation\Events\LoadAdditionalEntriesEvent;
+use OCP\Group\Events\GroupDeletedEvent;
 
-final class Application extends App implements IBootstrap {
+final class Application extends App implements IBootstrap
+{
     public const APP_ID = 'brsprechstundenbuch';
 
-    public function __construct(array $urlParams = []) { parent::__construct(self::APP_ID, $urlParams); }
+    public function __construct(array $urlParams = [])
+    {
+        parent::__construct(self::APP_ID, $urlParams);
+    }
 
-    public function register(IRegistrationContext $context): void {
+    public function register(IRegistrationContext $context): void
+    {
         $context->registerServiceAlias(SprechstundenStore::class, DbSprechstundenStore::class);
         $context->registerServiceAlias(AnhangStorage::class, AppDataAnhangStorage::class);
         $context->registerEventListener(LoadAdditionalEntriesEvent::class, StandaloneNavigationListener::class);
+        $context->registerEventListener(GroupDeletedEvent::class, MembershipGroupDeletedListener::class);
         $context->registerEventListener(RegisterProcessingMetadataProvidersEvent::class, BrSprechstundenbuchProcessingMetadataProviderListener::class);
         $context->registerEventListener(RegisterPersonalDataProvidersEvent::class, BrSprechstundenbuchPersonalDataProviderListener::class);
         $context->registerEventListener(RegisterPermissionProvidersEvent::class, BrSprechstundenbuchPermissionProviderListener::class);
     }
 
-    public function boot(IBootContext $context): void {}
+    public function boot(IBootContext $context): void
+    {
+    }
 }

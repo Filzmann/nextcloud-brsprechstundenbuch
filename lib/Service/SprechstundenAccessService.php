@@ -6,7 +6,7 @@ namespace OCA\BrSprechstundenbuch\Service;
 
 use OCP\IGroupManager;
 
-/** Serverseitige BR-Mitgliedschaft, fail-closed über flz_permission_matrix V1. */
+/** Serverseitige Mitgliedschaft der app-lokal gewählten nativen Nextcloud-Gruppe. */
 final class SprechstundenAccessService
 {
     public function __construct(
@@ -21,9 +21,14 @@ final class SprechstundenAccessService
         return $this->membershipState($uid) === 'member';
     }
 
+    public function retentionAllowed(): bool
+    {
+        return $this->roles->snapshot()?->allowsRetention() ?? false;
+    }
+
     /**
      * Tri-State für sicherheitskritische Entscheidungen: 'unknown' bei fehlendem
-     * oder inkompatiblem Provider (fail-closed für Zugriff, fail-safe für Löschung).
+     * oder gelöschter Konfigurationsgruppe (Zugriff gesperrt, Löschung angehalten).
      */
     public function membershipState(string $uid): string
     {

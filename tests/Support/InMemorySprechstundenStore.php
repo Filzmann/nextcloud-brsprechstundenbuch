@@ -12,6 +12,54 @@ final class InMemorySprechstundenStore implements SprechstundenStore {
     public array $rows = [];
     private int $nextId = 1;
 
+    /** @var null|callable Testet Änderungen zwischen Vorprüfung und Sperrerwerb. */
+    public $beforeLock = null;
+    /** @var null|callable Simuliert einen nächsten Schreiber nach Sperrfreigabe. */
+    public $afterRollback = null;
+    public bool $failCommit = false;
+    public bool $failDelete = false;
+
+    public function withSprechstundeLock(int $id, callable $operation, ?callable $onFailure = null): mixed
+    {
+        if ($this->beforeLock !== null)
+        {
+            $before = $this->beforeLock;
+            $this->beforeLock = null;
+            $before($id);
+        }
+        $state = [$this->rows, $this->entries, $this->editors, $this->faelle, $this->anhaenge, $this->nextAnhangId];
+        try
+        {
+            $result = $operation();
+            if ($this->failCommit)
+            {
+                throw new \RuntimeException('Synthetic commit failure.');
+            }
+            return $result;
+        }
+        catch (\Throwable $error)
+        {
+            try
+            {
+                if ($onFailure !== null)
+                {
+                    $onFailure();
+                }
+            }
+            finally
+            {
+                [$this->rows, $this->entries, $this->editors, $this->faelle, $this->anhaenge, $this->nextAnhangId] = $state;
+            }
+            if ($this->afterRollback !== null)
+            {
+                $after = $this->afterRollback;
+                $this->afterRollback = null;
+                $after();
+            }
+            throw $error;
+        }
+    }
+
     public function insert(array $row): array {
         $row['id'] = $this->nextId++;
         $this->rows[$row['id']] = $row;
@@ -297,6 +345,10 @@ final class InMemorySprechstundenStore implements SprechstundenStore {
 
     public function deleteSprechstunde(int $id): bool
     {
+        if ($this->failDelete)
+        {
+            throw new \RuntimeException('Synthetic delete failure.');
+        }
         if (!isset($this->rows[$id])) return false;
         unset($this->rows[$id]);
         foreach ($this->listAnhangIdsForSprechstunde($id) as $anhangId)

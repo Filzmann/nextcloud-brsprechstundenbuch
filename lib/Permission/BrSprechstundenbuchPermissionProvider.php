@@ -14,8 +14,8 @@ use OCP\IL10N;
 
 /**
  * Projiziert die fachlichen Rechte des BR-Sprechstundenbuchs in die
- * Berechtigungsmatrix. fail-closed: ohne gültigen BR-Rollenvertrag
- * (flz_permission_matrix V1) werden keine Rechte ausgewiesen.
+ * Berechtigungsmatrix. Die app-eigene native Gruppenwahl bleibt Rechtequelle;
+ * objektbezogene Bearbeitereinladungen sind im V1-Vertrag nicht darstellbar.
  */
 final class BrSprechstundenbuchPermissionProvider implements PermissionProvider
 {
@@ -42,8 +42,8 @@ final class BrSprechstundenbuchPermissionProvider implements PermissionProvider
         $memberId = $snapshot?->memberGroupId();
         if ($snapshot === null || !is_string($memberId) || $memberId === '')
         {
-            return new PermissionProviderResult([], false, [
-                $this->t('Der kanonische BR-Rollenvertrag (flz_permission_matrix V1) ist nicht gültig verfügbar; das BR-Sprechstundenbuch verweigert fachliche Rechte.'),
+            return new PermissionProviderResult($this->administrationRules(), false, [
+                $this->t('Keine gültige app-lokale Gremiengruppe konfiguriert; fachliche Rechte bleiben gesperrt.'),
             ]);
         }
         $member = PermissionCondition::group($memberId);
@@ -60,7 +60,7 @@ final class BrSprechstundenbuchPermissionProvider implements PermissionProvider
             $this->rule(
                 $this->t('Sprechstundenbuch'),
                 $this->t('Eigene Sprechstunde'),
-                $this->t('Einträge und Einzelfälle in der eigenen Sprechstunde oder als eingeladener Bearbeiter anlegen und bearbeiten'),
+                $this->t('Einträge und Einzelfälle in der eigenen Sprechstunde anlegen und bearbeiten'),
                 'brsprechstundenbuch.sprechstunde.write-own',
                 $this->t('Eigene Sprechstunde bearbeiten'),
                 'own-sprechstunden',
@@ -75,6 +75,16 @@ final class BrSprechstundenbuchPermissionProvider implements PermissionProvider
                 'own-sprechstunden',
                 PermissionCondition::all([$member, PermissionCondition::self()]),
             ),
+        ];
+        return new PermissionProviderResult(array_merge($rules, $this->administrationRules()), false, [
+            $this->t('Objektbezogene Bearbeitereinladungen sind in dieser Rechteprojektion nicht darstellbar; die App prüft sie serverseitig.'),
+        ]);
+    }
+
+    /** @return list<PermissionRule> */
+    private function administrationRules(): array
+    {
+        return [
             $this->rule(
                 $this->t('Administration'),
                 $this->t('Bereichskonfiguration'),
@@ -84,8 +94,16 @@ final class BrSprechstundenbuchPermissionProvider implements PermissionProvider
                 'app-settings',
                 PermissionCondition::nextcloudAdmin(),
             ),
+            $this->rule(
+                $this->t('Administration'),
+                $this->t('Gremiengruppe'),
+                $this->t('Die app-lokale Nextcloud-Gruppe konfigurieren; dies gewährt keinen fachlichen Vollzugriff'),
+                'brsprechstundenbuch.membership.configure',
+                $this->t('Gremiengruppe konfigurieren'),
+                'app-settings',
+                PermissionCondition::nextcloudAdmin(),
+            ),
         ];
-        return new PermissionProviderResult($rules, true, []);
     }
 
     private function rule(string $type, string $name, string $detail, string $key, string $label, string $scope, PermissionCondition $condition): PermissionRule

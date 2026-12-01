@@ -1,6 +1,7 @@
 OC.L10N.register(
     "brsprechstundenbuch",
     {
+  "Der Anhang konnte nach einem Speicherfehler nicht bereinigt werden.": "The attachment could not be cleaned up after a storage failure.",
   "(geteilt)": "(shared)",
   "+ Eintrag erfassen": "+ Record entry",
   "+ Einzelfall anlegen": "+ Add individual case",
@@ -110,6 +111,7 @@ OC.L10N.register(
   "Dokument konnte nicht entfernt werden.": "The document could not be removed.",
   "Dokument konnte nicht hochgeladen werden.": "The document could not be uploaded.",
   "Dokumentation von BR-Sprechstunden: Post, Telefon, E-Mail, Fax, Kopano, Besuche und TODOs mit Aktion/Ablage, Einzelfällen und Sprechstundenberichten.": "Documentation of BR consultation hours: mail, phone, e-mail, fax, Kopano, visits and TODOs with action/filing, individual cases and consultation reports.",
+  "Dokumentation von BR-Sprechstunden: Anliegen, Aktionen, Ablage und Einzelfälle.": "Documentation of BR consultation hours: concerns, actions, records and individual cases.",
   "Doppelter Bereichs-Key.": "Duplicate area key.",
   "E-Mail": "E-mail",
   "Eigene Sprechstunde": "Own consultation hour",
@@ -253,6 +255,23 @@ OC.L10N.register(
   "{size} KB": "{size} KB",
   "Änderung speichern": "Save change",
   "Öffnen": "Open",
-  "Übergeben an": "Hand over to"
+  "Übergeben an": "Hand over to",
+  "Aufbewahrung angehalten": "Retention paused",
+  "Bitte eine vorhandene Nextcloud-Gruppe auswählen.": "Please select an existing Nextcloud group.",
+  "Die Gremiengruppe wurde geändert oder gelöscht, oder es bestehen Daten aus einer früheren Konfiguration. Automatische Löschung und Amtszeitmarker bleiben unverändert. Eine Wiederaufnahme benötigt ein ausdrücklich geprüftes Verfahren.": "The committee group was changed or deleted, or data exists from a previous configuration. Automatic deletion and term-end markers remain unchanged. Resuming requires an explicitly reviewed procedure.",
+  "Die Gruppe wird in der Nextcloud-Benutzerverwaltung gepflegt. Ein Wechsel hält die automatische Aufbewahrung dauerhaft an; erneutes Speichern hebt diese Pause nicht auf.": "The group is managed in Nextcloud user administration. Changing it pauses automatic retention permanently; saving again does not resume it.",
+  "Die app-lokale Nextcloud-Gruppe konfigurieren; dies gewährt keinen fachlichen Vollzugriff": "Configure the app-local Nextcloud group; this does not grant full access to consultation data",
+  "Eine vorhandene Nextcloud-Gruppe bestimmt den fachlichen Zugriff. Die Berechtigungsmatrix ist optional. Technische Administration allein gewährt keinen Zugriff auf die Sprechstunden.": "An existing Nextcloud group determines access to consultation data. The permission matrix is optional. Technical administration alone does not grant access to consultations.",
+  "Einträge und Einzelfälle in der eigenen Sprechstunde anlegen und bearbeiten": "Create and edit entries and individual cases in one's own consultation",
+  "Gremiengruppe": "Committee group",
+  "Gremiengruppe gespeichert.": "Committee group saved.",
+  "Gremiengruppe konfigurieren": "Configure committee group",
+  "Gremiengruppe speichern": "Save committee group",
+  "Keine gültige app-lokale Gremiengruppe konfiguriert; fachliche Rechte bleiben gesperrt.": "No valid app-local committee group is configured; access to consultation data remains denied.",
+  "Kennung der Nextcloud-Gruppe": "Nextcloud group ID",
+  "Noch keine Gremiengruppe konfiguriert. Bis zur Auswahl einer vorhandenen Gruppe bleiben Zugriff und automatische Aufbewahrung gesperrt.": "No committee group is configured yet. Access and automatic retention remain disabled until an existing group is selected.",
+  "Objektbezogene Bearbeitereinladungen sind in dieser Rechteprojektion nicht darstellbar; die App prüft sie serverseitig.": "Per-consultation editor invitations cannot be represented in this permission projection; the app checks them on the server.",
+  "Nur Nextcloud-Admins dürfen die Gremiengruppe ändern.": "Only Nextcloud administrators may change the committee group.",
+  "Automatische Aufbewahrung ist bis zur geprüften Synchronisierung mit Gruppenänderungen ausgesetzt. Amtszeitmarker und Fachdaten bleiben unverändert. Ein geprüftes Wiederaufnahmeverfahren steht noch aus.": "Automatic retention is suspended until synchronization with group changes has been verified. Term-end markers and application data remain unchanged. A verified resumption procedure is still pending."
 }
 );

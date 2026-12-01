@@ -15,8 +15,8 @@ use Psr\Log\LoggerInterface;
  * Ende der BR-Amtszeit. Das Amtszeitende wird als Ende der Mitgliedschaft in
  * der BR-Mitgliedergruppe erkannt und als Marker in der AppConfig abgelegt;
  * nach Ablauf von 1 Jahr werden alle Sprechstunden samt Einträgen und Fällen
- * des Mitglieds gelöscht. Bei unklarem Provider-Stand ('unknown') wird nie
- * gelöscht (fail-safe).
+ * des Mitglieds gelöscht. Bei unklarer nativer Gruppenwahl ('unknown') oder
+ * angehaltener Konfiguration wird nie gelöscht (fail-safe).
  */
 final class RetentionService
 {
@@ -29,6 +29,7 @@ final class RetentionService
         private IAppConfig $config,
         private ITimeFactory $time,
         private LoggerInterface $logger,
+        private AnhangLifecycleService $anhaenge,
     )
     {
     }
@@ -36,6 +37,10 @@ final class RetentionService
     /** @return array{marked: list<string>, deleted: list<string>} */
     public function run(): array
     {
+        if (!$this->access->retentionAllowed())
+        {
+            return ['marked' => [], 'deleted' => []];
+        }
         $now = $this->time->getTime();
         $marked = [];
         $deleted = [];
@@ -64,7 +69,7 @@ final class RetentionService
             }
             if ($now >= (int)$marker + self::RETENTION_SECONDS)
             {
-                $count = $this->store->deleteForMember($uid);
+                $count = $this->anhaenge->deleteForMember($uid);
                 $this->config->deleteKey(Application::APP_ID, $key);
                 $deleted[] = $uid;
                 $this->logger->info('Retention: Daten eines ehemaligen BR-Mitglieds nach Amtszeitende + 1 Jahr gelöscht.', [

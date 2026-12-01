@@ -21,13 +21,13 @@ namespace {
     use OCA\BrSprechstundenbuch\Tests\Support\FakeAppConfig;
     use OCA\BrSprechstundenbuch\Tests\Support\InMemoryAnhangStorage;
     use OCA\BrSprechstundenbuch\Tests\Support\InMemorySprechstundenStore;
-    use OCA\FlzPermissionMatrix\PublicApi\V1\BrRoleSnapshot;
+    use OCA\BrSprechstundenbuch\Service\BrMembershipSnapshot;
     use OCP\IGroupManager;
 
-    $gatewayWith = static function (?BrRoleSnapshot $snapshot): BrRoleGateway {
+    $gatewayWith = static function (?BrMembershipSnapshot $snapshot): BrRoleGateway {
         return new class($snapshot) extends BrRoleGateway {
-            public function __construct(private ?BrRoleSnapshot $snapshot) {}
-            public function snapshot(): ?BrRoleSnapshot { return $this->snapshot; }
+            public function __construct(private ?BrMembershipSnapshot $snapshot) {}
+            public function snapshot(): ?BrMembershipSnapshot { return $this->snapshot; }
         };
     };
     $groupsWith = static function (array $memberships): IGroupManager {
@@ -38,12 +38,12 @@ namespace {
             }
         };
     };
-    $validSnapshot = new BrRoleSnapshot(true, 1, 1, 'br-mitglieder', 'br-vorsitz', 'br-stellv');
+    $validSnapshot = new BrMembershipSnapshot('br-mitglieder');
     $memberships = [['alice', 'br-mitglieder'], ['bob', 'br-mitglieder'], ['carol', 'br-mitglieder']];
 
     $setup = static function (InMemorySprechstundenStore $store, InMemoryAnhangStorage $storage) use ($gatewayWith, $groupsWith, $validSnapshot, $memberships): array {
         $access = new SprechstundenAccessService($gatewayWith($validSnapshot), $groupsWith($memberships));
-        $sprechstunden = new SprechstundenService($access, $store, new BereichsKonfigurationService(new FakeAppConfig(), new InMemorySprechstundenStore()));
+        $sprechstunden = new SprechstundenService($access, $store, new BereichsKonfigurationService(new FakeAppConfig(), new InMemorySprechstundenStore()), new \OCA\BrSprechstundenbuch\Service\AnhangLifecycleService($store, $storage));
         return [new AnhangService($access, $sprechstunden, $store, $storage), $sprechstunden];
     };
 
@@ -96,7 +96,7 @@ namespace {
 
     // Negativ: Nicht-Mitglied und Nicht-Bearbeiter dürfen nicht anhängen/lesen/löschen
     $svcNoMember = new SprechstundenAccessService($gatewayWith($validSnapshot), $groupsWith([]));
-    $sprechNo = new SprechstundenService($svcNoMember, $store, new BereichsKonfigurationService(new FakeAppConfig(), new InMemorySprechstundenStore()));
+    $sprechNo = new SprechstundenService($svcNoMember, $store, new BereichsKonfigurationService(new FakeAppConfig(), new InMemorySprechstundenStore()), new \OCA\BrSprechstundenbuch\Service\AnhangLifecycleService($store, $storage));
     $anhangNo = new AnhangService($svcNoMember, $sprechNo, $store, $storage);
     try {
         $anhangNo->addAnhang('mallory', $eintragId, 'x.txt', 'text/plain', 'x');
@@ -149,10 +149,147 @@ namespace {
     } catch (InvalidArgumentException) {
     }
 
+    // Auch ein früheres Uploadfragment ohne Metadaten gehört zum Eintrag.
+    $storage->files['anhaenge/' . $eintragId . '/999-fragment.txt'] = 'synthetic fragment';
     // Kaskade: Löschen der Sprechstunde entfernt Anhang-Metadaten
     $sprechstunden->delete('alice', $spId);
     if ($store->listAnhaengeForEintrag($eintragId) !== []) {
         throw new RuntimeException('Anhänge müssen kaskadierend gelöscht werden.');
+    }
+    if ($storage->files !== []) {
+        throw new RuntimeException('Gesamtlöschung muss auch alle Anhang-Binärdateien entfernen.');
+    }
+
+    // Ein Ablagefehler erhält sämtliche Metadaten; erneutes Löschen darf
+    // bereits entfernte Dateien überspringen, ohne fremde Dateien zu berühren.
+    $failureStore = new InMemorySprechstundenStore();
+    $failureStorage = new InMemoryAnhangStorage();
+    [$failureAttachments, $failureAppointments] = $setup($failureStore, $failureStorage);
+    $failureId = (int)$failureAppointments->create('alice', '2026-11-30')['id'];
+    $failureEntry = (int)$failureAppointments->addEntry('alice', $failureId, ['bereich' => 'post'])['id'];
+    $first = $failureAttachments->addAnhang('alice', $failureEntry, 'first.txt', 'text/plain', 'first');
+    $second = $failureAttachments->addAnhang('alice', $failureEntry, 'second.txt', 'text/plain', 'second');
+    $failureStorage->files['anhaenge/999/999-foreign.txt'] = 'foreign';
+    $failureStorage->failDeletePath = AnhangService::storagePath($failureEntry, (int)$second['id'], 'second.txt');
+    try
+    {
+        $failureAppointments->delete('alice', $failureId);
+        throw new RuntimeException('Ablagefehler muss die Gesamtlöschung abbrechen.');
+    }
+    catch (RuntimeException $error)
+    {
+        if ($error->getMessage() !== 'Synthetic storage deletion failed.')
+        {
+            throw $error;
+        }
+    }
+    if ($failureStore->getById($failureId) === null || count($failureStore->listAnhaengeForEintrag($failureEntry)) !== 2)
+    {
+        throw new RuntimeException('Fehlgeschlagene Löschung muss wiederauffindbare Metadaten erhalten.');
+    }
+    $failureStorage->failDeletePath = null;
+    $failureAppointments->delete('alice', $failureId);
+    if ($failureStorage->files !== ['anhaenge/999/999-foreign.txt' => 'foreign'])
+    {
+        throw new RuntimeException('Erneute Löschung muss eigene Dateien vollständig und ausschließlich entfernen.');
+    }
+    if ((new \OCA\BrSprechstundenbuch\Service\AnhangLifecycleService($failureStore, $failureStorage))->deleteSprechstunde($failureId))
+    {
+        throw new RuntimeException('Wiederholte Löschung darf keine gelöschte Sprechstunde behaupten.');
+    }
+
+    // Verschwindet die Sprechstunde vor dem Sperrerwerb eines Uploads,
+    // muss die erneute Rechte-/Existenzprüfung das Anlegen verhindern.
+    $raceId = (int)$failureAppointments->create('alice', '2026-12-01')['id'];
+    $raceEntry = (int)$failureAppointments->addEntry('alice', $raceId, ['bereich' => 'post'])['id'];
+    $failureStore->beforeLock = static function (int $id) use ($failureStore): void
+    {
+        $failureStore->deleteSprechstunde($id);
+    };
+    try
+    {
+        $failureAttachments->addAnhang('alice', $raceEntry, 'late.txt', 'text/plain', 'late');
+        throw new RuntimeException('Upload darf gelöschte Sprechstunde nicht wiederbeleben.');
+    }
+    catch (SprechstundenAccessDeniedException)
+    {
+    }
+    if ($failureStore->anhaenge !== [] || $failureStorage->files !== ['anhaenge/999/999-foreign.txt' => 'foreign'])
+    {
+        throw new RuntimeException('Verweigerter verspäteter Upload darf keine Datei oder Metadaten anlegen.');
+    }
+
+    // Nach Dateischreiben gescheiterter DB-Commit darf keine verwaiste Datei
+    // hinterlassen; die wiederholte Operation muss danach normal gelingen.
+    $commitStore = new InMemorySprechstundenStore();
+    $commitStorage = new InMemoryAnhangStorage();
+    [$commitAttachments, $commitAppointments] = $setup($commitStore, $commitStorage);
+    $commitId = (int)$commitAppointments->create('alice', '2026-11-30')['id'];
+    $commitEntry = (int)$commitAppointments->addEntry('alice', $commitId, ['bereich' => 'post'])['id'];
+    $commitStore->failCommit = true;
+    try
+    {
+        $commitAttachments->addAnhang('alice', $commitEntry, 'commit.txt', 'text/plain', 'synthetic');
+        throw new RuntimeException('Fehlgeschlagener Commit muss Upload ablehnen.');
+    }
+    catch (RuntimeException $error)
+    {
+        if ($error->getMessage() !== 'Synthetic commit failure.') throw $error;
+    }
+    if ($commitStore->anhaenge !== [] || $commitStorage->files !== [])
+    {
+        throw new RuntimeException('Fehlgeschlagener Commit darf weder Metadaten noch Binärdatei hinterlassen.');
+    }
+    $commitStore->failCommit = false;
+    $commitAttachments->addAnhang('alice', $commitEntry, 'commit.txt', 'text/plain', 'synthetic');
+    $commitStore->failDelete = true;
+    try
+    {
+        $commitAppointments->delete('alice', $commitId);
+        throw new RuntimeException('Fehlgeschlagene DB-Löschung muss sichtbar bleiben.');
+    }
+    catch (RuntimeException $error)
+    {
+        if ($error->getMessage() !== 'Synthetic delete failure.') throw $error;
+    }
+    if ($commitStore->getById($commitId) === null || count($commitStore->anhaenge) !== 1 || $commitStorage->files !== [])
+    {
+        throw new RuntimeException('DB-Fehler muss Metadaten des begonnenen Löschvorgangs wiederauffindbar halten.');
+    }
+    $commitStore->failDelete = false;
+    $commitAppointments->delete('alice', $commitId);
+    if ($commitStore->getById($commitId) !== null || $commitStore->anhaenge !== [])
+    {
+        throw new RuntimeException('Erneute Löschung muss nach DB-Fehler fortsetzen.');
+    }
+
+    // Nach Rollback kann SQLite eine ID erneut vergeben. Ein inzwischen
+    // erfolgreicher Upload darf nicht durch die alte Kompensation verschwinden.
+    $interleavedStore = new InMemorySprechstundenStore();
+    $interleavedStorage = new InMemoryAnhangStorage();
+    [$interleavedAttachments, $interleavedAppointments] = $setup($interleavedStore, $interleavedStorage);
+    $interleavedId = (int)$interleavedAppointments->create('alice', '2026-11-30')['id'];
+    $interleavedEntry = (int)$interleavedAppointments->addEntry('alice', $interleavedId, ['bereich' => 'post'])['id'];
+    $interleavedStore->failCommit = true;
+    $replacement = null;
+    $interleavedStore->afterRollback = static function () use ($interleavedStore, $interleavedAttachments, $interleavedEntry, &$replacement): void
+    {
+        $interleavedStore->failCommit = false;
+        $replacement = $interleavedAttachments->addAnhang('alice', $interleavedEntry, 'same.txt', 'text/plain', 'second committed upload');
+    };
+    try
+    {
+        $interleavedAttachments->addAnhang('alice', $interleavedEntry, 'same.txt', 'text/plain', 'first failed upload');
+        throw new RuntimeException('Erster Upload muss am Commit scheitern.');
+    }
+    catch (RuntimeException $error)
+    {
+        if ($error->getMessage() !== 'Synthetic commit failure.') throw $error;
+    }
+    if ($replacement === null || (int)$replacement['id'] !== 1
+        || $interleavedAttachments->getAnhang('alice', (int)$replacement['id'])['content'] !== 'second committed upload')
+    {
+        throw new RuntimeException('Kompensation darf einen nach Sperrfreigabe gespeicherten Upload nicht entfernen.');
     }
 
     echo "AnhangServiceTest: OK\n";

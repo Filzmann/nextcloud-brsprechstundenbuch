@@ -18,18 +18,18 @@ namespace {
     use OCA\BrSprechstundenbuch\Service\SprechstundenService;
     use OCA\BrSprechstundenbuch\Tests\Support\FakeAppConfig;
     use OCA\BrSprechstundenbuch\Tests\Support\InMemorySprechstundenStore;
-    use OCA\FlzPermissionMatrix\PublicApi\V1\BrRoleSnapshot;
+    use OCA\BrSprechstundenbuch\Service\BrMembershipSnapshot;
     use OCP\IGroupManager;
 
-    $validSnapshot = new BrRoleSnapshot(true, 1, 1, 'br-mitglieder', 'br-vorsitz', 'br-stellv');
+    $validSnapshot = new BrMembershipSnapshot('br-mitglieder');
     $gateway = new class($validSnapshot) extends BrRoleGateway {
-        public function __construct(private ?BrRoleSnapshot $snapshot) {}
-        public function snapshot(): ?BrRoleSnapshot { return $this->snapshot; }
+        public function __construct(private ?BrMembershipSnapshot $snapshot) {}
+        public function snapshot(): ?BrMembershipSnapshot { return $this->snapshot; }
     };
     $groups = new class implements IGroupManager {
         public function isInGroup($uid, $gid): bool { return in_array($uid, ['alice', 'bob'], true) && $gid === 'br-mitglieder'; }
     };
-    $service = new SprechstundenService(new SprechstundenAccessService($gateway, $groups), $store = new InMemorySprechstundenStore(), new BereichsKonfigurationService(new FakeAppConfig(), new InMemorySprechstundenStore()));
+    $service = new SprechstundenService(new SprechstundenAccessService($gateway, $groups), $store = new InMemorySprechstundenStore(), new BereichsKonfigurationService(new FakeAppConfig(), new InMemorySprechstundenStore()), new \OCA\BrSprechstundenbuch\Service\AnhangLifecycleService($store, new \OCA\BrSprechstundenbuch\Tests\Support\InMemoryAnhangStorage()));
     $sp = $service->create('alice', '2026-11-30');
     $spBob = $service->create('bob', '2026-12-05');
 
@@ -71,7 +71,7 @@ namespace {
     $groupsMallory = new class implements IGroupManager {
         public function isInGroup($uid, $gid): bool { return false; }
     };
-    $serviceMallory = new SprechstundenService(new SprechstundenAccessService($gateway, $groupsMallory), $store, new BereichsKonfigurationService(new FakeAppConfig(), new InMemorySprechstundenStore()));
+    $serviceMallory = new SprechstundenService(new SprechstundenAccessService($gateway, $groupsMallory), $store, new BereichsKonfigurationService(new FakeAppConfig(), new InMemorySprechstundenStore()), new \OCA\BrSprechstundenbuch\Service\AnhangLifecycleService($store, new \OCA\BrSprechstundenbuch\Tests\Support\InMemoryAnhangStorage()));
     foreach (['listFaelle', 'listAllFaelle'] as $method) {
         try {
             $method === 'listFaelle' ? $serviceMallory->listFaelle('mallory', (int)$sp['id']) : $serviceMallory->listAllFaelle('mallory');

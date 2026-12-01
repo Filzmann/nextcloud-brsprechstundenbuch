@@ -45,7 +45,10 @@ Der weitere fachliche Zielzustand ist in `README.md` und `ROADMAP.md` beschriebe
 - **Kalender**: Enthält ein Eintrag einen Termin, wird er per Overflow-Formular
   als VEVENT (RFC 5545, UTC, Escaping/Faltung) über die öffentliche OCP-Calendar-API
   (`IManager::getCalendarsForPrincipal` + `ICreateFromString::createFromString`)
-  in den persönlichen Kalender des ausführenden Nutzers eingetragen; die
+  in den ausdrücklich gewählten beschreibbaren Kalender des ausführenden Nutzers
+  eingetragen (ohne Auswahl: persönlicher Kalender, sonst erster beschreibbarer
+  Kalender). Ein fehlendes oder schreibgeschütztes Ziel wird abgewiesen, ohne auf
+  einen anderen Kalender auszuweichen; die
   Event-UID wird am Eintrag vermerkt (`kalender_event_uid`).
 - **Wichtige** Einträge sind markierbar.
 - Aus einem Eintrag kann **explizit** ein **Einzelfall** entstehen (niemals
@@ -59,16 +62,46 @@ Der weitere fachliche Zielzustand ist in `README.md` und `ROADMAP.md` beschriebe
 
 ## Runtime- und Navigationsvertrag
 
-- Kategorie B (eigenständige Nextcloud-Laufzeit-App) mit begründeter Abhängigkeit
-  zu einer anderen Nextcloud-App (ADR 0001): BR-Rollen werden read-only über den
-  öffentlichen V1-Vertrag von `flz_permission_matrix` (`BrRoleSnapshotService`)
-  aufgelöst, fail-closed ohne Provider; Privacy-Provider registrieren sich über
-  die Event-Verträge von `flz_data_protection`. Keine LocalBase-Abhängigkeit,
-  keine gebundelte Bibliothek.
-- Bewusst lokaler, OCP-only `StandaloneNavigationListener`
+- Kategorie B (eigenständige Nextcloud-Laufzeit-App, ADR 0001), ohne verpflichtende
+  Matrix- oder Suite-App. Die app-eigene AppConfig `membership_config` enthält
+  die ausdrücklich gewählte native Nextcloud-Gruppe und den Retention-Pausenstatus.
+  `MembershipSettings`, `BrRoleGateway` und `SprechstundenAccessService` verwenden
+  dieselbe Quelle. Keine automatische Gruppenerstellung, kein Default, keine
+  Übernahme aus fremder AppConfig. Die native Administration unter „Sprechstunden“
+  ist vor der ersten Gruppenwahl erreichbar; `POST /admin/mitgliedschaft` prüft
+  native Administration und bleibt CSRF-geschützt. Technische Administration
+  erteilt keinen Fachzugriff.
+- Fehlende oder beschädigte Gruppenwahl sperrt den Fachzugriff und jede
+  Retentionaktion. Änderung oder Löschung der Gruppe pausiert dauerhaft mit
+  sichtbarem Hinweis; ein nativer `GroupDeletedEvent` hält die Pause auch bei
+  sofortiger Neuanlage derselben Kennung fest. Erstkonfiguration mit vorhandenen
+  Fachdaten pausiert ebenfalls. Bestehende Amtszeitmarker bleiben unverändert;
+  erneutes Speichern hebt die Pause nicht auf. Das Wiederaufnahmeverfahren ist
+  noch offen. Das Entwicklungsprodukt benötigt bewusste app-lokale Erstkonfiguration;
+  vorhandene Daten-UIDs und Marker werden weder migriert noch automatisch umgedeutet.
+- Bis zur geprüften gemeinsamen Synchronisierung mit Konfigurationswechseln
+  bleibt automatische Retention für diese native Gruppenquelle grundsätzlich
+  ausgesetzt, einschließlich Erstkonfiguration. `MembershipSettings::state()`
+  projiziert auch einen bereits requestlokal gecachten `ready`-Wert als Pause
+  (`synchronization-required`). Eine zweite AppConfig-Instanz kann die Pause
+  deshalb nicht durch einen älteren Cache umgehen. Fachmitgliedschaften bleiben
+  davon getrennt nutzbar. Die Adminansicht zeigt die vorläufige Sicherheitspause.
+  Ein erneuter Read oder `IAppConfig::clearCache()` allein schließt die Lücke
+  zwischen Prüfung und destruktiver Aktion nicht. Der öffentliche
+  `ILockingProvider` kann plattformseitig ein Noop-Provider sein; ohne einen
+  belastbaren Synchronisierungsvertrag wird daraus keine Retentionsfreigabe
+  abgeleitet. Sichere Wiederaufnahme und Parallelitätsnachweis sind Storeblocker;
+  die fachlich entschiedene Frist wird durch diese Sicherheitspause nicht geändert.
+- Privacy- und PermissionProvider registrieren sich über die optionalen öffentlichen
+  Events von `flz_data_protection` und `flz_permission_matrix`. Deren Fehlen ändert
+  keine Fachrechte; es wird kein Fremdprovider für Rollen benötigt.
+- Bewusst lokaler `StandaloneNavigationListener`
   (LoadAdditionalEntriesEvent, Order 89) registriert den Menüeintrag
   „BR-Sprechstundenbuch“, solange OrgSuite nicht aktiv ist; keine statische
   `<navigations>`-Deklaration in `info.xml`. Navigation erteilt keine Rechte.
+  Die aktuelle Abfrage von `OC\CapabilitiesManager` ist eine private API und
+  bleibt ein Storeblocker. Der optionale öffentliche Gremien-Suite-Vertrag ist
+  vor einem Release zu entscheiden; fehlende Suite darf Standalone nicht blockieren.
 - Controller bleiben dünn: `PageController::index` liefert ein `TemplateResponse`
   mit allen Sprechstunden (absteigend), Bearbeiterlisten, `can_edit` je Eintrag
   des Nutzers und Slot-Vorgaben für heute; `ApiController` mappt Fachfehler auf
@@ -79,6 +112,25 @@ Der weitere fachliche Zielzustand ist in `README.md` und `ROADMAP.md` beschriebe
   AppData-Ablage (`AnhangStorage`/`AppDataAnhangStorage`, Pfade nur aus numerischen
   IDs + sanitiztem Namen); Kalender-Events über `CalendarGateway` (OCP Calendar
   Public API, persönlicher Kalender des Nutzers).
+- `AnhangLifecycleService` koordiniert manuelle Gesamt- und Retentionlöschung:
+  Die eigene Ablage jedes Eintrags wird einschließlich unindizierter
+  Uploadfragmente entfernt, bevor die DB-Kaskade die letzten Metadaten löscht.
+  Dateiablage und Datenbank bilden keine gemeinsame atomare Transaktion.
+  Bei Fehlern bleiben Metadaten und fälliger Retentionmarker für einen
+  wiederholbaren Löschversuch erhalten; bereits entfernte Dateien dürfen beim
+  Retry fehlen. Ablagefehler werden ausschließlich bei `NotFoundException`
+  als bereits fehlend behandelt; andere Fehler werden weitergegeben.
+  Uploads, Einzelanhang- und Gesamtlöschung sowie schreibende Eintrags-,
+  Einzelfall-, Einladungs- und Kalenderpfade teilen dieselbe DB-Zeilensperre
+  auf der Sprechstunde. Existenz und Schreibrecht werden nach dem Sperrerwerb
+  erneut geprüft. Bei Uploadfehlern läuft die Dateikompensation vor dem
+  Rollback und der Sperrfreigabe, damit eine danach erneut vergebene
+  Anhang-ID nicht von einer verspäteten Bereinigung betroffen ist. Eine
+  fehlgeschlagene Bereinigung wird als eigener Fehler sichtbar. Unklarer
+  Commit-Ausgang, physische Dateibereinigung und verschachtelte Transaktionen
+  benötigen einen echten DB-/AppData-Integrationsnachweis; eine verteilte
+  Atomaritätsgarantie wird nicht behauptet. Adapter-/Service-Tests belegen
+  Reihenfolge, kontrollierte Interleavings, Fehler und Retry.
 - Bereichskonfiguration (Admin, Einstellungen-Tab): AppConfig `bereichs_config`
   (JSON: `bereiche[{key,label}]` + `archivierte_labels`), Legacy-Key
   `active_bereiche` wird synchron gepflegt; CRUD inkl. Lösch-Verfahren
@@ -107,8 +159,10 @@ Der weitere fachliche Zielzustand ist in `README.md` und `ROADMAP.md` beschriebe
   (`sprechstundenbuch_eintraege`, `einzelfaelle`). Er enthält keine
   personenbezogenen Laufzeitdaten. Rechtsgrundlage (Art. 6 Abs. 1 lit. c DSGVO,
   BetrVG) und Retention (Amtszeitende + 1 Jahr) sind am 28.11.2026 entschieden.
-  Der tägliche `RetentionJob` verwendet den Verlust der BR-Mitgliedschaft als
-  Trigger; bei unklarem Rollenprovider löscht er nichts. Individuelle
+  Die Retentionslogik verwendet den Verlust der BR-Mitgliedschaft als Trigger.
+  Der tägliche `RetentionJob` ist für die neue native Gruppenquelle bis zum
+  Synchronisierungsnachweis jedoch grundsätzlich pausiert und verändert weder
+  Daten noch Amtszeitmarker. Individuelle
   Einschränkungs-/Löschanträge und Backup/Restore bleiben ausdrücklich
   `PRIVACY-DECISION-REQUIRED`.
 - `PersonalDataProvider` und `PermissionProvider` registrieren sich über die
@@ -116,16 +170,18 @@ Der weitere fachliche Zielzustand ist in `README.md` und `ROADMAP.md` beschriebe
   Die Auskunft umfasst eigene Sprechstunden-Metadaten mit Anzahlen; Freitext und
   Dokumentinhalte fehlen wegen möglichen Drittpersonenbezugs, der Status ist
   deshalb `partial`. Die Rechteprojektion beschreibt Lesen für alle BR-Mitglieder,
-  Schreiben für Ersteller/eingeladene Bearbeiter, Ersteller-only-Einladungen und
-  die technische Bereichskonfiguration. Lokale Provider- und Negativtests prüfen
+  Schreiben für Ersteller, Ersteller-only-Einladungen und die technische Bereichs-
+  und Gruppenkonfiguration. Objektbezogene Bearbeitereinladungen sind im aktuellen
+  V1-Bedingungsmodell nicht darstellbar; die Rechteprojektion bleibt deshalb
+  ausdrücklich partial. Die fachliche App prüft Einladungen unverändert serverseitig. Lokale Provider- und Negativtests prüfen
   diese Grenzen; die Auskunft behauptet keine vollständige Inhaltsabdeckung.
 - Es gibt keine SQL-, Reflection-, Datei-, AppConfig- oder Migrator-Fallbacks für
-  fehlende Provider; ein fehlender Provider ist ein gültiger Standalone-Zustand
-  und erteilt keine Rechte.
+  fehlende Provider; ein fehlender optionaler Consumer ist ein gültiger
+  Standalone-Zustand. Rechte stammen ausschließlich aus der app-eigenen Gruppenwahl.
 
 ## Cross-App-Grenzen
 
 - Keine direkten Zugriffe auf Tabellen, Controller, interne Klassen, Assets oder
-  Dateipfade anderer Apps. BR-Rollen ausschließlich über `flz_permission_matrix`
-  PublicApi V1. Aufnahme in den OrgSuite-BR-Bereich ist eine gesondert beauftragte
+  Dateipfade anderer Apps. Native Mitgliedschaft wird app-lokal aufgelöst;
+  die Berechtigungsmatrix kann ausschließlich die öffentliche Rechteprojektion konsumieren. Aufnahme in den OrgSuite-BR-Bereich ist eine gesondert beauftragte
   Cross-App-Änderung in orgsuite.

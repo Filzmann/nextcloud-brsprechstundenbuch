@@ -1,6 +1,7 @@
 OC.L10N.register(
     "brsprechstundenbuch",
     {
+  "Der Anhang konnte nach einem Speicherfehler nicht bereinigt werden.": "Der Anhang konnte nach einem Speicherfehler nicht bereinigt werden.",
   "(geteilt)": "(geteilt)",
   "+ Eintrag erfassen": "+ Eintrag erfassen",
   "+ Einzelfall anlegen": "+ Einzelfall anlegen",
@@ -110,6 +111,7 @@ OC.L10N.register(
   "Dokument konnte nicht entfernt werden.": "Dokument konnte nicht entfernt werden.",
   "Dokument konnte nicht hochgeladen werden.": "Dokument konnte nicht hochgeladen werden.",
   "Dokumentation von BR-Sprechstunden: Post, Telefon, E-Mail, Fax, Kopano, Besuche und TODOs mit Aktion/Ablage, Einzelfällen und Sprechstundenberichten.": "Dokumentation von BR-Sprechstunden: Post, Telefon, E-Mail, Fax, Kopano, Besuche und TODOs mit Aktion/Ablage, Einzelfällen und Sprechstundenberichten.",
+  "Dokumentation von BR-Sprechstunden: Anliegen, Aktionen, Ablage und Einzelfälle.": "Dokumentation von BR-Sprechstunden: Anliegen, Aktionen, Ablage und Einzelfälle.",
   "Doppelter Bereichs-Key.": "Doppelter Bereichs-Key.",
   "E-Mail": "E-Mail",
   "Eigene Sprechstunde": "Eigene Sprechstunde",
@@ -253,6 +255,23 @@ OC.L10N.register(
   "{size} KB": "{size} KB",
   "Änderung speichern": "Änderung speichern",
   "Öffnen": "Öffnen",
-  "Übergeben an": "Übergeben an"
+  "Übergeben an": "Übergeben an",
+  "Aufbewahrung angehalten": "Aufbewahrung angehalten",
+  "Bitte eine vorhandene Nextcloud-Gruppe auswählen.": "Bitte eine vorhandene Nextcloud-Gruppe auswählen.",
+  "Die Gremiengruppe wurde geändert oder gelöscht, oder es bestehen Daten aus einer früheren Konfiguration. Automatische Löschung und Amtszeitmarker bleiben unverändert. Eine Wiederaufnahme benötigt ein ausdrücklich geprüftes Verfahren.": "Die Gremiengruppe wurde geändert oder gelöscht, oder es bestehen Daten aus einer früheren Konfiguration. Automatische Löschung und Amtszeitmarker bleiben unverändert. Eine Wiederaufnahme benötigt ein ausdrücklich geprüftes Verfahren.",
+  "Die Gruppe wird in der Nextcloud-Benutzerverwaltung gepflegt. Ein Wechsel hält die automatische Aufbewahrung dauerhaft an; erneutes Speichern hebt diese Pause nicht auf.": "Die Gruppe wird in der Nextcloud-Benutzerverwaltung gepflegt. Ein Wechsel hält die automatische Aufbewahrung dauerhaft an; erneutes Speichern hebt diese Pause nicht auf.",
+  "Die app-lokale Nextcloud-Gruppe konfigurieren; dies gewährt keinen fachlichen Vollzugriff": "Die app-lokale Nextcloud-Gruppe konfigurieren; dies gewährt keinen fachlichen Vollzugriff",
+  "Eine vorhandene Nextcloud-Gruppe bestimmt den fachlichen Zugriff. Die Berechtigungsmatrix ist optional. Technische Administration allein gewährt keinen Zugriff auf die Sprechstunden.": "Eine vorhandene Nextcloud-Gruppe bestimmt den fachlichen Zugriff. Die Berechtigungsmatrix ist optional. Technische Administration allein gewährt keinen Zugriff auf die Sprechstunden.",
+  "Einträge und Einzelfälle in der eigenen Sprechstunde anlegen und bearbeiten": "Einträge und Einzelfälle in der eigenen Sprechstunde anlegen und bearbeiten",
+  "Gremiengruppe": "Gremiengruppe",
+  "Gremiengruppe gespeichert.": "Gremiengruppe gespeichert.",
+  "Gremiengruppe konfigurieren": "Gremiengruppe konfigurieren",
+  "Gremiengruppe speichern": "Gremiengruppe speichern",
+  "Keine gültige app-lokale Gremiengruppe konfiguriert; fachliche Rechte bleiben gesperrt.": "Keine gültige app-lokale Gremiengruppe konfiguriert; fachliche Rechte bleiben gesperrt.",
+  "Kennung der Nextcloud-Gruppe": "Kennung der Nextcloud-Gruppe",
+  "Noch keine Gremiengruppe konfiguriert. Bis zur Auswahl einer vorhandenen Gruppe bleiben Zugriff und automatische Aufbewahrung gesperrt.": "Noch keine Gremiengruppe konfiguriert. Bis zur Auswahl einer vorhandenen Gruppe bleiben Zugriff und automatische Aufbewahrung gesperrt.",
+  "Objektbezogene Bearbeitereinladungen sind in dieser Rechteprojektion nicht darstellbar; die App prüft sie serverseitig.": "Objektbezogene Bearbeitereinladungen sind in dieser Rechteprojektion nicht darstellbar; die App prüft sie serverseitig.",
+  "Nur Nextcloud-Admins dürfen die Gremiengruppe ändern.": "Nur Nextcloud-Admins dürfen die Gremiengruppe ändern.",
+  "Automatische Aufbewahrung ist bis zur geprüften Synchronisierung mit Gruppenänderungen ausgesetzt. Amtszeitmarker und Fachdaten bleiben unverändert. Ein geprüftes Wiederaufnahmeverfahren steht noch aus.": "Automatische Aufbewahrung ist bis zur geprüften Synchronisierung mit Gruppenänderungen ausgesetzt. Amtszeitmarker und Fachdaten bleiben unverändert. Ein geprüftes Wiederaufnahmeverfahren steht noch aus."
 }
 );

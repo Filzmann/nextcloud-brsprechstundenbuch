@@ -18,18 +18,18 @@ namespace {
     use OCA\BrSprechstundenbuch\Service\SprechstundenService;
     use OCA\BrSprechstundenbuch\Tests\Support\FakeAppConfig;
     use OCA\BrSprechstundenbuch\Tests\Support\InMemorySprechstundenStore;
-    use OCA\FlzPermissionMatrix\PublicApi\V1\BrRoleSnapshot;
+    use OCA\BrSprechstundenbuch\Service\BrMembershipSnapshot;
     use OCP\IGroupManager;
 
-    $validSnapshot = new BrRoleSnapshot(true, 1, 1, 'br-mitglieder', 'br-vorsitz', 'br-stellv');
+    $validSnapshot = new BrMembershipSnapshot('br-mitglieder');
     $gateway = new class($validSnapshot) extends BrRoleGateway {
-        public function __construct(private ?BrRoleSnapshot $snapshot) {}
-        public function snapshot(): ?BrRoleSnapshot { return $this->snapshot; }
+        public function __construct(private ?BrMembershipSnapshot $snapshot) {}
+        public function snapshot(): ?BrMembershipSnapshot { return $this->snapshot; }
     };
     $groups = new class implements IGroupManager {
         public function isInGroup($uid, $gid): bool { return $uid === 'alice' && $gid === 'br-mitglieder'; }
     };
-    $service = new SprechstundenService(new SprechstundenAccessService($gateway, $groups), $store = new InMemorySprechstundenStore(), new BereichsKonfigurationService(new FakeAppConfig(), new InMemorySprechstundenStore()));
+    $service = new SprechstundenService(new SprechstundenAccessService($gateway, $groups), $store = new InMemorySprechstundenStore(), new BereichsKonfigurationService(new FakeAppConfig(), new InMemorySprechstundenStore()), new \OCA\BrSprechstundenbuch\Service\AnhangLifecycleService($store, new \OCA\BrSprechstundenbuch\Tests\Support\InMemoryAnhangStorage()));
     $sp = $service->create('alice', '2026-11-30');
 
     // Positiv: Eintrag in jedem konfigurierbaren Bereich
@@ -69,7 +69,7 @@ namespace {
     $groupsBob = new class implements IGroupManager {
         public function isInGroup($uid, $gid): bool { return in_array($uid, ['alice', 'bob'], true) && $gid === 'br-mitglieder'; }
     };
-    $serviceBob = new SprechstundenService(new SprechstundenAccessService($gateway, $groupsBob), $store, new BereichsKonfigurationService(new FakeAppConfig(), new InMemorySprechstundenStore()));
+    $serviceBob = new SprechstundenService(new SprechstundenAccessService($gateway, $groupsBob), $store, new BereichsKonfigurationService(new FakeAppConfig(), new InMemorySprechstundenStore()), new \OCA\BrSprechstundenbuch\Service\AnhangLifecycleService($store, new \OCA\BrSprechstundenbuch\Tests\Support\InMemoryAnhangStorage()));
     if (count($serviceBob->listEntries('bob', (int)$sp['id'])) !== 7) {
         throw new RuntimeException('BR-Mitglied muss fremde Einträge lesen dürfen.');
     }
@@ -93,7 +93,7 @@ namespace {
     // Negativ: deaktivierter Bereich (Admin-Konfiguration) wird abgelehnt, bestehende Einträge bleiben sichtbar
     $configDeaktiviert = new FakeAppConfig();
     $configDeaktiviert->setValueString('brsprechstundenbuch', 'active_bereiche', '["post"]');
-    $serviceFaxeAus = new SprechstundenService(new SprechstundenAccessService($gateway, $groups), $store, new BereichsKonfigurationService($configDeaktiviert, $store));
+    $serviceFaxeAus = new SprechstundenService(new SprechstundenAccessService($gateway, $groups), $store, new BereichsKonfigurationService($configDeaktiviert, $store), new \OCA\BrSprechstundenbuch\Service\AnhangLifecycleService($store, new \OCA\BrSprechstundenbuch\Tests\Support\InMemoryAnhangStorage()));
     try {
         $serviceFaxeAus->addEntry('alice', (int)$sp['id'], ['bereich' => 'fax', 'absender' => '', 'kurzinhalt' => '', 'aktion' => '', 'digital' => true, 'wichtig' => false]);
         throw new RuntimeException('Deaktivierter Bereich muss abgelehnt werden.');

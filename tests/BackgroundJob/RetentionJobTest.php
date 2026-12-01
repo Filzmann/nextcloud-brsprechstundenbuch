@@ -52,18 +52,19 @@ namespace {
         new \OCA\BrSprechstundenbuch\Service\SprechstundenAccessService(
             new class extends \OCA\BrSprechstundenbuch\Service\BrRoleGateway {
                 public function __construct() {}
-                public function snapshot(): ?\OCA\FlzPermissionMatrix\PublicApi\V1\BrRoleSnapshot { return null; }
+                public function snapshot(): ?\OCA\BrSprechstundenbuch\Service\BrMembershipSnapshot { return null; }
             },
             new class implements \OCP\IGroupManager {
                 public function isInGroup($uid, $gid): bool { return false; }
             },
         ),
-        new \OCA\BrSprechstundenbuch\Tests\Support\InMemorySprechstundenStore(),
+        $store = new \OCA\BrSprechstundenbuch\Tests\Support\InMemorySprechstundenStore(),
         new \OCA\BrSprechstundenbuch\Tests\Support\FakeAppConfig(),
         $time,
         new class implements \Psr\Log\LoggerInterface {
             public function info($message, array $context = []): void {}
         },
+        new \OCA\BrSprechstundenbuch\Service\AnhangLifecycleService($store, new \OCA\BrSprechstundenbuch\Tests\Support\InMemoryAnhangStorage()),
     );
     $job = new RetentionJob($time, $retention);
     if ($job->getInterval() !== 86400) {

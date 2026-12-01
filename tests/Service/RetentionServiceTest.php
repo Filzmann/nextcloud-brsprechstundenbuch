@@ -25,19 +25,21 @@ namespace {
 
     use OCA\BrSprechstundenbuch\AppInfo\Application;
     use OCA\BrSprechstundenbuch\Service\BrRoleGateway;
+    use OCA\BrSprechstundenbuch\Tests\Support\InMemoryAnhangStorage;
+    use OCA\BrSprechstundenbuch\Service\AnhangService;
     use OCA\BrSprechstundenbuch\Service\RetentionService;
     use OCA\BrSprechstundenbuch\Service\SprechstundenAccessService;
     use OCA\BrSprechstundenbuch\Tests\Support\FakeAppConfig;
     use OCA\BrSprechstundenbuch\Tests\Support\InMemorySprechstundenStore;
-    use OCA\FlzPermissionMatrix\PublicApi\V1\BrRoleSnapshot;
+    use OCA\BrSprechstundenbuch\Service\BrMembershipSnapshot;
     use OCP\AppFramework\Utility\ITimeFactory;
     use OCP\IGroupManager;
     use Psr\Log\LoggerInterface;
 
-    $gatewayWith = static function (?BrRoleSnapshot $snapshot): BrRoleGateway {
+    $gatewayWith = static function (?BrMembershipSnapshot $snapshot): BrRoleGateway {
         return new class($snapshot) extends BrRoleGateway {
-            public function __construct(private ?BrRoleSnapshot $snapshot) {}
-            public function snapshot(): ?BrRoleSnapshot { return $this->snapshot; }
+            public function __construct(private ?BrMembershipSnapshot $snapshot) {}
+            public function snapshot(): ?BrMembershipSnapshot { return $this->snapshot; }
         };
     };
     $groupsWith = static function (array $members): IGroupManager {
@@ -56,14 +58,15 @@ namespace {
         public array $infos = [];
         public function info($message, array $context = []): void { $this->infos[] = [$message, $context]; }
     };
-    $snapshot = new BrRoleSnapshot(true, 1, 1, 'BR-Mitglieder', 'BR-Vorsitzende', 'BR-Stellvertreter');
-    $serviceWith = static function (array $members, InMemorySprechstundenStore $store, FakeAppConfig $config, int $now) use ($gatewayWith, $groupsWith, $timeWith, $logger, $snapshot): RetentionService {
+    $snapshot = new BrMembershipSnapshot('BR-Mitglieder');
+    $serviceWith = static function (array $members, InMemorySprechstundenStore $store, FakeAppConfig $config, int $now, ?InMemoryAnhangStorage $storage = null) use ($gatewayWith, $groupsWith, $timeWith, $logger, $snapshot): RetentionService {
         return new RetentionService(
             new SprechstundenAccessService($gatewayWith($snapshot), $groupsWith($members)),
             $store,
             $config,
             $timeWith($now),
             $logger,
+            new \OCA\BrSprechstundenbuch\Service\AnhangLifecycleService($store, $storage ?? new InMemoryAnhangStorage()),
         );
     };
 
@@ -130,6 +133,7 @@ namespace {
         $config3,
         $timeWith($t0 + RetentionService::RETENTION_SECONDS + 100),
         $logger,
+        new \OCA\BrSprechstundenbuch\Service\AnhangLifecycleService($store3, new \OCA\BrSprechstundenbuch\Tests\Support\InMemoryAnhangStorage()),
     ))->run();
     if ($r !== ['marked' => [], 'deleted' => []]) throw new RuntimeException('Bei unknown darf nicht gelöscht werden: ' . json_encode($r));
     if (count($store3->listForMember('dave')) !== 1) throw new RuntimeException('Fail-safe: Daten müssen bei unknown bestehen bleiben.');
@@ -142,6 +146,41 @@ namespace {
     $r = $serviceWith(['alice'], $store4, $config4, $t0 + RetentionService::RETENTION_SECONDS + 100)->run();
     if ($r['marked'] !== ['erin'] || $r['deleted'] !== []) throw new RuntimeException('Kaputter Marker muss neu gesetzt werden: ' . json_encode($r));
     if (count($store4->listForMember('erin')) !== 1) throw new RuntimeException('Bei kaputtem Marker darf nicht gelöscht werden.');
+
+    // Retention muss dieselbe Binärdatenbereinigung nutzen und bei Fehlern
+    // den fälligen Marker für den nächsten Lauf erhalten.
+    $fileStore = new InMemorySprechstundenStore();
+    $fileStorage = new InMemoryAnhangStorage();
+    $fileConfig = new FakeAppConfig();
+    $parent = $fileStore->insert(['member_uid' => 'former', 'sprechstunde_date' => '2026-11-28']);
+    $entry = $fileStore->insertEntry((int)$parent['id'], ['bereich' => 'post']);
+    $meta = $fileStore->insertAnhang((int)$entry['id'], ['file_name' => 'retained.txt']);
+    $path = AnhangService::storagePath((int)$entry['id'], (int)$meta['id'], 'retained.txt');
+    $fileStorage->put($path, 'synthetic');
+    $fileStorage->failDeletePath = $path;
+    $fileConfig->setValueString(Application::APP_ID, RetentionService::MARKER_PREFIX . 'former', (string)$t0);
+    try
+    {
+        $serviceWith([], $fileStore, $fileConfig, $t0 + RetentionService::RETENTION_SECONDS, $fileStorage)->run();
+        throw new RuntimeException('Retention darf fehlgeschlagene Dateilöschung nicht als Erfolg melden.');
+    }
+    catch (RuntimeException $error)
+    {
+        if ($error->getMessage() !== 'Synthetic storage deletion failed.')
+        {
+            throw $error;
+        }
+    }
+    if ($fileStore->getById((int)$parent['id']) === null || $fileConfig->getValueString(Application::APP_ID, RetentionService::MARKER_PREFIX . 'former', '') !== (string)$t0)
+    {
+        throw new RuntimeException('Fehlgeschlagene Retention muss Sprechstunde und Marker für Wiederholung erhalten.');
+    }
+    $fileStorage->failDeletePath = null;
+    $result = $serviceWith([], $fileStore, $fileConfig, $t0 + RetentionService::RETENTION_SECONDS, $fileStorage)->run();
+    if ($result['deleted'] !== ['former'] || $fileStorage->files !== [] || $fileStore->anhaenge !== [])
+    {
+        throw new RuntimeException('Erneuter Retentionlauf muss Binärdaten und Metadaten vollständig entfernen.');
+    }
 
     echo "RetentionServiceTest: OK\n";
 }

@@ -1,0 +1,44 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OCA\BrSprechstundenbuch\Settings;
+
+use OCA\BrSprechstundenbuch\AppInfo\Application;
+use OCA\BrSprechstundenbuch\Service\MembershipSettings;
+use OCP\AppFramework\Http\TemplateResponse;
+use OCP\IRequest;
+use OCP\IURLGenerator;
+use OCP\Settings\ISettings;
+
+/** Eigene native Adminmaske auch vor dem ersten fachlichen Gruppenzugriff. */
+final class MembershipAdmin implements ISettings
+{
+    public function __construct(
+        private MembershipSettings $settings,
+        private IURLGenerator $url,
+        private IRequest $request,
+    )
+    {
+    }
+
+    public function getForm(): TemplateResponse
+    {
+        $status = $this->request->getParam('membership_status');
+        return new TemplateResponse(Application::APP_ID, 'settings-membership', [
+            'membership' => $this->settings->state(),
+            'save_url' => $this->url->linkToRoute(Application::APP_ID . '.membership_admin.save'),
+            'membership_status' => in_array($status, ['saved', 'invalid'], true) ? $status : '',
+        ]);
+    }
+
+    public function getSection(): string
+    {
+        return Application::APP_ID;
+    }
+
+    public function getPriority(): int
+    {
+        return 10;
+    }
+}

@@ -8,6 +8,12 @@ use DateTimeImmutable;
 
 interface SprechstundenStore
 {
+    /**
+     * Führt eine Mutation unter exklusiver Sprechstunden-Zeilensperre aus.
+     * Optionale Dateikompensation läuft bei Fehler vor Rollback und Sperrfreigabe.
+     */
+    public function withSprechstundeLock(int $id, callable $operation, ?callable $onFailure = null): mixed;
+
     /** @param array<string, mixed> $row @return array<string, mixed> */
     public function insert(array $row): array;
 

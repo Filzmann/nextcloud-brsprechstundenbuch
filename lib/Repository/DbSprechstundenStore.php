@@ -20,6 +20,37 @@ final class DbSprechstundenStore implements SprechstundenStore
     {
     }
 
+    public function withSprechstundeLock(int $id, callable $operation, ?callable $onFailure = null): mixed
+    {
+        $this->db->beginTransaction();
+        try
+        {
+            $qb = $this->db->getQueryBuilder();
+            $qb->update(self::TABLE)
+                ->set('id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT))
+                ->where($qb->expr()->eq('id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)))
+                ->executeStatement();
+            $result = $operation();
+            $this->db->commit();
+            return $result;
+        }
+        catch (\Throwable $error)
+        {
+            try
+            {
+                if ($onFailure !== null)
+                {
+                    $onFailure();
+                }
+            }
+            finally
+            {
+                $this->db->rollBack();
+            }
+            throw $error;
+        }
+    }
+
     public function insert(array $row): array
     {
         $qb = $this->db->getQueryBuilder();

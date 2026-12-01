@@ -19,13 +19,13 @@ namespace {
     use OCA\BrSprechstundenbuch\Service\SprechstundenService;
     use OCA\BrSprechstundenbuch\Tests\Support\FakeAppConfig;
     use OCA\BrSprechstundenbuch\Tests\Support\InMemorySprechstundenStore;
-    use OCA\FlzPermissionMatrix\PublicApi\V1\BrRoleSnapshot;
+    use OCA\BrSprechstundenbuch\Service\BrMembershipSnapshot;
     use OCP\IGroupManager;
 
-    $gatewayWith = static function (?BrRoleSnapshot $snapshot): BrRoleGateway {
+    $gatewayWith = static function (?BrMembershipSnapshot $snapshot): BrRoleGateway {
         return new class($snapshot) extends BrRoleGateway {
-            public function __construct(private ?BrRoleSnapshot $snapshot) {}
-            public function snapshot(): ?BrRoleSnapshot { return $this->snapshot; }
+            public function __construct(private ?BrMembershipSnapshot $snapshot) {}
+            public function snapshot(): ?BrMembershipSnapshot { return $this->snapshot; }
         };
     };
     $groupsWith = static function (array $memberships): IGroupManager {
@@ -36,10 +36,10 @@ namespace {
             }
         };
     };
-    $validSnapshot = new BrRoleSnapshot(true, 1, 1, 'br-mitglieder', 'br-vorsitz', 'br-stellv');
-    $serviceWith = static function (?BrRoleSnapshot $snapshot, array $memberships, InMemorySprechstundenStore $store) use ($gatewayWith, $groupsWith): SprechstundenService {
+    $validSnapshot = new BrMembershipSnapshot('br-mitglieder');
+    $serviceWith = static function (?BrMembershipSnapshot $snapshot, array $memberships, InMemorySprechstundenStore $store) use ($gatewayWith, $groupsWith): SprechstundenService {
         $access = new SprechstundenAccessService($gatewayWith($snapshot), $groupsWith($memberships));
-        return new SprechstundenService($access, $store, new BereichsKonfigurationService(new FakeAppConfig(), new InMemorySprechstundenStore()));
+        return new SprechstundenService($access, $store, new BereichsKonfigurationService(new FakeAppConfig(), new InMemorySprechstundenStore()), new \OCA\BrSprechstundenbuch\Service\AnhangLifecycleService($store, new \OCA\BrSprechstundenbuch\Tests\Support\InMemoryAnhangStorage()));
     };
 
     // Positiv: BR-Mitglied legt eine Sprechstunde an, sie ist persistiert und listbar

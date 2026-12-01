@@ -9,9 +9,11 @@ Fachliche Entscheidungen vom 28.11.2026 (Simon):
 
 - **Rechtsgrundlage**: Art. 6 Abs. 1 lit. c DSGVO (rechtliche Verpflichtung aus
   BetrVG/Mitbestimmung) für Einträge und Einzelfälle — im Katalog eingetragen.
-- **Retention**: umgesetzt (v0.1.0-dev.6) — täglicher `RetentionJob` löscht 1 Jahr
-  nach Amtszeitende (Ende der BR-Mitgliedschaft) alle Daten des Mitglieds; bei
-  unklarem Provider-Stand wird nie gelöscht (fail-safe).
+- **Retention**: fachliche Frist unverändert (1 Jahr nach Amtszeitende). Die
+  bestehende Retentionslogik ist für die neue native Gruppenquelle vorläufig
+  vollständig pausiert. Vor Storefreigabe müssen requestübergreifende
+  Konfigurationswechsel und destruktive Operationen gemeinsam synchronisiert
+  sowie ein sicheres Wiederaufnahmeverfahren geprüft werden.
 - **Löschrecht**: zusätzlich manuelles Löschen — das BR-Mitglied kann eine eigene
   Sprechstunde samt Einträgen und Fällen jederzeit vor Ablauf der Retention-Frist
   löschen (umgesetzt v0.1.0-dev.9, `DELETE /api/sprechstunden/{id}`, CSRF,
@@ -44,7 +46,7 @@ Fachliche Entscheidungen vom 28.11.2026 (Simon):
   Admin-Konfiguration der Bereiche folgt.
 - **Sprechstundenbericht**: vorausgefüllte (Sub-)TOPs unter „Bericht aus den
   Sprechstunden“ in brtop — Sitzung nach der Sprechstunde (Cross-App-Vertrag folgt).
-- **Store**: vorerst kein App-Store-Release; erst wenn sich die App bewährt hat.
+- **Store (Entscheidung 01.12.2026)**: als erste BR-App für den Store vorbereiten. Jede App bleibt eigenständig; die Berechtigungsmatrix ist ausschließlich optional. Gemeinsamer Einstieg perspektivisch über die Gremien-Suite.
 
 Noch offen vor weiterer fachlicher Umsetzung:
 
@@ -55,9 +57,13 @@ Noch offen vor weiterer fachlicher Umsetzung:
 - **Konfigurierbare Bereiche**: umgesetzt (v0.1.0-dev.5) — Admin-Setting in eigener
   Admin-Section, Default alle 7; Deaktivierungsfolge: neue Einträge des Bereichs
   werden mit 422 abgelehnt, bestehende Einträge bleiben sichtbar.
-- **Berechtigungsvertrag**: umgesetzt — BR-Mitgliedschaft fail-closed über
-  `flz_permission_matrix` V1, Trennung eigene vs. fremde Sprechstunden, eigener
-  `PermissionProvider` mit Negativtests.
+- **Berechtigungsvertrag**: app-lokal gewählte native Nextcloud-Gremiengruppe, ohne Matrixpflicht. Fehlende Gruppe sperrt Zugriff; Gruppenwechsel oder Löschung pausiert Aufbewahrung dauerhaft. Ein bewusst geprüftes Wiederaufnahmeverfahren mit vorhandenen Amtszeitmarkern ist noch offen. Eigener optionaler `PermissionProvider` meldet die nicht darstellbare Bearbeitereinladung als partial.
+- **Blockierende Retentionssynchronisierung**: AppConfig hält Werte requestlokal
+  im Cache. Ein bloßer erneuter Read oder Cacheclear verhindert keine Änderung
+  zwischen Prüfung und Löschung. Bis zu einer nachgewiesenen gemeinsamen Grenze
+  bleibt automatische Retention auch bei Erstkonfiguration ausgesetzt; getrennte
+  Requestcaches und mehrere Sprechstunden je Person müssen Teil des Nachweises
+  sein. Keine manuelle Umgehung durch Ändern der Pausenwerte.
 - **Datenschutz**: Rechtsgrundlage und Retention entschieden und umgesetzt (siehe
   oben); `PersonalDataProvider` (partial, Freitext ausgeschlossen) und
   `PermissionProvider` (fail-closed) sind umgesetzt. Betroffenenrechte
@@ -73,7 +79,6 @@ Noch offen vor weiterer fachlicher Umsetzung:
   hängt den TOP „Bericht aus den Sprechstunden“ mit Sub-TOP je Sprechstunde an.
 - **OrgSuite-BR-Menü**: umgesetzt (orgsuite PR #14) — brsprechstundenbuch ist im
   BR-Menü als „Sprechstunden“ (Route `brsprechstundenbuch.page.index`) eingetragen.
-- **Store-/Releaseweg**: vorerst kein Store-Release (Entscheidung 28.11.2026),
-  nur wenn sich die App bewährt.
+- **Store-/Releaseweg**: Rebrand und technische Identität, öffentliche optionale Gremien-Suite-Navigation ohne private Nextcloud-API, reale Installations-/Kompatibilitäts- und Anhang-Parallelitätsnachweise sowie tatsächliche Handbuchansichten vor Release abschließen. Bisherige Staging-/Bundlewege erteilen keine Storefreigabe.
 - **L10N (ZM-06)**: manuelle Browserabnahme in beiden Locales (de, en); jeder neue
   sichtbare Text landet vorab markiert in `l10n/en.*`/`l10n/en_GB.*` (Rohtext-Gate).
