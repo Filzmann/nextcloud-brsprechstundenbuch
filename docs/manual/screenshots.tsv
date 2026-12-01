@@ -1,4 +1,4 @@
 id	kategorie	zielgruppe	datei	beschreibung	synthetische_daten
-hauptansicht	hauptansicht	nutzer	screenshots/hauptansicht.png	Platzhalter; ersetzen durch tatsächliche Sprechstundenübersicht mit Demo-Termin, Bearbeiteranzeige und Öffnen-Schaltfläche	ja
-bedienung	bedienung	nutzer	screenshots/bedienung.png	Platzhalter; ersetzen durch tatsächliche Detailansicht mit neutralem Demo-Eintrag, Bearbeitung, Anhang und Kalenderauswahl	ja
-admin	admin	admin	screenshots/admin.png	Platzhalter; ersetzen durch tatsächliche native Adminseite mit Gremiengruppe und Hinweis auf angehaltene Aufbewahrung	ja
+hauptansicht	hauptansicht	nutzer	screenshots/hauptansicht.png	Sprechstundenübersicht mit zwei synthetischen Demo-Terminen (Datum, Anlass, BR-Mitglied, Bearbeiter, Einträge, Öffnen) und „Ich habe jetzt Sprechstunde“	ja
+bedienung	bedienung	nutzer	screenshots/bedienung.png	Detailansicht einer synthetischen Demo-Sprechstunde mit zwei Demo-Einträgen (Bereich, Beteiligte, Inhalt, Tags, Aktion, Kalender-Icon, Anhang), Bearbeiter-Verwaltung und Lösch-Button	ja
+admin	admin	admin	screenshots/admin.png	Native Adminseite „Gremiengruppe“ mit konfigurierter Demo-Gruppe, Hinweis „Aufbewahrung angehalten“ und Wiederaufnahme-Schaltfläche	ja

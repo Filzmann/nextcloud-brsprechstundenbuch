@@ -8,6 +8,7 @@ namespace OCP {
             public function getValueString(string $app, string $key, string $default = ''): string;
             public function setValueString(string $app, string $key, string $value): void;
             public function deleteKey(string $app, string $key): void;
+            public function clearCache(bool $reload = false): void;
         }
     }
 }
@@ -34,6 +35,10 @@ namespace OCA\BrSprechstundenbuch\Tests\Support {
         public function deleteKey(string $app, string $key): void
         {
             unset($this->values[$app . '/' . $key]);
+        }
+
+        public function clearCache(bool $reload = false): void
+        {
         }
     }
 }

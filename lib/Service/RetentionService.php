@@ -27,6 +27,7 @@ final class RetentionService
         private SprechstundenAccessService $access,
         private SprechstundenStore $store,
         private IAppConfig $config,
+        private MembershipLock $lock,
         private ITimeFactory $time,
         private LoggerInterface $logger,
         private AnhangLifecycleService $anhaenge,
@@ -36,6 +37,14 @@ final class RetentionService
 
     /** @return array{marked: list<string>, deleted: list<string>} */
     public function run(): array
+    {
+        // Gemeinsame Sperrgrenze mit Konfigurationsänderungen: erst innerhalb des
+        // Locks (mit geleertem AppConfig-Cache) wird der Pausenstand gelesen.
+        return $this->lock->withLock(fn (): array => $this->runLocked());
+    }
+
+    /** @return array{marked: list<string>, deleted: list<string>} */
+    private function runLocked(): array
     {
         if (!$this->access->retentionAllowed())
         {

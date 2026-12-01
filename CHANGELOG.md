@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Retentions-Synchronisierung umgesetzt (freigegebenes Verfahren): `MembershipLock` serialisiert Konfigurationsänderungen und Retentionläufe über einen exklusiven `ILockingProvider`-Lock und leert innerhalb des Locks den AppConfig-Cache; Wiederaufnahme als explizite Admin-Aktion `POST /admin/aufbewahrung/wiederaufnahme` (nur bei vorhandener Gruppe, einzige Transition nach `ready`). Regressionstest mit getrennten Requestcaches belegt die Sperrwirkung.
+- Menüeintrag konsumiert den öffentlichen orgsuite-`SuiteMenuCapability`-Vertrag (Simon 2026-12-01) statt privater Nextcloud-API inkl. `menu_apps.br`-Fallback; `SuiteMenuGateway` als optionaler Consumer.
+
+- Menüeintrag konsumiert den öffentlichen orgsuite-`SuiteMenuCapability`-Vertrag (Simon 2026-12-01) statt privater Nextcloud-API: neuer `SuiteMenuGateway` liest die öffentliche Vertragsklasse optional per `class_exists` + try/catch; zusätzlich die verbindliche `menu_apps.br`-Fallback-Regel (eigener Eintrag, wenn die eigene App-ID im Suite-Katalog fehlt). Struktur- und Verhaltenstests (Fälle a–g) decken beide Wege ab.
+
 - Vorläufige Sicherheitspause der automatischen Retention für die neue native Gruppenquelle: Auch ein gecachter früherer ready-Wert kann keine Marker- oder Datenänderungen freigeben. Getrennte AppConfig-Requestinstanzen sichern diesen Fall per Regression ab; die native Adminansicht erklärt die Pause. Eine gemeinsame Synchronisierung von Gruppenänderungen und destruktiven Operationen sowie ein Wiederaufnahmeverfahren bleiben Storeblocker. Fachrechte und erlaubte manuelle Löschungen bleiben davon getrennt.
 
 - Nebenläufigkeitsgrenze ergänzt: Eintrags-, Einzelfall-, Einladungs- und Kalenderänderungen prüfen Existenz und Schreibrecht unter derselben Sprechstunden-Sperre wie die Gesamtlöschung. Die Uploadkompensation läuft vor Rollback und Sperrfreigabe, damit sie einen nachfolgenden Upload mit erneut vergebener ID nicht entfernt. Kontrollierte Interleaving-Tests sichern beide Fälle ab.

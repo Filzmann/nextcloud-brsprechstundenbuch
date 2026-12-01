@@ -60,6 +60,7 @@ namespace {
         ),
         $store = new \OCA\BrSprechstundenbuch\Tests\Support\InMemorySprechstundenStore(),
         new \OCA\BrSprechstundenbuch\Tests\Support\FakeAppConfig(),
+        new \OCA\BrSprechstundenbuch\Service\MembershipLock(new \OCA\BrSprechstundenbuch\Tests\Support\FakeLockingProvider(), new \OCA\BrSprechstundenbuch\Tests\Support\FakeAppConfig()),
         $time,
         new class implements \Psr\Log\LoggerInterface {
             public function info($message, array $context = []): void {}

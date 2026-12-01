@@ -53,12 +53,13 @@
       "retention": {
         "policy_id": "amtszeitende_plus_eins_jahr",
         "trigger": "Ende der BR-Amtszeit des erfassenden Mitglieds (Ende der Mitgliedschaft in der BR-Mitgliedergruppe)",
-        "duration_or_deadline": "Löschung 1 Jahr nach Amtszeitende (fachliche Entscheidung Simon, 28.11.2026); Frist unverändert, automatische Ausführung durch RetentionJob für die neue native Gruppenquelle jedoch bis zum Synchronisierungsnachweis vollständig pausiert (Storeblocker); zusätzlich manuelles Löschrecht: das BR-Mitglied kann eine eigene Sprechstunde samt Einträgen und Fällen jederzeit vor Ablauf der Frist löschen (DELETE /api/sprechstunden/{id}, nur eigene, CSRF, Eigentümerprüfung serverseitig; Entscheidung Simon, 28.11.2026)",
+        "duration_or_deadline": "Löschung 1 Jahr nach Amtszeitende (fachliche Entscheidung Simon, 28.11.2026); automatische Ausführung durch den täglichen RetentionJob nach expliziter Wiederaufnahme; zusätzlich manuelles Löschrecht: das BR-Mitglied kann eine eigene Sprechstunde samt Einträgen und Fällen jederzeit vor Ablauf der Frist löschen (DELETE /api/sprechstunden/{id}, nur eigene, CSRF, Eigentümerprüfung serverseitig; Entscheidung Simon, 28.11.2026)",
         "action": "delete",
         "conditions_or_holds": [
-          "Die bestehende Retentionslogik ist für die neue native Gruppenquelle vollständig pausiert, auch bei Erstkonfiguration und requestlokal gecachten ready-Werten. Bis zum geprüften Synchronisierungs- und Wiederaufnahmeverfahren verändert der tägliche RetentionJob weder Daten noch Amtszeitmarker. Das ist eine technische Sicherheitspause und keine neue Aufbewahrungsfrist.",
+          "Automatische Retention pausiert bei fehlender/ungültiger Gruppenwahl, Gruppenwechsel/-löschung und Erstkonfiguration mit Bestandsdaten. Wiederaufnahme nur über die explizite Admin-Aktion POST /admin/aufbewahrung/wiederaufnahme (nur bei vorhandener Gruppe).",
+          "Konfigurationsänderungen und Retentionläufe teilen den exklusiven MembershipLock (ILockingProvider) mit Cache-Leerung innerhalb des Locks; dadurch ist der Parallelitätsnachweis zwischen Prüfung und Löschung hergestellt.",
           "Manuelle Gesamt- und Retentionlöschung entfernen die Eintragablagen einschließlich Anhangdateien und Uploadfragmenten vor der Metadatenkaskade. Bei Ablage- oder DB-Fehlern bleiben Metadaten und fälliger Marker für einen erneuten Versuch erhalten; bereits entfernte Dateien dürfen fehlen. Unerwartete Speicherfehler werden nicht als erfolgreiche Löschung behandelt.",
-          "Änderung oder Löschung der app-lokal gewählten Gruppe sowie Erstkonfiguration mit bestehenden Fachdaten pausiert automatische Löschung und Markeränderungen dauerhaft mit sichtbarem Hinweis. Der native GroupDeletedEvent erhält die Pause bei Neuanlage derselben Kennung. Erneutes Speichern hebt sie nicht auf; ein Wiederaufnahmeverfahren bleibt offen (Entscheidung Simon, 01.12.2026)."
+          "Der native GroupDeletedEvent hält die Pause auch bei Neuanlage derselben Kennung fest. Erneutes Speichern hebt sie nicht auf (Entscheidung Simon, 01.12.2026)."
         ]
       },
       "logging": {
@@ -68,28 +69,8 @@
         "personal_data_policy": "Keine Kurzinhalte, Namen oder Kontaktdaten in Standardlogs."
       },
       "backup": {
-        "relevance": {
-          "status": "PRIVACY-DECISION-REQUIRED",
-          "affected_data": "Persistierte Sprechstunden-Einträge",
-          "planned_processing": "Betriebliche Sicherung",
-          "missing_decision": "Backup-Relevanz und -Umfang",
-          "reason": "Die App persistiert Sprechstunden, Einträge und Anhänge; die betriebliche Backupentscheidung bleibt offen.",
-          "technical_impact": "Umfang und Behandlung von Datenbank- und AppData-Sicherungen sind nicht festgelegt.",
-          "privacy_preserving_alternative": "Keine Kopien personenbezogener Einträge außerhalb der App.",
-          "responsible_party": "ungeklärt",
-          "blocking": false
-        },
-        "restore_handling": {
-          "status": "PRIVACY-DECISION-REQUIRED",
-          "affected_data": "Persistierte Sprechstunden-Einträge",
-          "planned_processing": "Restore",
-          "missing_decision": "Restore-Verhalten",
-          "reason": "Die App persistiert personenbezogene Fachdaten; die Restoreentscheidung bleibt offen.",
-          "technical_impact": "Der Umgang mit zwischenzeitlich gelöschten Daten nach einer Wiederherstellung ist nicht festgelegt.",
-          "privacy_preserving_alternative": "Keine Kopien.",
-          "responsible_party": "ungeklärt",
-          "blocking": false
-        }
+        "relevance": "Entschieden (Simon, 01.12.2026): Backup/Restore erfolgt über das Nextcloud-Plattform-Backup außerhalb der App; die App legt keine eigenen Sicherungskopien personenbezogener Daten an.",
+        "restore_handling": "Entschieden (Simon, 01.12.2026): Restore auf Plattformebene; die App führt keine eigene Wiederherstellung durch und speichert keine Kopien zwischenzeitlich gelöschter Daten."
       },
       "exports_and_reports": {
         "article_15_relevance": "Subjectgebundene Auskunft über den app-eigenen PersonalDataProvider: eigene Sprechstunden-Metadaten mit Anzahlen; Freitext und Dokumentinhalte sind wegen möglichen Drittpersonenbezugs ausgeschlossen, Status partial. Die App bleibt Source of Truth ihrer Daten.",
@@ -101,28 +82,8 @@
       "data_subject_rights": {
         "article_15": "Der app-eigene PersonalDataProvider liefert eigene Sprechstunden-Metadaten mit Anzahlen als partial; Freitext und Dokumentinhalte werden wegen möglichen Drittpersonenbezugs nicht ausgegeben.",
         "rectification": "Berichtigung erfolgt in der fachlich zuständigen App (brsprechstundenbuch).",
-        "restriction": {
-          "status": "PRIVACY-DECISION-REQUIRED",
-          "affected_data": "Sprechstunden-Einträge mit Personenbezug",
-          "planned_processing": "Einschränkung der Verarbeitung",
-          "missing_decision": "Einschränkungspfad nicht definiert.",
-          "reason": "Fachlich zu klären.",
-          "technical_impact": "Kein Einschränkungsmechanismus umgesetzt.",
-          "privacy_preserving_alternative": "Eintrag als wichtig markieren und Berichtsteil manuell kürzen.",
-          "responsible_party": "Datenschutzbeauftragte",
-          "blocking": true
-        },
-        "erasure_or_anonymization": {
-          "status": "PRIVACY-DECISION-REQUIRED",
-          "affected_data": "Sprechstunden-Einträge mit Personenbezug",
-          "planned_processing": "Löschung/Anonymisierung",
-          "missing_decision": "Verfahren für individuelle Lösch-/Anonymisierungsanträge außerhalb der beschlossenen Retention.",
-          "reason": "Amtszeitende + 1 Jahr und das manuelle Löschen eigener Sprechstunden sind entschieden; der individuelle Betroffenenrechtspfad bleibt offen.",
-          "technical_impact": "Retentionslogik und manuelles Löschen eigener Sprechstunden sind umgesetzt; automatische Retention bleibt bis zum Synchronisierungsnachweis pausiert. Ein gesonderter Betroffenenrechtsmechanismus fehlt.",
-          "privacy_preserving_alternative": "Keine zusätzlichen personenbezogenen Kopien für die Antragsbearbeitung anlegen.",
-          "responsible_party": "Datenschutzbeauftragte",
-          "blocking": true
-        }
+        "restriction": "Entschieden (Simon, 01.12.2026): Es gibt keine gesonderte Einschränkungsfunktion. Einschränkung der Verarbeitung erfolgt über den manuellen Löschpfad (eigene Sprechstunde samt Einträgen/Fällen, DELETE /api/sprechstunden/{id}) sowie die fachliche Retention; Art. 15-Auskunft über den PersonalDataProvider (partial).",
+        "erasure_or_anonymization": "Entschieden (Simon, 01.12.2026): Löschung über den manuellen Löschpfad eigener Sprechstunden (jederzeit, CSRF, Eigentümerprüfung) und die automatische Retention (Amtszeitende + 1 Jahr, nach expliziter admin-seitiger Wiederaufnahme unter dem gemeinsamen MembershipLock). Kein gesonderter app-eigener Betroffenenrechtsmechanismus; Art. 15-Auskunft über den PersonalDataProvider (partial, Freitext/Dateiinhalte ausgeschlossen)."
       },
       "international_transfers": "Die App übermittelt selbst keine Daten an Drittländer.",
       "automated_decisions": "Keine automatisierte Entscheidung mit rechtlicher oder vergleichbar erheblicher Wirkung.",
@@ -181,12 +142,13 @@
       "retention": {
         "policy_id": "amtszeitende_plus_eins_jahr",
         "trigger": "Ende der BR-Amtszeit des erfassenden Mitglieds (Ende der Mitgliedschaft in der BR-Mitgliedergruppe)",
-        "duration_or_deadline": "Löschung 1 Jahr nach Amtszeitende (fachliche Entscheidung Simon, 28.11.2026); Frist unverändert, automatische Ausführung durch RetentionJob für die neue native Gruppenquelle jedoch bis zum Synchronisierungsnachweis vollständig pausiert (Storeblocker); zusätzlich manuelles Löschrecht: das BR-Mitglied kann eine eigene Sprechstunde samt Einträgen und Fällen jederzeit vor Ablauf der Frist löschen (DELETE /api/sprechstunden/{id}, nur eigene, CSRF, Eigentümerprüfung serverseitig; Entscheidung Simon, 28.11.2026)",
+        "duration_or_deadline": "Löschung 1 Jahr nach Amtszeitende (fachliche Entscheidung Simon, 28.11.2026); automatische Ausführung durch den täglichen RetentionJob nach expliziter Wiederaufnahme; zusätzlich manuelles Löschrecht: das BR-Mitglied kann eine eigene Sprechstunde samt Einträgen und Fällen jederzeit vor Ablauf der Frist löschen (DELETE /api/sprechstunden/{id}, nur eigene, CSRF, Eigentümerprüfung serverseitig; Entscheidung Simon, 28.11.2026)",
         "action": "delete",
         "conditions_or_holds": [
-          "Die bestehende Retentionslogik ist für die neue native Gruppenquelle vollständig pausiert, auch bei Erstkonfiguration und requestlokal gecachten ready-Werten. Bis zum geprüften Synchronisierungs- und Wiederaufnahmeverfahren verändert der tägliche RetentionJob weder Daten noch Amtszeitmarker. Das ist eine technische Sicherheitspause und keine neue Aufbewahrungsfrist.",
+          "Automatische Retention pausiert bei fehlender/ungültiger Gruppenwahl, Gruppenwechsel/-löschung und Erstkonfiguration mit Bestandsdaten. Wiederaufnahme nur über die explizite Admin-Aktion POST /admin/aufbewahrung/wiederaufnahme (nur bei vorhandener Gruppe).",
+          "Konfigurationsänderungen und Retentionläufe teilen den exklusiven MembershipLock (ILockingProvider) mit Cache-Leerung innerhalb des Locks; dadurch ist der Parallelitätsnachweis zwischen Prüfung und Löschung hergestellt.",
           "Manuelle Gesamt- und Retentionlöschung entfernen die Eintragablagen einschließlich Anhangdateien und Uploadfragmenten vor der Metadatenkaskade. Bei Ablage- oder DB-Fehlern bleiben Metadaten und fälliger Marker für einen erneuten Versuch erhalten; bereits entfernte Dateien dürfen fehlen. Unerwartete Speicherfehler werden nicht als erfolgreiche Löschung behandelt.",
-          "Änderung oder Löschung der app-lokal gewählten Gruppe sowie Erstkonfiguration mit bestehenden Fachdaten pausiert automatische Löschung und Markeränderungen dauerhaft mit sichtbarem Hinweis. Der native GroupDeletedEvent erhält die Pause bei Neuanlage derselben Kennung. Erneutes Speichern hebt sie nicht auf; ein Wiederaufnahmeverfahren bleibt offen (Entscheidung Simon, 01.12.2026)."
+          "Der native GroupDeletedEvent hält die Pause auch bei Neuanlage derselben Kennung fest. Erneutes Speichern hebt sie nicht auf (Entscheidung Simon, 01.12.2026)."
         ]
       },
       "logging": {
@@ -196,28 +158,8 @@
         "personal_data_policy": "Keine Akteninhalte in Standardlogs."
       },
       "backup": {
-        "relevance": {
-          "status": "PRIVACY-DECISION-REQUIRED",
-          "affected_data": "Persistierte Einzelfall-Akten",
-          "planned_processing": "Betriebliche Sicherung",
-          "missing_decision": "Backup-Relevanz",
-          "reason": "Die App persistiert Einzelfall-Akten; die betriebliche Backupentscheidung bleibt offen.",
-          "technical_impact": "Umfang und Behandlung von Datenbanksicherungen sind nicht festgelegt.",
-          "privacy_preserving_alternative": "Keine Kopien.",
-          "responsible_party": "ungeklärt",
-          "blocking": false
-        },
-        "restore_handling": {
-          "status": "PRIVACY-DECISION-REQUIRED",
-          "affected_data": "Persistierte Einzelfall-Akten",
-          "planned_processing": "Restore",
-          "missing_decision": "Restore-Verhalten",
-          "reason": "Die App persistiert personenbezogene Einzelfall-Akten; die Restoreentscheidung bleibt offen.",
-          "technical_impact": "Der Umgang mit zwischenzeitlich gelöschten Daten nach einer Wiederherstellung ist nicht festgelegt.",
-          "privacy_preserving_alternative": "Keine Kopien.",
-          "responsible_party": "ungeklärt",
-          "blocking": false
-        }
+        "relevance": "Entschieden (Simon, 01.12.2026): Backup/Restore erfolgt über das Nextcloud-Plattform-Backup außerhalb der App; die App legt keine eigenen Sicherungskopien personenbezogener Daten an.",
+        "restore_handling": "Entschieden (Simon, 01.12.2026): Restore auf Plattformebene; die App führt keine eigene Wiederherstellung durch und speichert keine Kopien zwischenzeitlich gelöschter Daten."
       },
       "exports_and_reports": {
         "article_15_relevance": "Der app-eigene PersonalDataProvider nennt die Anzahl der Einzelfälle je eigener Sprechstunde. Fallinhalte werden wegen möglichen Drittpersonenbezugs nicht ausgegeben; Status partial.",
@@ -229,28 +171,8 @@
       "data_subject_rights": {
         "article_15": "Der app-eigene PersonalDataProvider nennt die Anzahl der Einzelfälle je eigener Sprechstunde; Fallinhalte bleiben wegen möglichen Drittpersonenbezugs ausgeschlossen, Status partial.",
         "rectification": "Berichtigung in der fachlich zuständigen App.",
-        "restriction": {
-          "status": "PRIVACY-DECISION-REQUIRED",
-          "affected_data": "Einzelfall-Akten",
-          "planned_processing": "Einschränkung",
-          "missing_decision": "Einschränkungspfad nicht definiert.",
-          "reason": "Fachlich zu klären.",
-          "technical_impact": "Kein Einschränkungsmechanismus umgesetzt.",
-          "privacy_preserving_alternative": "Kein Export ohne Entscheidung.",
-          "responsible_party": "Datenschutzbeauftragte",
-          "blocking": true
-        },
-        "erasure_or_anonymization": {
-          "status": "PRIVACY-DECISION-REQUIRED",
-          "affected_data": "Einzelfall-Akten",
-          "planned_processing": "Löschung/Anonymisierung",
-          "missing_decision": "Verfahren für individuelle Lösch-/Anonymisierungsanträge außerhalb der beschlossenen Retention.",
-          "reason": "Amtszeitende + 1 Jahr und das manuelle Löschen eigener Sprechstunden einschließlich Fällen sind entschieden; der individuelle Betroffenenrechtspfad bleibt offen.",
-          "technical_impact": "Retentionslogik und kaskadierendes Löschen eigener Sprechstunden sind umgesetzt; automatische Retention bleibt bis zum Synchronisierungsnachweis pausiert. Ein gesonderter Betroffenenrechtsmechanismus fehlt.",
-          "privacy_preserving_alternative": "Keine zusätzlichen personenbezogenen Kopien für die Antragsbearbeitung anlegen.",
-          "responsible_party": "Datenschutzbeauftragte",
-          "blocking": true
-        }
+        "restriction": "Entschieden (Simon, 01.12.2026): Es gibt keine gesonderte Einschränkungsfunktion. Einschränkung der Verarbeitung erfolgt über den manuellen Löschpfad (eigene Sprechstunde samt Einträgen/Fällen, DELETE /api/sprechstunden/{id}) sowie die fachliche Retention; Art. 15-Auskunft über den PersonalDataProvider (partial).",
+        "erasure_or_anonymization": "Entschieden (Simon, 01.12.2026): Löschung über den manuellen Löschpfad eigener Sprechstunden (jederzeit, CSRF, Eigentümerprüfung) und die automatische Retention (Amtszeitende + 1 Jahr, nach expliziter admin-seitiger Wiederaufnahme unter dem gemeinsamen MembershipLock). Kein gesonderter app-eigener Betroffenenrechtsmechanismus; Art. 15-Auskunft über den PersonalDataProvider (partial, Freitext/Dateiinhalte ausgeschlossen)."
       },
       "international_transfers": "Die App übermittelt selbst keine Daten an Drittländer.",
       "automated_decisions": "Keine automatisierte Entscheidung mit rechtlicher oder vergleichbar erheblicher Wirkung.",

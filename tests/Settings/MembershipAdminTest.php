@@ -78,7 +78,7 @@ namespace
     };
     $l = new FakeL10N();
     $config = new FakeAppConfig();
-    $settings = new MembershipSettings($config, $groups, new InMemorySprechstundenStore());
+    $settings = new MembershipSettings($config, $groups, new InMemorySprechstundenStore(), new \OCA\BrSprechstundenbuch\Service\MembershipLock(new \OCA\BrSprechstundenbuch\Tests\Support\FakeLockingProvider(), $config));
     $admin = new MembershipAdmin($settings, $url, $request);
     $section = new MembershipSection($l, $url);
     if ($admin->getSection() !== 'brsprechstundenbuch' || $section->getID() !== 'brsprechstundenbuch')

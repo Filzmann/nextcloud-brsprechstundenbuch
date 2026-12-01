@@ -37,9 +37,13 @@ namespace
     use OCA\BrSprechstundenbuch\Service\RetentionService;
     use OCA\BrSprechstundenbuch\Service\SprechstundenAccessService;
     use OCA\BrSprechstundenbuch\Tests\Support\FakeAppConfig;
+    use OCA\BrSprechstundenbuch\Tests\Support\FakeLockingProvider;
     use OCA\BrSprechstundenbuch\Tests\Support\InMemoryAnhangStorage;
     use OCA\BrSprechstundenbuch\Tests\Support\InMemorySprechstundenStore;
+    use OCA\BrSprechstundenbuch\Service\MembershipLock;
     use OCP\IGroupManager;
+
+    $lockFor = static fn (FakeAppConfig $config): MembershipLock => new MembershipLock(new FakeLockingProvider(), $config);
 
     $groups = new class implements IGroupManager
     {
@@ -57,7 +61,7 @@ namespace
     };
     $config = new FakeAppConfig();
     $store = new InMemorySprechstundenStore();
-    $settings = new MembershipSettings($config, $groups, $store);
+    $settings = new MembershipSettings($config, $groups, $store, $lockFor($config));
     $access = new SprechstundenAccessService(new BrRoleGateway($settings), $groups);
 
     if ($access->membershipState('member-a') !== 'unknown' || $access->isBrMember('admin') || $access->retentionAllowed())
@@ -101,7 +105,7 @@ namespace
     }
 
     $config2 = new FakeAppConfig();
-    $settings2 = new MembershipSettings($config2, $groups, $store);
+    $settings2 = new MembershipSettings($config2, $groups, $store, $lockFor($config2));
     $settings2->configure('gremium-a');
     $groups->existing = ['gremium-b'];
     if ($settings2->state()['active_group_id'] !== null || !$settings2->state()['retention_paused'])
@@ -120,7 +124,7 @@ namespace
         'member_uid' => 'former-member',
         'sprechstunde_date' => '2026-12-01',
     ]);
-    $settings3 = new MembershipSettings($config3, $groups, $store3);
+    $settings3 = new MembershipSettings($config3, $groups, $store3, $lockFor($config3));
     $settings3->configure('gremium-a');
     if (!$settings3->state()['retention_paused'])
     {
@@ -133,6 +137,7 @@ namespace
         new SprechstundenAccessService(new BrRoleGateway($settings3), $groups),
         $store3,
         $config3,
+        $lockFor($config3),
         new class implements \OCP\AppFramework\Utility\ITimeFactory
         {
             public function getTime(): int
@@ -159,11 +164,40 @@ namespace
         'retention_paused' => false,
         'reason' => 'group-deleted',
     ], JSON_THROW_ON_ERROR));
-    $invalidSettings = new MembershipSettings($invalidConfig, $groups, new InMemorySprechstundenStore());
+    $invalidSettings = new MembershipSettings($invalidConfig, $groups, new InMemorySprechstundenStore(), $lockFor($invalidConfig));
     $invalidAccess = new SprechstundenAccessService(new BrRoleGateway($invalidSettings), $groups);
     if ($invalidAccess->retentionAllowed() || $invalidAccess->isBrMember('member-a'))
     {
         throw new RuntimeException('Widersprüchliche Pausenkonfiguration muss fail-closed bleiben.');
+    }
+
+    // Wiederaufnahmeverfahren: explizites resume() nur bei vorhandener Gruppe
+    $resumeConfig = new FakeAppConfig();
+    $resumeSettings = new MembershipSettings($resumeConfig, $groups, new InMemorySprechstundenStore(), $lockFor($resumeConfig));
+    if ($resumeSettings->resume() !== false || $resumeSettings->state()['retention_paused'] !== true)
+    {
+        throw new RuntimeException('Wiederaufnahme ohne Gruppenwahl darf nicht möglich sein.');
+    }
+    $resumeSettings->configure('gremium-a');
+    if ($resumeSettings->state()['retention_paused'] !== true)
+    {
+        throw new RuntimeException('Konfiguration allein darf die Aufbewahrung nicht freigeben.');
+    }
+    if ($resumeSettings->resume() !== true
+        || $resumeSettings->state()['reason'] !== 'ready'
+        || $resumeSettings->state()['retention_paused'] !== false)
+    {
+        throw new RuntimeException('Explizite Wiederaufnahme muss bei gültiger Gruppe auf ready setzen.');
+    }
+    $resumeAccess = new SprechstundenAccessService(new BrRoleGateway($resumeSettings), $groups);
+    if (!$resumeAccess->retentionAllowed())
+    {
+        throw new RuntimeException('Nach Wiederaufnahme muss Retention freigegeben sein.');
+    }
+    $groups->existing = ['gremium-b'];
+    if ($resumeSettings->resume() !== false || $resumeSettings->state()['retention_paused'] !== true)
+    {
+        throw new RuntimeException('Wiederaufnahme bei gelöschter Gruppe darf nicht möglich sein.');
     }
 
     echo "MembershipSettingsTest: OK\n";

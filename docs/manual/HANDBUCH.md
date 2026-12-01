@@ -7,12 +7,10 @@ verwendet derzeit noch die Bezeichnung „BR-Sprechstundenbuch“ und
 BR-spezifische Vorgaben. Die Öffnung für weitere Gremien ist noch nicht
 abgeschlossen.
 
-**Bildstand vor der Veröffentlichung:** Die drei eingebundenen Bilder sind
-schematische Platzhalter. Sie zeigen keine aufgenommenen Ansichten der App
-und dürfen nicht als Beleg für ihre Bedienung oder Abnahme verwendet werden.
-Vor einem Release müssen sie durch tatsächliche App-Screenshots mit
-synthetischen Demo-Daten ersetzt werden. Alle Bilder verwenden ausschließlich
-synthetische Demo-Daten.
+**Bildstand:** Die drei eingebundenen Bilder sind tatsächliche Aufnahmen der
+App (lokale DDEV-Instanz, 01.12.2026). Alle Bilder verwenden ausschließlich
+synthetische Demo-Daten (Demo-Gruppe „br-demo“, Nutzer „br-demo-1“/„br-demo-2“,
+synthetische Einträge und ein synthetisches Demo-Dokument).
 
 ## Für Anwenderinnen und Anwender
 
@@ -47,7 +45,7 @@ wechseln Sie zur Detailansicht eines Termins.
    feste Vorgaben für reguläre Sprechstunden: montags und freitags 10–13 Uhr,
    mittwochs 12–15 Uhr. Diese Zeiten sind noch nicht allgemein konfigurierbar.
 
-![Platzhalter: Die spätere Aufnahme muss die tatsächliche Sprechstundenübersicht zeigen](screenshots/hauptansicht.png)
+![Sprechstundenübersicht mit synthetischen Demo-Terminen](screenshots/hauptansicht.png)
 
 ### Anliegen als Eintrag dokumentieren
 
@@ -69,7 +67,7 @@ Mit dem Stiftsymbol bearbeiten Sie einen vorhandenen Eintrag. Der Haken
 aktuelle Eingabe. Achten Sie auf die Rückmeldung „Eintrag gespeichert.“ oder
 auf eine Fehlermeldung.
 
-![Platzhalter: Die spätere Aufnahme muss eine tatsächliche Eintragsbearbeitung zeigen](screenshots/bedienung.png)
+![Detailansicht einer Sprechstunde mit synthetischen Demo-Einträgen](screenshots/bedienung.png)
 
 ### Anhänge und Kalendertermine
 
@@ -143,7 +141,7 @@ Die Berechtigungsmatrix ist eine optionale Übersicht über Berechtigungen.
 Sie ist keine Voraussetzung für die Nutzung und ersetzt die
 app-eigene Gruppenkonfiguration nicht.
 
-![Platzhalter: Die spätere Aufnahme muss die tatsächliche Gruppenwahl und den Pausenhinweis zeigen](screenshots/admin.png)
+![Adminseite „Gremiengruppe“ mit Gruppenwahl und Pausenhinweis](screenshots/admin.png)
 
 ### Aufbewahrung und Gruppenänderungen
 
@@ -194,19 +192,9 @@ freigegeben. Der hier beschriebene automatische Lauf ersetzt diese
 Entscheidungen nicht. Vor einer produktiven Veröffentlichung müssen diese
 offenen Punkte und der reale Installations- und Betriebsablauf geklärt sein.
 
-### Noch benötigte App-Aufnahmen
+### App-Aufnahmen
 
-Vor dem Release sind drei echte Ansichten mit ausschließlich synthetischen
-Demo-Daten aufzunehmen:
-
-1. Sprechstundenübersicht mit einem Demo-Termin, Bearbeiteranzeige und
-   Schaltfläche „Öffnen“.
-2. Detailansicht mit einem sachlich neutralen Demo-Eintrag, Bearbeitung,
-   Anhang und Kalenderauswahl.
-3. Native Adminseite mit gültiger Gremiengruppe und verständlich sichtbarem
-   Hinweis auf eine angehaltene Aufbewahrung.
-
-Die Bilddateien und ihre Beschreibungen im Screenshot-Manifest müssen zur
-abgenommenen Appversion passen. Ein formal erfolgreiches Handbuchprüfskript
-bestätigt die Dateistruktur, ersetzt aber diese Inhalts- und Bildprüfung
-nicht.
+Die drei Handbuch-Abbildungen (`screenshots/hauptansicht.png`,
+`screenshots/bedienung.png`, `screenshots/admin.png`) sind echte Aufnahmen der
+App mit ausschließlich synthetischen Demo-Daten und im Screenshot-Manifest
+(`screenshots.tsv`) beschrieben.

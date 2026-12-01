@@ -79,29 +79,35 @@ Der weitere fachliche Zielzustand ist in `README.md` und `ROADMAP.md` beschriebe
   erneutes Speichern hebt die Pause nicht auf. Das Wiederaufnahmeverfahren ist
   noch offen. Das Entwicklungsprodukt benötigt bewusste app-lokale Erstkonfiguration;
   vorhandene Daten-UIDs und Marker werden weder migriert noch automatisch umgedeutet.
-- Bis zur geprüften gemeinsamen Synchronisierung mit Konfigurationswechseln
-  bleibt automatische Retention für diese native Gruppenquelle grundsätzlich
-  ausgesetzt, einschließlich Erstkonfiguration. `MembershipSettings::state()`
-  projiziert auch einen bereits requestlokal gecachten `ready`-Wert als Pause
-  (`synchronization-required`). Eine zweite AppConfig-Instanz kann die Pause
-  deshalb nicht durch einen älteren Cache umgehen. Fachmitgliedschaften bleiben
-  davon getrennt nutzbar. Die Adminansicht zeigt die vorläufige Sicherheitspause.
-  Ein erneuter Read oder `IAppConfig::clearCache()` allein schließt die Lücke
-  zwischen Prüfung und destruktiver Aktion nicht. Der öffentliche
-  `ILockingProvider` kann plattformseitig ein Noop-Provider sein; ohne einen
-  belastbaren Synchronisierungsvertrag wird daraus keine Retentionsfreigabe
-  abgeleitet. Sichere Wiederaufnahme und Parallelitätsnachweis sind Storeblocker;
-  die fachlich entschiedene Frist wird durch diese Sicherheitspause nicht geändert.
+- Gemeinsame Sperrgrenze (freigegebenes Verfahren, Simon): `MembershipLock`
+  acquire't für Konfigurationsänderungen (`MembershipSettings::configure()`/
+  `groupDeleted()`) und jeden Retentionlauf (`RetentionService::run()`) denselben
+  exklusiven `ILockingProvider`-Lock (`brsprechstundenbuch:membership-retention`)
+  und leert danach den requestlokalen AppConfig-Cache. Innerhalb des Locks wird
+  damit immer der committete Stand gelesen; eine zweite Requestinstanz kann einen
+  älteren Cache nicht mehr zwischen Prüfung und destruktiver Aktion einschieben.
+  `state()` ehrt daher einen persistierten `ready`-Wert, sobald die Gruppe
+  existiert. Wiederaufnahme: explizite Admin-Aktion
+  (`POST /admin/aufbewahrung/wiederaufnahme`, CSRF, nur bei vorhandener Gruppe)
+  als einzige Transition von pausiert nach `ready`; Fachmitgliedschaften,
+  Fachzugriff und manuelle Löschung bleiben von der Pause getrennt. Die fachlich
+  entschiedene Frist (Amtszeitende + 1 Jahr) wird dadurch nicht geändert.
 - Privacy- und PermissionProvider registrieren sich über die optionalen öffentlichen
   Events von `flz_data_protection` und `flz_permission_matrix`. Deren Fehlen ändert
   keine Fachrechte; es wird kein Fremdprovider für Rollen benötigt.
 - Bewusst lokaler `StandaloneNavigationListener`
   (LoadAdditionalEntriesEvent, Order 89) registriert den Menüeintrag
-  „BR-Sprechstundenbuch“, solange OrgSuite nicht aktiv ist; keine statische
-  `<navigations>`-Deklaration in `info.xml`. Navigation erteilt keine Rechte.
-  Die aktuelle Abfrage von `OC\CapabilitiesManager` ist eine private API und
-  bleibt ein Storeblocker. Der optionale öffentliche Gremien-Suite-Vertrag ist
-  vor einem Release zu entscheiden; fehlende Suite darf Standalone nicht blockieren.
+  „BR-Sprechstundenbuch“, wenn OrgSuite nicht aktiv ist oder der öffentliche
+  `SuiteMenuCapability`-Vertrag (orgsuite, verbindliche Fallback-Regel Simon
+  2026-12-01) `menu_enabled === false` oder `menu_apps.br` ohne die eigene
+  App-ID meldet; keine statische `<navigations>`-Deklaration in `info.xml`.
+  Gelesen wird die Capability ausschließlich über `SuiteMenuGateway` als
+  optionaler Consumer der öffentlichen Vertragsklasse
+  `OCA\OrgSuite\Capability\SuiteMenuCapability` (`OCP\Capabilities\ICapability`)
+  per `class_exists` + try/catch; private Nextcloud-APIs (z. B. der private
+  CapabilitiesManager) werden nicht verwendet. Fehlende oder fehlerhafte
+  Capability (alte OrgSuite) ist ein gültiger Standalone-Zustand und lässt den
+  eigenen Eintrag weg. Navigation erteilt keine Rechte.
 - Controller bleiben dünn: `PageController::index` liefert ein `TemplateResponse`
   mit allen Sprechstunden (absteigend), Bearbeiterlisten, `can_edit` je Eintrag
   des Nutzers und Slot-Vorgaben für heute; `ApiController` mappt Fachfehler auf

@@ -19,6 +19,7 @@ final class MembershipSettings
         private IAppConfig $config,
         private IGroupManager $groups,
         private SprechstundenStore $store,
+        private MembershipLock $lock,
     )
     {
     }
@@ -38,14 +39,6 @@ final class MembershipSettings
             $this->write($stored);
             return $stored + ['active_group_id' => null];
         }
-        // AppConfig kann pro Request einen älteren Gruppenstand halten. Bis
-        // Konfigurationswechsel und Löschung gemeinsam synchronisiert sind,
-        // darf auch ein früher gespeicherter ready-Wert Retention nicht starten.
-        if ($stored['reason'] === 'ready')
-        {
-            $stored['reason'] = 'synchronization-required';
-        }
-        $stored['retention_paused'] = true;
         return $stored + ['active_group_id' => $stored['group_id']];
     }
 
@@ -56,32 +49,56 @@ final class MembershipSettings
         {
             throw new InvalidArgumentException('Bitte eine vorhandene Nextcloud-Gruppe auswählen.');
         }
-        $current = $this->read();
-        $changed = $current !== null && $current['group_id'] !== $groupId;
-        $existingData = $current === null && $this->store->listMemberUids() !== [];
-        $reason = ($current['retention_paused'] ?? false)
-            ? $current['reason']
-            : 'synchronization-required';
-        if ($changed)
+        $this->lock->withLock(function () use ($groupId): void
         {
-            $reason = 'group-changed';
-        }
-        elseif ($existingData)
-        {
-            $reason = 'existing-data';
-        }
-        $this->write(['group_id' => $groupId, 'retention_paused' => true, 'reason' => $reason]);
+            $current = $this->read();
+            $changed = $current !== null && $current['group_id'] !== $groupId;
+            $existingData = $current === null && $this->store->listMemberUids() !== [];
+            $reason = ($current['retention_paused'] ?? false)
+                ? $current['reason']
+                : 'synchronization-required';
+            if ($changed)
+            {
+                $reason = 'group-changed';
+            }
+            elseif ($existingData)
+            {
+                $reason = 'existing-data';
+            }
+            $this->write(['group_id' => $groupId, 'retention_paused' => true, 'reason' => $reason]);
+        });
     }
 
     public function groupDeleted(string $groupId): void
     {
-        $current = $this->read();
-        if ($current !== null && $current['group_id'] === $groupId)
+        $this->lock->withLock(function () use ($groupId): void
         {
-            $current['retention_paused'] = true;
-            $current['reason'] = 'group-deleted';
-            $this->write($current);
-        }
+            $current = $this->read();
+            if ($current !== null && $current['group_id'] === $groupId)
+            {
+                $current['retention_paused'] = true;
+                $current['reason'] = 'group-deleted';
+                $this->write($current);
+            }
+        });
+    }
+
+    /**
+     * Geprüftes Wiederaufnahmeverfahren: nur eine explizite Admin-Aktion setzt den
+     * Pausenstatus auf ready — und nur, wenn die konfigurierte Gruppe noch existiert.
+     */
+    public function resume(): bool
+    {
+        return $this->lock->withLock(function (): bool
+        {
+            $current = $this->read();
+            if ($current === null || !$this->groups->groupExists($current['group_id']))
+            {
+                return false;
+            }
+            $this->write(['group_id' => $current['group_id'], 'retention_paused' => false, 'reason' => 'ready']);
+            return true;
+        });
     }
 
     /** @return array{group_id: string, retention_paused: bool, reason: string}|null */

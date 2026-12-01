@@ -69,7 +69,7 @@ namespace
         }
     };
     $config = new FakeAppConfig();
-    $settings = new MembershipSettings($config, $groups, new InMemorySprechstundenStore());
+    $settings = new MembershipSettings($config, $groups, new InMemorySprechstundenStore(), new \OCA\BrSprechstundenbuch\Service\MembershipLock(new \OCA\BrSprechstundenbuch\Tests\Support\FakeLockingProvider(), $config));
     $controller = static function (?string $uid, mixed $group) use ($groups, $url, $settings): MembershipAdminController
     {
         $request = new class($group) implements \OCP\IRequest
@@ -137,6 +137,57 @@ namespace
         ], true))
         {
             throw new RuntimeException('Gruppenkonfiguration darf keine Admin-/CSRF-Ausnahme erhalten.');
+        }
+    }
+    // Wiederaufnahme der Aufbewahrung: nur technische Admins, nur bei gueltiger Gruppe
+    foreach ([[null, 401], ['member', 403]] as [$uid, $status])
+    {
+        if ($controller($uid, null)->resume()->getStatus() !== $status)
+        {
+            throw new RuntimeException('Anonyme und Nicht-Admins duerfen die Aufbewahrung nicht wiederaufnehmen.');
+        }
+    }
+    // Ohne Gruppenwahl: resume abgelehnt, Status invalid (frische Konfiguration)
+    $emptyConfig = new FakeAppConfig();
+    $emptySettings = new MembershipSettings($emptyConfig, $groups, new InMemorySprechstundenStore(), new \OCA\BrSprechstundenbuch\Service\MembershipLock(new \OCA\BrSprechstundenbuch\Tests\Support\FakeLockingProvider(), $emptyConfig));
+    $emptyController = (static function (?string $uid) use ($groups, $url, $emptySettings): MembershipAdminController {
+        $request = new class implements \OCP\IRequest {
+            public function getParam(string $key, mixed $default = null): mixed { return $default; }
+        };
+        $session = new class($uid) implements \OCP\IUserSession {
+            public function __construct(private ?string $uid) {}
+            public function getUser(): ?\OCP\IUser {
+                return $this->uid === null ? null : new class($this->uid) implements \OCP\IUser {
+                    public function __construct(private string $uid) {}
+                    public function getUID(): string { return $this->uid; }
+                };
+            }
+        };
+        return new MembershipAdminController($request, $session, $groups, $emptySettings, $url);
+    });
+    $rejected = $emptyController('technical-admin')->resume();
+    if (!str_contains($rejected->getRedirectURL(), 'retention_status=invalid') || $emptySettings->state()['retention_paused'] !== true)
+    {
+        throw new RuntimeException('Wiederaufnahme ohne gueltige Gruppenwahl muss abgelehnt werden.');
+    }
+    // Nach gueltiger Gruppenwahl: resume setzt ready
+    $controller('technical-admin', 'gremium')->save();
+    $resumed = $controller('technical-admin', null)->resume();
+    if (!str_contains($resumed->getRedirectURL(), 'retention_status=resumed')
+        || $settings->state()['reason'] !== 'ready'
+        || $settings->state()['retention_paused'] !== false)
+    {
+        throw new RuntimeException('Wiederaufnahme muss bei gueltiger Gruppe den Pausenstatus aufheben.');
+    }
+    $method = new ReflectionMethod(MembershipAdminController::class, 'resume');
+    foreach ($method->getAttributes() as $attribute)
+    {
+        if (in_array($attribute->getName(), [
+            'OCP\\AppFramework\\Http\\Attribute\\NoAdminRequired',
+            'OCP\\AppFramework\\Http\\Attribute\\NoCSRFRequired',
+        ], true))
+        {
+            throw new RuntimeException('Wiederaufnahme darf keine Admin-/CSRF-Ausnahme erhalten.');
         }
     }
     echo "MembershipAdminControllerTest: OK\n";

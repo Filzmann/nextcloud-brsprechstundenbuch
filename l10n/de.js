@@ -1,6 +1,11 @@
 OC.L10N.register(
     "brsprechstundenbuch",
     {
+  "Aufbewahrung wieder aufgenommen. Die automatische Löschung läuft wieder nach der fachlich entschiedenen Frist.": "Aufbewahrung wieder aufgenommen. Die automatische Löschung läuft wieder nach der fachlich entschiedenen Frist.",
+  "Aufbewahrung wieder aufnehmen": "Aufbewahrung wieder aufnehmen",
+  "Die automatische Aufbewahrung ist angehalten. Die Wiederaufnahme ist eine explizite Admin-Aktion und wird protokolliert.": "Die automatische Aufbewahrung ist angehalten. Die Wiederaufnahme ist eine explizite Admin-Aktion und wird protokolliert.",
+  "Nur Nextcloud-Admins dürfen die Aufbewahrung wieder aufnehmen.": "Nur Nextcloud-Admins dürfen die Aufbewahrung wieder aufnehmen.",
+  "Wiederaufnahme abgelehnt: Es ist keine vorhandene Gremiengruppe konfiguriert.": "Wiederaufnahme abgelehnt: Es ist keine vorhandene Gremiengruppe konfiguriert.",
   "Der Anhang konnte nach einem Speicherfehler nicht bereinigt werden.": "Der Anhang konnte nach einem Speicherfehler nicht bereinigt werden.",
   "(geteilt)": "(geteilt)",
   "+ Eintrag erfassen": "+ Eintrag erfassen",

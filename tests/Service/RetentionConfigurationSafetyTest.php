@@ -34,25 +34,32 @@ namespace
     use OCA\BrSprechstundenbuch\Service\AnhangLifecycleService;
     use OCA\BrSprechstundenbuch\Service\AnhangService;
     use OCA\BrSprechstundenbuch\Service\BrRoleGateway;
+    use OCA\BrSprechstundenbuch\Service\MembershipLock;
     use OCA\BrSprechstundenbuch\Service\MembershipSettings;
     use OCA\BrSprechstundenbuch\Service\RetentionService;
     use OCA\BrSprechstundenbuch\Service\SprechstundenAccessService;
     use OCA\BrSprechstundenbuch\Tests\Support\FakeAppConfig;
+    use OCA\BrSprechstundenbuch\Tests\Support\FakeLockingProvider;
     use OCA\BrSprechstundenbuch\Tests\Support\InMemoryAnhangStorage;
     use OCA\BrSprechstundenbuch\Tests\Support\InMemorySprechstundenStore;
+    use OCP\Lock\ILockingProvider;
 
-    // Load the app-local IAppConfig test contract. Each request below then has
-    // its own cache while writes share the same synthetic persistent values.
+    // Gemeinsame Sperrgrenze: Konfigurationsänderung und Retentionlauf acquire'n
+    // beide denselben exklusiven Lock; erst danach wird der requestlokale
+    // AppConfig-Cache geleert und frisch gelesen. Dadurch sieht ein Retentionlauf,
+    // der nach einem Gruppenwechsel startet, garantiert den neuen Pausenstand —
+    // auch wenn seine eigene Requestinstanz vorher einen ready-Wert gecacht hatte.
     class_exists(FakeAppConfig::class);
     $shared = new stdClass();
     $shared->values = [];
-    $cachedConfig = static function () use ($shared): \OCP\IAppConfig
+    $locking = new FakeLockingProvider();
+    $cachedConfig = static function () use ($shared, $locking): \OCP\IAppConfig
     {
-        return new class($shared) implements \OCP\IAppConfig
+        return new class($shared, $locking) implements \OCP\IAppConfig
         {
             private array $cache = [];
 
-            public function __construct(private stdClass $shared)
+            public function __construct(private stdClass $shared, private FakeLockingProvider $locking)
             {
             }
 
@@ -76,6 +83,11 @@ namespace
             {
                 unset($this->shared->values[$app . '/' . $key], $this->cache[$app . '/' . $key]);
             }
+
+            public function clearCache(bool $reload = false): void
+            {
+                $this->cache = [];
+            }
         };
     };
     $groups = new class implements \OCP\IGroupManager
@@ -94,18 +106,18 @@ namespace
     $storage = new InMemoryAnhangStorage();
     $cronConfig = $cachedConfig();
     $adminConfig = $cachedConfig();
-    // A previously saved ready state must also be blocked, even when cached
-    // in the cron request before another request records a group change.
+    $lockFor = static fn (\OCP\IAppConfig $config): MembershipLock => new MembershipLock($locking, $config);
+    // Die Cron-Requestinstanz hat einen früheren ready-Stand gecacht.
     $adminConfig->setValueString('brsprechstundenbuch', MembershipSettings::CONFIG_KEY, json_encode([
         'group_id' => 'before',
         'retention_paused' => false,
         'reason' => 'ready',
     ], JSON_THROW_ON_ERROR));
-    $cronSettings = new MembershipSettings($cronConfig, $groups, $store);
+    $cronSettings = new MembershipSettings($cronConfig, $groups, $store, $lockFor($cronConfig));
     $cronAccess = new SprechstundenAccessService(new BrRoleGateway($cronSettings), $groups);
     if (!$cronAccess->isBrMember('member') || $cronAccess->isBrMember('technical-admin'))
     {
-        throw new RuntimeException('Die Retentionssperre darf gültige Fachrechte weder sperren noch erweitern.');
+        throw new RuntimeException('Die Sperrgrenze darf gültige Fachrechte weder sperren noch erweitern.');
     }
     foreach (['former-a', 'former-a', 'former-b'] as $uid)
     {
@@ -115,7 +127,8 @@ namespace
         $storage->put(AnhangService::storagePath((int)$entry['id'], (int)$attachment['id'], 'synthetic.txt'), 'synthetic');
         $adminConfig->setValueString('brsprechstundenbuch', RetentionService::MARKER_PREFIX . $uid, '1');
     }
-    (new MembershipSettings($adminConfig, $groups, $store))->configure('after');
+    // Gruppenwechsel im Admin-Request: läuft unter dem gemeinsamen Lock.
+    (new MembershipSettings($adminConfig, $groups, $store, $lockFor($adminConfig)))->configure('after');
     $beforeValues = $shared->values;
     $beforeRows = [$store->rows, $store->entries, $store->anhaenge];
     $beforeFiles = $storage->files;
@@ -123,6 +136,7 @@ namespace
         $cronAccess,
         $store,
         $cronConfig,
+        $lockFor($cronConfig),
         new class implements \OCP\AppFramework\Utility\ITimeFactory
         {
             public function getTime(): int
@@ -142,11 +156,17 @@ namespace
         || [$store->rows, $store->entries, $store->anhaenge] !== $beforeRows
         || $storage->files !== $beforeFiles || $shared->values !== $beforeValues)
     {
-        throw new RuntimeException('Native Retention muss bis zur synchronisierten Konfigurationsgrenze auch mit getrennten Requestcaches pausieren.');
+        throw new RuntimeException('Retention muss nach synchronisiertem Gruppenwechsel pausieren, auch mit getrennten Requestcaches.');
     }
-    if (!$cronSettings->state()['retention_paused'] || $cronSettings->state()['reason'] !== 'synchronization-required')
+    // Beide Pfade müssen den gemeinsamen exklusiven Lock gehalten haben.
+    $acquires = array_filter($locking->events, static fn (array $e): bool => $e[0] === 'acquire' && $e[1] === MembershipLock::LOCK_KEY && $e[2] === ILockingProvider::LOCK_EXCLUSIVE);
+    if (count($acquires) < 2)
     {
-        throw new RuntimeException('Die vorläufige Sicherheitspause muss in der Adminprojektion sichtbar sein.');
+        throw new RuntimeException('Konfigurationsänderung und Retentionlauf müssen beide den gemeinsamen Lock acquire\'n.');
+    }
+    if (!$cronSettings->state()['retention_paused'] || $cronSettings->state()['reason'] === 'ready')
+    {
+        throw new RuntimeException('Der alte ready-Cache darf nach dem Wechsel nicht mehr als ready gelesen werden.');
     }
 
     echo "RetentionConfigurationSafetyTest: OK\n";

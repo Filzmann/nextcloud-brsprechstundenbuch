@@ -25,12 +25,15 @@ erneutes Speichern oder Neuanlegen derselben Gruppenkennung hebt die Pause nicht
 auf. Auch Erstkonfiguration mit bestehenden Fachdaten pausiert. Das geprüfte
 Wiederaufnahmeverfahren ist vor einer Freigabe gesondert festzulegen.
 
-Im aktuellen Entwicklungsstand bleibt automatische Retention für die neue lokale
-Gruppenkonfiguration grundsätzlich pausiert, auch bei Erstkonfiguration ohne
-Fachdaten. Der requestlokale AppConfig-Cache und die fehlende gemeinsame
-Synchronisierung von Gruppenwechsel und Löschung verhindern einen belastbaren
-Parallelitätsnachweis. Das ist ein Storeblocker und keine neue Aufbewahrungsfrist;
-Fachzugriff und ausdrücklich erlaubte manuelle Löschung bleiben davon getrennt.
+Konfigurationsänderungen (Gruppenwahl, Gruppenlöschung) und Retentionläufe teilen
+eine gemeinsame Sperrgrenze: `MembershipLock` acquire't denselben exklusiven
+`ILockingProvider`-Lock und leert danach den requestlokalen AppConfig-Cache, sodass
+innerhalb des Locks immer der committete Stand gelesen wird (freigegebenes
+Verfahren, Simon). Die Wiederaufnahme ist eine explizite, protokollierte
+Admin-Aktion (`POST /admin/aufbewahrung/wiederaufnahme`, nur bei noch vorhandener
+Gruppe); sie ist die einzige Transition von pausiert nach `ready`. Das ist keine
+neue Aufbewahrungsfrist; Fachzugriff und ausdrücklich erlaubte manuelle Löschung
+bleiben von der Pause getrennt.
 
 ## Fach- und Sicherheitsvertrag
 
@@ -47,8 +50,10 @@ Fachzugriff und ausdrücklich erlaubte manuelle Löschung bleiben davon getrennt
   Schreibende Requests bleiben CSRF-geschützt; Navigation erteilt keine Rechte.
 - Rechtsgrundlage entschieden (28.11.2026): Art. 6 Abs. 1 lit. c DSGVO (BetrVG);
   Retention: Löschung 1 Jahr nach Amtszeitende. Betroffenenrechte und Backup
-  bleiben `PRIVACY-DECISION-REQUIRED`. PersonalDataProvider und PermissionProvider
-  werden mit der ersten persistierenden Fachfunktion vollständig mitgeführt.
+  entschieden (01.12.2026, Simon): Art. 15 über PersonalDataProvider (partial),
+  Löschung über manuellen Löschpfad und Retention, Backup über die Nextcloud-
+  Plattform. PersonalDataProvider und PermissionProvider werden mit der ersten
+  persistierenden Fachfunktion vollständig mitgeführt.
 
 ## Tests und Abschluss
 

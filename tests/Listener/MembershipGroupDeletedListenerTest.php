@@ -76,7 +76,7 @@ namespace
         }
     };
     $config = new FakeAppConfig();
-    $settings = new MembershipSettings($config, $groups, new InMemorySprechstundenStore());
+    $settings = new MembershipSettings($config, $groups, new InMemorySprechstundenStore(), new \OCA\BrSprechstundenbuch\Service\MembershipLock(new \OCA\BrSprechstundenbuch\Tests\Support\FakeLockingProvider(), $config));
     $settings->configure('gremium');
     $listenerClass = $context->listeners[GroupDeletedEvent::class];
     $listener = new $listenerClass($settings);

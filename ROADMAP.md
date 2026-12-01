@@ -10,10 +10,10 @@ Fachliche Entscheidungen vom 28.11.2026 (Simon):
 - **Rechtsgrundlage**: Art. 6 Abs. 1 lit. c DSGVO (rechtliche Verpflichtung aus
   BetrVG/Mitbestimmung) für Einträge und Einzelfälle — im Katalog eingetragen.
 - **Retention**: fachliche Frist unverändert (1 Jahr nach Amtszeitende). Die
-  bestehende Retentionslogik ist für die neue native Gruppenquelle vorläufig
-  vollständig pausiert. Vor Storefreigabe müssen requestübergreifende
-  Konfigurationswechsel und destruktive Operationen gemeinsam synchronisiert
-  sowie ein sicheres Wiederaufnahmeverfahren geprüft werden.
+  Synchronisierung von Konfigurationswechsel und Löschung ist umgesetzt
+  (gemeinsamer exklusiver `MembershipLock` über `ILockingProvider` plus
+  Cache-Leerung innerhalb des Locks); das Wiederaufnahmeverfahren ist als
+  explizite Admin-Aktion (`POST /admin/aufbewahrung/wiederaufnahme`) festgelegt.
 - **Löschrecht**: zusätzlich manuelles Löschen — das BR-Mitglied kann eine eigene
   Sprechstunde samt Einträgen und Fällen jederzeit vor Ablauf der Retention-Frist
   löschen (umgesetzt v0.1.0-dev.9, `DELETE /api/sprechstunden/{id}`, CSRF,
@@ -57,17 +57,14 @@ Noch offen vor weiterer fachlicher Umsetzung:
 - **Konfigurierbare Bereiche**: umgesetzt (v0.1.0-dev.5) — Admin-Setting in eigener
   Admin-Section, Default alle 7; Deaktivierungsfolge: neue Einträge des Bereichs
   werden mit 422 abgelehnt, bestehende Einträge bleiben sichtbar.
-- **Berechtigungsvertrag**: app-lokal gewählte native Nextcloud-Gremiengruppe, ohne Matrixpflicht. Fehlende Gruppe sperrt Zugriff; Gruppenwechsel oder Löschung pausiert Aufbewahrung dauerhaft. Ein bewusst geprüftes Wiederaufnahmeverfahren mit vorhandenen Amtszeitmarkern ist noch offen. Eigener optionaler `PermissionProvider` meldet die nicht darstellbare Bearbeitereinladung als partial.
-- **Blockierende Retentionssynchronisierung**: AppConfig hält Werte requestlokal
-  im Cache. Ein bloßer erneuter Read oder Cacheclear verhindert keine Änderung
-  zwischen Prüfung und Löschung. Bis zu einer nachgewiesenen gemeinsamen Grenze
-  bleibt automatische Retention auch bei Erstkonfiguration ausgesetzt; getrennte
-  Requestcaches und mehrere Sprechstunden je Person müssen Teil des Nachweises
-  sein. Keine manuelle Umgehung durch Ändern der Pausenwerte.
+- **Berechtigungsvertrag**: app-lokal gewählte native Nextcloud-Gremiengruppe, ohne Matrixpflicht. Fehlende Gruppe sperrt Zugriff; Gruppenwechsel oder Löschung pausiert Aufbewahrung dauerhaft. Wiederaufnahme nur über die explizite Admin-Aktion unter dem gemeinsamen Lock. Eigener optionaler `PermissionProvider` meldet die nicht darstellbare Bearbeitereinladung als partial.
+- **Retentionssynchronisierung**: umgesetzt — gemeinsamer exklusiver Lock für Konfigurationspfade und Retentionlauf mit Cache-Leerung innerhalb des Locks; Regressionstest mit getrennten Requestcaches (früherer ready-Wert im Cron-Request) belegt, dass ein Gruppenwechsel vor dem Lauf gesehen wird. Keine manuelle Umgehung durch Ändern der Pausenwerte; `ready` ist ausschließlich über die Admin-Aktion erreichbar.
 - **Datenschutz**: Rechtsgrundlage und Retention entschieden und umgesetzt (siehe
   oben); `PersonalDataProvider` (partial, Freitext ausgeschlossen) und
   `PermissionProvider` (fail-closed) sind umgesetzt. Betroffenenrechte
-  (Einschränkung/Löschung) und Backup bleiben `PRIVACY-DECISION-REQUIRED`.
+  (Einschränkung/Löschung) und Backup sind entschieden (Simon, 01.12.2026):
+  Art. 15 partial über PersonalDataProvider, Löschung über manuellen Löschpfad
+  und Retention, Backup über die Nextcloud-Plattform — im Katalog eingetragen.
 - **Einzelfall-Vorlage**: umgesetzt in `brsprech_faelle` — Felder aus der Vorlage
   (Notiz, Name/Kontakt/Tel./E-Mail, Status, Betriebszugehörigkeit, Einsätze, Büro,
   Einsatzbegleitung, Thema/Fragestellung, Information, bisherige Maßnahmen,
@@ -79,6 +76,6 @@ Noch offen vor weiterer fachlicher Umsetzung:
   hängt den TOP „Bericht aus den Sprechstunden“ mit Sub-TOP je Sprechstunde an.
 - **OrgSuite-BR-Menü**: umgesetzt (orgsuite PR #14) — brsprechstundenbuch ist im
   BR-Menü als „Sprechstunden“ (Route `brsprechstundenbuch.page.index`) eingetragen.
-- **Store-/Releaseweg**: Rebrand und technische Identität, öffentliche optionale Gremien-Suite-Navigation ohne private Nextcloud-API, reale Installations-/Kompatibilitäts- und Anhang-Parallelitätsnachweise sowie tatsächliche Handbuchansichten vor Release abschließen. Bisherige Staging-/Bundlewege erteilen keine Storefreigabe.
+- **Store-/Releaseweg**: Rebrand und technische Identität, reale Installations-/Kompatibilitäts- und Anhang-Parallelitätsnachweise vor Release abschließen. Erledigt: Gremien-Suite-Navigation über öffentlichen `SuiteMenuCapability`-Vertrag (inkl. `menu_apps`-Fallback, ohne private API); Retentions-Synchronisierung per `MembershipLock` + Admin-Resume; echte Handbuch-Screenshots mit synthetischen Demo-Daten (DDEV 01.12.2026); API-Abnahme SB-06..SB-30 in DDEV (Ergebnisse in `docs/manual-acceptance.md`). Offen: L10N-Browserabnahme in beiden Locales, reale Installations-/Kompatibilitätsläufe. Bisherige Staging-/Bundlewege erteilen keine Storefreigabe.
 - **L10N (ZM-06)**: manuelle Browserabnahme in beiden Locales (de, en); jeder neue
   sichtbare Text landet vorab markiert in `l10n/en.*`/`l10n/en_GB.*` (Rohtext-Gate).
