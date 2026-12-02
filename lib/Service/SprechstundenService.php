@@ -580,10 +580,15 @@ final class SprechstundenService
         ]);
     }
 
-    /** @return list<array<string, mixed>> mit der Fallakte verknüpften Einträge */
+    /** @return list<array<string, mixed>> mit der Fallakte verknüpften Einträge (lesend: jedes BR-Mitglied) */
     public function listFallEntries(string $memberUid, int $fallId): array
     {
-        $fall = $this->assertFallAccess($memberUid, $fallId);
+        $this->assertBrMember($memberUid);
+        $fall = $this->store->getFallById($fallId);
+        if ($fall === null)
+        {
+            throw new SprechstundenAccessDeniedException('Nur BR-Mitglieder dürfen Fälle bearbeiten.');
+        }
         $entries = [];
         foreach ((array)($fall['eintrag_ids'] ?? []) as $eintragId)
         {
