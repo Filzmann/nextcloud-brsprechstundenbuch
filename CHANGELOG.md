@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Retentions-Sicherheitspause belastbar nachgewiesen (02.12.2026): RetentionConfigurationSafetyTest deckt Gruppenwechsel, Loeschung/Neuanlage derselben Kennung, simulierten Backendfehler, Wiederaufnahme-Versuch und stale ready-Caches ueber getrennte Requestinstanzen ab; kein Lauf veraendert Marker oder Daten. Automatische Retention und Wiederaufnahme bleiben bis zum nativen Synchronisierungsvertrag gesperrt.
+
 - Sicherheitszwischenstand nach unabhängigem Review: Automatische Retention ist auch bei früher gespeichertem/gecachtem `ready` vollständig angehalten; Wiederaufnahme wird ohne Konfigurationsänderung abgelehnt und die Adminansicht erklärt die fehlende Synchronisierungsgrenze. Ein Vorlöschereignis plus app-lokaler Lock umschließt die native Gruppenbackendlöschung nicht atomar. Globale Gruppenlösch-Hooks sind entfernt, sodass auch bei deaktiviertem Nextcloud-Locking keine fremde Gruppenlöschung blockiert wird. Die fachliche Frist bleibt unverändert; eine sichere native Wiederaufnahme ist weiterhin Storeblocker.
 
 - Gruppenstatusabfragen schreiben keine gecachten Konfigurationswerte mehr zurück und können deshalb keine neuere Admin-Gruppenwahl überschreiben. Die Gruppenlöschpause wird bereits vor dem nativen Backendlöschen unter der gemeinsamen Sperre gesetzt. Ein wirkungsloser Lockprovider gibt weder Konfigurations- noch Retentionsaktionen frei; getrennte Requestcaches, Vorlöschereignis und No-op-Lock sind mit Regressionstests abgesichert.

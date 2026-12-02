@@ -217,5 +217,99 @@ namespace
         throw new RuntimeException('Ein lesender Request mit altem Gruppencache darf eine neuere Gruppenwahl nicht überschreiben.');
     }
 
+    // Wiederaufnahme-Versuch ueber getrennte Requestinstanz: bleibt gesperrt,
+    // ohne die Konfiguration zu veraendern.
+    $resumeConfig = $cachedConfig();
+    $resumeSettings = new MembershipSettings($resumeConfig, $groups, $store, $lockFor($resumeConfig));
+    $beforeResume = $shared->values;
+    if ($resumeSettings->resume() !== false || $shared->values !== $beforeResume
+        || $resumeSettings->state()['retention_paused'] !== true)
+    {
+        throw new RuntimeException('Wiederaufnahme darf ohne belastbaren Synchronisierungsvertrag nicht moeglich sein.');
+    }
+
+    // Loeschung und Neuanlage derselben Gruppenkennung ueber getrennte Requests:
+    // die Pause darf weder durch die Neuanlage noch durch einen stale-Cache
+    // aufgehoben werden; Retentionlauf bleibt wirkungslos.
+    $groups->existing = ['after', 'before'];
+    $delConfig = $cachedConfig();
+    (new MembershipSettings($delConfig, $groups, $store, $lockFor($delConfig)))->configure('before');
+    $groups->existing = ['after']; // native Gruppe geloescht
+    $staleAfterDelete = $cachedConfig();
+    $staleSettings = new MembershipSettings($staleAfterDelete, $groups, $store, $lockFor($staleAfterDelete));
+    $deletedState = $staleSettings->state();
+    if ($deletedState['active_group_id'] !== null || !$deletedState['retention_paused'])
+    {
+        throw new RuntimeException('Geloeschte Gruppe darf weder Rechte noch Retention ermoeglichen.');
+    }
+    $groups->existing = ['after', 'before']; // Neuanlage derselben Kennung
+    $recreatedState = $staleSettings->state();
+    if (!$recreatedState['retention_paused'] || $recreatedState['reason'] === 'ready')
+    {
+        throw new RuntimeException('Neuanlage derselben Kennung darf die Pause nicht aufheben.');
+    }
+    $beforeRecreated = [$shared->values, $store->rows, $store->entries, $store->anhaenge, $storage->files];
+    $recreatedResult = $retentionFor()->run();
+    if ($recreatedResult !== ['marked' => [], 'deleted' => []]
+        || [$shared->values, $store->rows, $store->entries, $store->anhaenge, $storage->files] !== $beforeRecreated)
+    {
+        throw new RuntimeException('Nach Loeschung/Neuanlage darf Retention weder Marker noch Daten veraendern.');
+    }
+
+    // Backendfehler (Gruppe nicht bestimmbar): Retentionlauf muss laut fehlschlagen
+    // bzw. wirkungslos bleiben, ohne Marker oder Daten zu veraendern.
+    $brokenGroups = new class implements \OCP\IGroupManager
+    {
+        public function groupExists(string $gid): bool
+        {
+            throw new \RuntimeException('simulierter Backendfehler');
+        }
+
+        public function isInGroup(string $uid, string $gid): bool
+        {
+            throw new \RuntimeException('simulierter Backendfehler');
+        }
+    };
+    $brokenSettings = new MembershipSettings($cachedConfig(), $brokenGroups, $store, $lockFor($cachedConfig()));
+    $brokenAccess = new SprechstundenAccessService(new BrRoleGateway($brokenSettings), $brokenGroups);
+    $brokenRetention = new RetentionService(
+        $brokenAccess,
+        $store,
+        $cachedConfig(),
+        $lockFor($cachedConfig()),
+        new class implements \OCP\AppFramework\Utility\ITimeFactory
+        {
+            public function getTime(): int
+            {
+                return 1800000000;
+            }
+        },
+        new class implements \Psr\Log\LoggerInterface
+        {
+            public function info(string $message, array $context = []): void
+            {
+            }
+        },
+        new AnhangLifecycleService($store, $storage),
+    );
+    $beforeBroken = [$shared->values, $store->rows, $store->entries, $store->anhaenge, $storage->files];
+    $thrown = false;
+    try
+    {
+        $brokenRetention->run();
+    }
+    catch (\Throwable)
+    {
+        $thrown = true;
+    }
+    if (!$thrown && $brokenRetention->run() !== ['marked' => [], 'deleted' => []])
+    {
+        throw new RuntimeException('Backendfehler darf nicht zu Marker- oder Datenveraenderungen fuehren.');
+    }
+    if ([$shared->values, $store->rows, $store->entries, $store->anhaenge, $storage->files] !== $beforeBroken)
+    {
+        throw new RuntimeException('Backendfehler: weder Marker noch Daten duerfen veraendert werden.');
+    }
+
     echo "RetentionConfigurationSafetyTest: OK\n";
 }

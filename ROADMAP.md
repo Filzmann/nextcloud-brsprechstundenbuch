@@ -11,6 +11,14 @@ Löschung/Neuanlage, Backendfehler und Wiederaufnahme über getrennte Requests
 nachgewiesen werden. Frühere DDEV-Abnahmen unten beziehen sich auf den vorherigen
 Kandidaten und sind kein Nachweis für eine sichere automatische Wiederaufnahme.
 
+**Nachweisstand (02.12.2026):** `RetentionConfigurationSafetyTest` deckt inzwischen
+alle geforderten Fälle über getrennte Requestcaches ab — Gruppenwechsel,
+geloeschte Gruppe, Neuanlage derselben Kennung, simulierter Backendfehler,
+Wiederaufnahme-Versuch (`resume()` bleibt `false`) sowie fruehere ready-Werte;
+in keinem Fall aendert ein Retentionlauf Marker oder Daten. Damit ist die
+Sicherheitspause belastbar nachgewiesen; ein Wiederaufnahmevertrag, der das
+Gruppenbackend atomar einschließt, bleibt die Voraussetzung für die Freigabe.
+
 Fachbeschreibung vom 28.11.2026 (Simon): BR-Sprechstundenbuch mit konfigurierbaren
 Bereichen (Post, Telefon, E-Mail, Fax, Kopano, Besuch, TODOs), Absender/Beteiligten,
 Kurzinhalt, Aktion/Ablage (digital/analog), Wichtig-Markierung, Einzelfällen
