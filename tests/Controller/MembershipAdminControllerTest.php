@@ -170,15 +170,60 @@ namespace
     {
         throw new RuntimeException('Wiederaufnahme ohne gueltige Gruppenwahl muss abgelehnt werden.');
     }
-    // Auch nach gültiger Gruppenwahl sind weder ready noch Konfigurationswrites erlaubt.
+    // Nach gültiger Gruppenwahl ist die Admin-Wiederaufnahme die einzige
+    // Transition nach ready (Zwei-Läufe-Vertrag); ohne vorhandene Gruppe bleibt
+    // sie abgelehnt.
     $controller('technical-admin', 'gremium')->save();
-    $beforeResume = $config->values;
-    $resumed = $controller('technical-admin', null)->resume();
-    if (!str_contains($resumed->getRedirectURL(), 'retention_status=blocked')
-        || $settings->state()['retention_paused'] !== true
-        || $config->values !== $beforeResume)
+    if ($settings->state()['retention_paused'] !== true)
     {
-        throw new RuntimeException('Die technische Adminaktion darf die ausstehende Retentionsgrenze nicht umgehen.');
+        throw new RuntimeException('Konfiguration allein darf die Aufbewahrung nicht freigeben.');
+    }
+    $resumed = $controller('technical-admin', null)->resume();
+    if (!str_contains($resumed->getRedirectURL(), 'retention_status=resumed')
+        || $settings->state()['retention_paused'] !== false
+        || $settings->state()['reason'] !== 'ready')
+    {
+        throw new RuntimeException('Admin-Wiederaufnahme muss bei vorhandener Gruppe auf ready führen.');
+    }
+    $missingGroups = new class implements \OCP\IGroupManager
+    {
+        public function isAdmin(string $uid): bool
+        {
+            return $uid === 'technical-admin';
+        }
+        public function groupExists(string $gid): bool
+        {
+            return false;
+        }
+    };
+    $missingConfig = new FakeAppConfig();
+    $missingSettings = new MembershipSettings($missingConfig, $missingGroups, new InMemorySprechstundenStore(), new \OCA\BrSprechstundenbuch\Service\MembershipLock(new \OCA\BrSprechstundenbuch\Tests\Support\FakeLockingProvider(), $missingConfig));
+    // Konfiguration mit Gruppenkennung, die im Backend nicht mehr existiert.
+    $missingConfig->setValueString('brsprechstundenbuch', MembershipSettings::CONFIG_KEY, json_encode([
+        'group_id' => 'gremium',
+        'retention_paused' => true,
+        'reason' => 'group-changed',
+    ], JSON_THROW_ON_ERROR));
+    $missingController = (static function (?string $uid) use ($missingGroups, $url, $missingSettings): MembershipAdminController {
+        $request = new class implements \OCP\IRequest {
+            public function getParam(string $key, mixed $default = null): mixed { return $default; }
+        };
+        $session = new class($uid) implements \OCP\IUserSession {
+            public function __construct(private ?string $uid) {}
+            public function getUser(): ?\OCP\IUser {
+                return $this->uid === null ? null : new class($this->uid) implements \OCP\IUser {
+                    public function __construct(private string $uid) {}
+                    public function getUID(): string { return $this->uid; }
+                };
+            }
+        };
+        return new MembershipAdminController($request, $session, $missingGroups, $missingSettings, $url);
+    });
+    $blocked = $missingController('technical-admin')->resume();
+    if (!str_contains($blocked->getRedirectURL(), 'retention_status=blocked')
+        || $missingSettings->state()['retention_paused'] !== true)
+    {
+        throw new RuntimeException('Wiederaufnahme bei gelöschter Gruppe muss abgelehnt werden.');
     }
     $method = new ReflectionMethod(MembershipAdminController::class, 'resume');
     foreach ($method->getAttributes() as $attribute)

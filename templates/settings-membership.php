@@ -8,7 +8,7 @@ $membership = $_['membership'];
     <p role="status"><?php p($l->t('Noch keine Gremiengruppe konfiguriert. Bis zur Auswahl einer vorhandenen Gruppe bleiben Zugriff und automatische Aufbewahrung gesperrt.')); ?></p>
     <?php endif; ?>
     <?php if ($membership['retention_paused'] && $membership['group_id'] !== ''): ?>
-    <p role="status"><strong><?php p($l->t('Aufbewahrung angehalten')); ?></strong> <?php p($l->t('Automatische Aufbewahrung ist bis zur geprüften Synchronisierung mit Gruppenänderungen ausgesetzt. Amtszeitmarker und Fachdaten bleiben unverändert. Ein geprüftes Wiederaufnahmeverfahren steht noch aus.')); ?></p>
+    <p role="status"><strong><?php p($l->t('Aufbewahrung angehalten')); ?></strong> <?php p($l->t('Die automatische Aufbewahrung ist angehalten. Die Wiederaufnahme ist eine explizite Admin-Aktion und wird protokolliert.')); ?></p>
     <?php endif; ?>
     <?php if ($_['membership_status'] === 'saved'): ?>
     <p role="status"><?php p($l->t('Gremiengruppe gespeichert.')); ?></p>
@@ -16,8 +16,10 @@ $membership = $_['membership'];
     <p role="alert"><?php p($l->t('Bitte eine vorhandene Nextcloud-Gruppe auswählen.')); ?></p>
     <?php endif; ?>
     <?php $retentionStatus = $_['retention_status'] ?? ''; ?>
-    <?php if ($retentionStatus === 'blocked'): ?>
-    <p role="alert"><?php p($l->t('Automatische Aufbewahrung ist bis zur geprüften Synchronisierung mit Gruppenänderungen ausgesetzt. Amtszeitmarker und Fachdaten bleiben unverändert. Ein geprüftes Wiederaufnahmeverfahren steht noch aus.')); ?></p>
+    <?php if ($retentionStatus === 'resumed'): ?>
+    <p role="status"><?php p($l->t('Aufbewahrung wieder aufgenommen. Die automatische Löschung läuft wieder nach der fachlich entschiedenen Frist.')); ?></p>
+    <?php elseif ($retentionStatus === 'blocked'): ?>
+    <p role="alert"><?php p($l->t('Wiederaufnahme abgelehnt: Es ist keine vorhandene Gremiengruppe konfiguriert.')); ?></p>
     <?php elseif ($retentionStatus === 'forbidden'): ?>
     <p role="alert"><?php p($l->t('Nur Nextcloud-Admins dürfen die Aufbewahrung wieder aufnehmen.')); ?></p>
     <?php elseif ($retentionStatus === 'unauthorized'): ?>
@@ -30,4 +32,11 @@ $membership = $_['membership'];
         <p id="brsprech-membership-help"><?php p($l->t('Die Gruppe wird in der Nextcloud-Benutzerverwaltung gepflegt. Ein Wechsel hält die automatische Aufbewahrung dauerhaft an; erneutes Speichern hebt diese Pause nicht auf.')); ?></p>
         <button type="submit" class="primary"><?php p($l->t('Gremiengruppe speichern')); ?></button>
     </form>
+    <?php if ($membership['retention_paused'] && $membership['active_group_id'] !== null): ?>
+    <form method="post" action="<?php p($_['resume_url']); ?>">
+        <input type="hidden" name="requesttoken" value="<?php p($_['requesttoken']); ?>">
+        <p><?php p($l->t('Die automatische Aufbewahrung ist angehalten. Die Wiederaufnahme ist eine explizite Admin-Aktion und wird protokolliert.')); ?></p>
+        <button type="submit"><?php p($l->t('Aufbewahrung wieder aufnehmen')); ?></button>
+    </form>
+    <?php endif; ?>
 </section>

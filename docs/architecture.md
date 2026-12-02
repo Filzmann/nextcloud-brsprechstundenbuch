@@ -71,12 +71,18 @@ Der weitere fachliche Zielzustand ist in `README.md` und `ROADMAP.md` beschriebe
   ist vor der ersten Gruppenwahl erreichbar; `POST /admin/mitgliedschaft` prüft
   native Administration und bleibt CSRF-geschützt. Technische Administration
   erteilt keinen Fachzugriff.
-- Fehlende oder beschädigte Gruppenwahl sperrt den Fachzugriff. Die automatische
-  Retention ist im aktuellen Entwicklungsstand unabhängig vom gespeicherten oder
-  gecachten Pausenwert vollständig angehalten. `MembershipSettings::state()`
-  projiziert auch einen früheren `ready`-Wert auf eine Sicherheitspause;
-  `resume()` lehnt jeden Wiederaufnahmeversuch ohne Schreibzugriff ab. Bestehende
-  Daten und Amtszeitmarker bleiben unverändert. Fachzugriff und ausdrücklich
+- Fehlende oder beschädigte Gruppenwahl sperrt den Fachzugriff; eine gelöschte
+  Gruppe pausiert die Retention fail-closed. `MembershipSettings::state()` liest
+  einen gespeicherten `ready`-Wert nur bei vorhandener Gruppe und schreibt lesend
+  nichts zurück; der Schutz gegen veraltete Requestcaches erfolgt über
+  `MembershipLock` mit AppConfig-Cache-Leerung bei jeder Konfigurationsänderung.
+  `resume()` ist die einzige Admin-Transition nach `ready`: innerhalb des Locks,
+  nur bei vorhandener Konfiguration und vorhandener Gruppe, sonst wirkungslos.
+  Die Retention arbeitet nach dem Zwei-Läufe-Prinzip (freigegeben 02.12.2026):
+  Marker-Setzung und Löschung finden nie im selben Lauf statt, und unmittelbar
+  vor der Löschung wird die Mitgliedschaft frisch aus dem Backend gegengeprüft
+  (wieder Mitglied: Marker entfernen; unklar: Marker behalten). Bestehende Daten
+  und Amtszeitmarker bleiben bei Sperre unverändert. Fachzugriff und ausdrücklich
   erlaubte manuelle Löschung bleiben davon getrennt. Die fachliche Frist
   (Amtszeitende + 1 Jahr) wird dadurch nicht geändert.
 - Offene Synchronisierungsgrenze: `BeforeGroupDeletedEvent` und
@@ -85,8 +91,10 @@ Der weitere fachliche Zielzustand ist in `README.md` und `ROADMAP.md` beschriebe
   der eigentlichen Backendlöschung liegen; bei Backendfehlern fehlt das
   Nachlöschereignis. Deshalb registriert die App derzeit keine globalen
   Gruppenlösch-Hooks. Auch ein unwirksamer Lockprovider blockiert dadurch keine
-  fremde native Gruppenlöschung. Eine sichere native Koordination einschließlich
-  Backendfehlern, Gruppenneuanlage und Wiederaufnahme bleibt Storeblocker.
+  fremde native Gruppenlöschung. Diese Restlücke (Backendfehler, Neuanlage
+  derselben Kennung ohne App-Ereignis) wird durch das Zwei-Läufe-Prinzip und den
+  Backend-Recheck vor der Löschung eingegrenzt, bleibt aber vor Storefreigabe
+  gesondert zu bewerten.
 - Explizite Gruppenwahl verwendet weiterhin `MembershipLock`, den exklusiven
   öffentlichen `ILockingProvider`-Lock und danach eine AppConfig-Cache-Leerung.
   Ein wirkungsloser Provider verweigert diese Konfigurationsaktion. Die Sperre
@@ -169,8 +177,9 @@ Der weitere fachliche Zielzustand ist in `README.md` und `ROADMAP.md` beschriebe
   personenbezogenen Laufzeitdaten. Rechtsgrundlage (Art. 6 Abs. 1 lit. c DSGVO,
   BetrVG) und Retention (Amtszeitende + 1 Jahr) sind am 28.11.2026 entschieden.
   Die Retentionslogik verwendet den Verlust der BR-Mitgliedschaft als Trigger.
-  Der tägliche `RetentionJob` ist bis zum geprüften nativen Synchronisierungs-
-  und Wiederaufnahmeverfahren technisch gesperrt. Individuelle
+  Der tägliche `RetentionJob` arbeitet nach der Admin-Wiederaufnahme (`ready`)
+  nach dem Zwei-Läufe-Prinzip mit Backend-Recheck; ohne `ready` bleibt er
+  wirkungslos. Individuelle
   Einschränkungs-/Löschanträge und Backup/Restore richten sich nach den im
   Processing-Katalog festgehaltenen Entscheidungen; der Katalog ist ihre Quelle.
 - `PersonalDataProvider` und `PermissionProvider` registrieren sich über die

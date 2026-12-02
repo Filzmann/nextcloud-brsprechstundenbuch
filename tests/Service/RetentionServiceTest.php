@@ -184,5 +184,73 @@ namespace {
         throw new RuntimeException('Erneuter Retentionlauf muss Binärdaten und Metadaten vollständig entfernen.');
     }
 
+    // Zwei-Läufe-Vertrag: Backend-Recheck direkt vor der Löschung.
+    // Fall 8: Mitgliedschaft zwischen erstem Read und Recheck wiederhergestellt
+    // -> keine Löschung, Marker wird entfernt.
+    $flipStore = new InMemorySprechstundenStore();
+    $flipConfig = new FakeAppConfig();
+    $flipStore->insert(['member_uid' => 'frank', 'sprechstunde_date' => '2026-11-28', 'created_at' => new DateTimeImmutable('@' . $t0)]);
+    $flipConfig->setValueString(Application::APP_ID, RetentionService::MARKER_PREFIX . 'frank', (string)($t0 - 10));
+    $flipGroups = new class implements IGroupManager {
+        public int $calls = 0;
+        public function isInGroup($uid, $gid): bool {
+            $this->calls++;
+            // erster Read (Loop): non-member; Recheck vor Löschung: member
+            return $uid === 'frank' && $gid === 'BR-Mitglieder' && $this->calls > 1;
+        }
+    };
+    $flipService = new RetentionService(
+        new SprechstundenAccessService($gatewayWith($snapshot), $flipGroups),
+        $flipStore,
+        $flipConfig,
+        new \OCA\BrSprechstundenbuch\Service\MembershipLock(new \OCA\BrSprechstundenbuch\Tests\Support\FakeLockingProvider(), $flipConfig),
+        $timeWith($t0 + RetentionService::RETENTION_SECONDS + 100),
+        $logger,
+        new \OCA\BrSprechstundenbuch\Service\AnhangLifecycleService($flipStore, new \OCA\BrSprechstundenbuch\Tests\Support\InMemoryAnhangStorage()),
+    );
+    $flipResult = $flipService->run();
+    if ($flipResult !== ['marked' => [], 'deleted' => []]
+        || $flipStore->listForMember('frank') === []
+        || $flipConfig->getValueString(Application::APP_ID, RetentionService::MARKER_PREFIX . 'frank', 'x') !== 'x')
+    {
+        throw new RuntimeException('Recheck member: keine Löschung, Marker entfernt.');
+    }
+
+    // Fall 9: Recheck liefert unknown (Backend kann die Konfiguration nach dem
+    // Loop-Read nicht mehr auflösen) -> keine Löschung, Marker bleibt erhalten.
+    $unknownStore = new InMemorySprechstundenStore();
+    $unknownConfig = new FakeAppConfig();
+    $unknownStore->insert(['member_uid' => 'gina', 'sprechstunde_date' => '2026-11-28', 'created_at' => new DateTimeImmutable('@' . $t0)]);
+    $unknownConfig->setValueString(Application::APP_ID, RetentionService::MARKER_PREFIX . 'gina', (string)($t0 - 10));
+    $unknownGateway = new class($snapshot) extends BrRoleGateway {
+        public bool $resolvable = true;
+        public function __construct(private ?BrMembershipSnapshot $snap) {}
+        public function snapshot(): ?BrMembershipSnapshot { return $this->resolvable ? $this->snap : null; }
+    };
+    $unknownGroups = new class($unknownGateway) implements IGroupManager {
+        public function __construct(private BrRoleGateway $gw) {}
+        public function isInGroup($uid, $gid): bool {
+            // Nach dem ersten Loop-Read ist die Konfiguration backendseitig nicht mehr auflösbar.
+            $this->gw->resolvable = false;
+            return false;
+        }
+    };
+    $unknownService = new RetentionService(
+        new SprechstundenAccessService($unknownGateway, $unknownGroups),
+        $unknownStore,
+        $unknownConfig,
+        new \OCA\BrSprechstundenbuch\Service\MembershipLock(new \OCA\BrSprechstundenbuch\Tests\Support\FakeLockingProvider(), $unknownConfig),
+        $timeWith($t0 + RetentionService::RETENTION_SECONDS + 100),
+        $logger,
+        new \OCA\BrSprechstundenbuch\Service\AnhangLifecycleService($unknownStore, new InMemoryAnhangStorage()),
+    );
+    $unknownResult = $unknownService->run();
+    if ($unknownResult !== ['marked' => [], 'deleted' => []]
+        || $unknownStore->listForMember('gina') === []
+        || $unknownConfig->getValueString(Application::APP_ID, RetentionService::MARKER_PREFIX . 'gina', '') === '')
+    {
+        throw new RuntimeException('Recheck unknown: keine Löschung, Marker bleibt erhalten.');
+    }
+
     echo "RetentionServiceTest: OK\n";
 }

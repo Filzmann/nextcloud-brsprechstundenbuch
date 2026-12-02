@@ -61,7 +61,7 @@ final class MembershipAdminController extends Controller
         ]));
     }
 
-    /** Wiederaufnahme bleibt bis zur geprüften Gruppenlöschgrenze gesperrt. */
+    /** Explizite Admin-Wiederaufnahme nach ready (Zwei-Läufe-Vertrag); nur bei vorhandener Gruppe. */
     public function resume(): JSONResponse|RedirectResponse
     {
         $uid = $this->session->getUser()?->getUID();

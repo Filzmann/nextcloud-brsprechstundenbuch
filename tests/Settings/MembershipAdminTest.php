@@ -103,10 +103,11 @@ namespace
     $settings->configure('gremium');
     $html = $render();
     if (!str_contains($html, 'Aufbewahrung angehalten')
-        || !str_contains($html, 'Automatische Aufbewahrung ist bis zur geprüften Synchronisierung mit Gruppenänderungen ausgesetzt.')
-        || str_contains($html, '.membership_admin.resume'))
+        || !str_contains($html, 'Die automatische Aufbewahrung ist angehalten. Die Wiederaufnahme ist eine explizite Admin-Aktion und wird protokolliert.')
+        || !str_contains($html, '.membership_admin.resume')
+        || !str_contains($html, 'Aufbewahrung wieder aufnehmen'))
     {
-        throw new RuntimeException('Die native Administration muss die vorläufige Synchronisierungspause bereits nach Erstkonfiguration erklären.');
+        throw new RuntimeException('Nach Erstkonfiguration muss die Adminmaske die Pause erklären und die explizite Wiederaufnahme als Admin-Aktion anbieten.');
     }
     $settings->configure('other');
     $html = $render();

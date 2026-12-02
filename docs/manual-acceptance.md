@@ -2,11 +2,12 @@
 
 Version 1.1 – unausgefüllte Prüfvorschrift. Lokale Einträge besitzen keinen Freigabestatus. Gegenüber 1.0 präzisieren SB-10 und SB-13 die geltende Trennung zwischen Lesen und Schreiben; ihre IDs bleiben erhalten.
 
-Stand 02.12.2026: Die bisherigen ausgefüllten DDEV-Ergebnisse beziehen sich auf
-einen früheren Kandidaten. Automatische Retention und Wiederaufnahme sind nach
-unabhängigem Review wieder technisch gesperrt; insbesondere SB-15 und SB-30 sind
-für den aktuellen Stand nicht als bestanden zu werten. Vor Storefreigabe sind
-Synchronisierung und neues Wiederaufnahmeverfahren gesondert nachzuweisen.
+Stand 02.12.2026: Wiederaufnahmevertrag nach Zwei-Läufe-Prinzip umgesetzt
+(Marker-Setzung und Löschung nie im selben Lauf; frischer Backend-Recheck
+unmittelbar vor der Löschung; `resume()` nur als Admin-Aktion unter Lock bei
+vorhandener Gruppe). Die früheren DDEV-Ergebnisse zu SB-15/SB-30 stammen aus
+einem früheren Kandidaten ohne Recheck; beide Fälle sind gegen den aktuellen
+Stand erneut in DDEV abzunehmen.
 
 ## Kopfdaten
 

@@ -171,7 +171,10 @@ namespace
         throw new RuntimeException('Widersprüchliche Pausenkonfiguration muss fail-closed bleiben.');
     }
 
-    // Ohne belegte Gruppenlöschgrenze bleibt auch eine explizite Wiederaufnahme gesperrt.
+    // Wiederaufnahmevertrag (Zwei-Läufe-Prinzip, freigegeben 02.12.2026): ohne
+    // Gruppenwahl bleibt resume() gesperrt; bei vorhandener Gruppe wird ready
+    // gesetzt — die Löschung selbst bleibt durch Marker-Vortag + Backend-Recheck
+    // auf einen späteren Lauf begrenzt.
     $resumeConfig = new FakeAppConfig();
     $resumeSettings = new MembershipSettings($resumeConfig, $groups, new InMemorySprechstundenStore(), $lockFor($resumeConfig));
     if ($resumeSettings->resume() !== false || $resumeSettings->state()['retention_paused'] !== true)
@@ -183,17 +186,16 @@ namespace
     {
         throw new RuntimeException('Konfiguration allein darf die Aufbewahrung nicht freigeben.');
     }
-    $beforeResume = $resumeConfig->values;
-    if ($resumeSettings->resume() !== false
-        || $resumeSettings->state()['retention_paused'] !== true
-        || $resumeConfig->values !== $beforeResume)
+    if ($resumeSettings->resume() !== true
+        || $resumeSettings->state()['reason'] !== 'ready'
+        || $resumeSettings->state()['retention_paused'] !== false)
     {
-        throw new RuntimeException('Eine vorhandene Gruppe darf die ausstehende Retentionssynchronisierung nicht freigeben.');
+        throw new RuntimeException('Wiederaufnahme muss bei vorhandener Gruppe auf ready setzen (Zwei-Läufe-Vertrag).');
     }
     $resumeAccess = new SprechstundenAccessService(new BrRoleGateway($resumeSettings), $groups);
-    if ($resumeAccess->retentionAllowed())
+    if (!$resumeAccess->retentionAllowed())
     {
-        throw new RuntimeException('Der Zugriffspfad muss automatische Retention auch nach einem Wiederaufnahmeversuch verweigern.');
+        throw new RuntimeException('Nach Wiederaufnahme bei gültiger Gruppe muss Retention freigegeben sein.');
     }
     $groups->existing = ['gremium-b'];
     if ($resumeSettings->resume() !== false || $resumeSettings->state()['retention_paused'] !== true)

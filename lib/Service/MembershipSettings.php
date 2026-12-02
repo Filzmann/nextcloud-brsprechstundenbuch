@@ -10,7 +10,7 @@ use OCA\BrSprechstundenbuch\Repository\SprechstundenStore;
 use OCP\IAppConfig;
 use OCP\IGroupManager;
 
-/** Native Gruppenwahl und dauerhaft sichtbare Sicherheitspause der Retention. */
+/** Native Gruppenwahl und Pausenstatus der Retention (Zwei-Läufe-Vertrag). */
 final class MembershipSettings
 {
     public const CONFIG_KEY = 'membership_config';
@@ -32,13 +32,10 @@ final class MembershipSettings
         {
             return ['group_id' => '', 'active_group_id' => null, 'retention_paused' => true, 'reason' => 'not-configured'];
         }
-        // Native Gruppenereignisse umschließen das Backendlöschen nicht atomar.
-        // Auch frühere ready-Werte dürfen die automatische Retention nicht freigeben.
-        $stored['retention_paused'] = true;
-        if ($stored['reason'] === 'ready')
-        {
-            $stored['reason'] = 'synchronization-required';
-        }
+        // Gelöschte Gruppe pausiert fail-closed. Lesende Aufrufe schreiben
+        // nichts zurück, damit ein alter Request keine neuere Adminänderung
+        // überschreibt; der Schutz gegen veraltete Caches erfolgt über den
+        // Lock mit Cache-Leerung bei Konfigurationsänderungen und resume().
         if (!$this->groups->groupExists($stored['group_id']))
         {
             $stored['retention_paused'] = true;
@@ -75,10 +72,25 @@ final class MembershipSettings
         });
     }
 
-    /** Bis zur geprüften nativen Synchronisierung bleibt Wiederaufnahme gesperrt. */
+    /**
+     * Explizite Admin-Transition nach ready (Zwei-Läufe-Vertrag, freigegeben
+     * 02.12.2026): nur innerhalb des MembershipLock mit geleertem AppConfig-
+     * Cache, nur bei vorhandener Konfiguration und vorhandener Gruppe. Die
+     * Löschung selbst bleibt durch Marker-Vortag und Backend-Recheck auf
+     * einen späteren Retentionlauf begrenzt.
+     */
     public function resume(): bool
     {
-        return false;
+        return $this->lock->withLock(function (): bool
+        {
+            $current = $this->read();
+            if ($current === null || !$this->groups->groupExists($current['group_id']))
+            {
+                return false;
+            }
+            $this->write(['group_id' => $current['group_id'], 'retention_paused' => false, 'reason' => 'ready']);
+            return true;
+        });
     }
 
     /** @return array{group_id: string, retention_paused: bool, reason: string}|null */

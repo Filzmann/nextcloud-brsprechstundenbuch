@@ -1,23 +1,27 @@
 # Roadmap
 
-## Aktueller Storeblocker (02.12.2026)
+## Wiederaufnahmevertrag (freigegeben 02.12.2026, Simon): Zwei-Läufe-Prinzip
 
-Automatische Retention und Wiederaufnahme bleiben bis zu einem belastbaren
-nativen Synchronisierungsvertrag vollständig gesperrt. Der zuvor erprobte
-`MembershipLock` plus Vor-/Nachlöschereignis umschließt das Gruppenbackend nicht
-atomar: Wiederaufnahme kann zwischen Ereignis und Backendlöschung erfolgen,
-bei Backendfehlern fehlt das Nachlöschereignis. Vor Freigabe müssen Gruppenwechsel,
-Löschung/Neuanlage, Backendfehler und Wiederaufnahme über getrennte Requests
-nachgewiesen werden. Frühere DDEV-Abnahmen unten beziehen sich auf den vorherigen
-Kandidaten und sind kein Nachweis für eine sichere automatische Wiederaufnahme.
+Die Wiederaufnahme ist als explizite Admin-Aktion umgesetzt: `resume()` läuft unter
+`MembershipLock` mit AppConfig-Cache-Leerung und setzt nur bei vorhandener
+Konfiguration und vorhandener Gruppe auf `ready`, sonst `false`. Die Retention
+arbeitet nie im selben Lauf, in dem der Mitgliedschaftsverlust erstmals beobachtet
+wird: Dieser Lauf setzt nur den Amtszeitmarker; gelöscht wird erst in einem späteren
+Lauf mit bereits abgelaufenem Marker — unmittelbar vor der Löschung wird die
+Mitgliedschaft frisch aus dem Backend gegengeprüft (wieder Mitglied: Marker
+entfernen, nicht löschen; unklar: Marker behalten, nächster Lauf).
 
-**Nachweisstand (02.12.2026):** `RetentionConfigurationSafetyTest` deckt inzwischen
-alle geforderten Fälle über getrennte Requestcaches ab — Gruppenwechsel,
-geloeschte Gruppe, Neuanlage derselben Kennung, simulierter Backendfehler,
-Wiederaufnahme-Versuch (`resume()` bleibt `false`) sowie fruehere ready-Werte;
-in keinem Fall aendert ein Retentionlauf Marker oder Daten. Damit ist die
-Sicherheitspause belastbar nachgewiesen; ein Wiederaufnahmevertrag, der das
-Gruppenbackend atomar einschließt, bleibt die Voraussetzung für die Freigabe.
+**Nachweisstand (02.12.2026):** `RetentionConfigurationSafetyTest` deckt Gruppenwechsel,
+geloeschte Gruppe, Neuanlage derselben Kennung, simulierten Backendfehler,
+Wiederaufnahme ueber getrennte Requestcaches (nur bei vorhandener Gruppe `ready`,
+sonst wirkungslos) sowie fruehere ready-Werte ab. `RetentionServiceTest` belegt den
+Backend-Recheck vor der Löschung (wieder Mitglied: keine Löschung, Marker entfernt;
+unklar: keine Löschung, Marker bleibt).
+
+**Offen vor Storefreigabe:** erneute DDEV-Abnahme des Vertrags (SB-15/SB-30) sowie
+die Restlücke, dass eine native Gruppenlöschung/-neuanlage ohne App-Ereignis nicht
+atomar mit der Konfiguration koordiniert ist — durch das Zwei-Läufe-Prinzip und den
+Recheck eingegrenzt, aber gesondert zu bewerten.
 
 Fachbeschreibung vom 28.11.2026 (Simon): BR-Sprechstundenbuch mit konfigurierbaren
 Bereichen (Post, Telefon, E-Mail, Fax, Kopano, Besuch, TODOs), Absender/Beteiligten,
@@ -29,8 +33,8 @@ Fachliche Entscheidungen vom 28.11.2026 (Simon):
 - **Rechtsgrundlage**: Art. 6 Abs. 1 lit. c DSGVO (rechtliche Verpflichtung aus
   BetrVG/Mitbestimmung) für Einträge und Einzelfälle — im Katalog eingetragen.
 - **Retention**: fachliche Frist unverändert (1 Jahr nach Amtszeitende).
-  Die automatische Ausführung und Wiederaufnahme bleiben bis zum sicheren
-  nativen Synchronisierungsnachweis technisch gesperrt (Storeblocker oben).
+  Die automatische Ausführung arbeitet nach der Admin-Wiederaufnahme gemäß
+  Zwei-Läufe-Prinzip (siehe oben); bis dahin bleibt sie pausiert.
 - **Löschrecht**: zusätzlich manuelles Löschen — das BR-Mitglied kann eine eigene
   Sprechstunde samt Einträgen und Fällen jederzeit vor Ablauf der Retention-Frist
   löschen (umgesetzt v0.1.0-dev.9, `DELETE /api/sprechstunden/{id}`, CSRF,
@@ -74,8 +78,8 @@ Noch offen vor weiterer fachlicher Umsetzung:
 - **Konfigurierbare Bereiche**: umgesetzt (v0.1.0-dev.5) — Admin-Setting in eigener
   Admin-Section, Default alle 7; Deaktivierungsfolge: neue Einträge des Bereichs
   werden mit 422 abgelehnt, bestehende Einträge bleiben sichtbar.
-- **Berechtigungsvertrag**: app-lokal gewählte native Nextcloud-Gremiengruppe, ohne Matrixpflicht. Fehlende Gruppe sperrt Zugriff; automatische Aufbewahrung ist bis zum geprüften Synchronisierungsvertrag vollständig gesperrt. Eigener optionaler `PermissionProvider` meldet die nicht darstellbare Bearbeitereinladung als partial.
-- **Retentionssynchronisierung**: offen — der app-lokale Lock und Vor-/Nachlöschereignisse schließen das native Gruppenbackend nicht ein. Ein sicherer Wiederaufnahmevertrag muss Backendfehler, konkurrierende Wiederaufnahme und Neuanlage derselben Kennung nachweisen. Getrennte Requestcaches sichern derzeit die vollständige Sicherheitspause einschließlich alter ready-Werte ab.
+- **Berechtigungsvertrag**: app-lokal gewählte native Nextcloud-Gremiengruppe, ohne Matrixpflicht. Fehlende Gruppe sperrt Zugriff; automatische Aufbewahrung ist bis zur Admin-Wiederaufnahme pausiert (Zwei-Läufe-Prinzip). Eigener optionaler `PermissionProvider` meldet die nicht darstellbare Bearbeitereinladung als partial.
+- **Retentionssynchronisierung**: Wiederaufnahmevertrag umgesetzt (Zwei-Läufe-Prinzip, oben). Offen bleibt die Restlücke, dass das native Gruppenbackend Löschung/Neuanlage nicht atomar mit der App-Konfiguration koordiniert; sie ist durch Marker-Vortag und Backend-Recheck eingegrenzt und vor Storefreigabe gesondert zu bewerten.
 - **Datenschutz**: Rechtsgrundlage und Retentionsfrist entschieden; automatische
   Ausführung bleibt technisch gesperrt (siehe oben). `PersonalDataProvider` (partial, Freitext ausgeschlossen) und
   `PermissionProvider` (fail-closed) sind umgesetzt. Betroffenenrechte

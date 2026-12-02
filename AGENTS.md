@@ -22,13 +22,18 @@ gebundelte Bibliothek und keine Zugriffe auf interne Fremdapp-Daten.
 Änderung oder Löschung der gewählten Gruppe hält automatische Aufbewahrungsaktionen
 dauerhaft an und zeigt einen Hinweis. Bestehende Amtszeitmarker bleiben unverändert;
 erneutes Speichern oder Neuanlegen derselben Gruppenkennung hebt die Pause nicht
-auf. Im aktuellen Entwicklungsstand ist die automatische Retention unabhängig
-vom gespeicherten Pausenwert grundsätzlich angehalten. Ein nativer Gruppen-
-Vor-/Nachlöschereignisvertrag umschließt die Backendlöschung nicht als atomare
-Operation mit Konfigurationsänderungen und Wiederaufnahme; ein bloßer Lock im
-Eventlistener schließt diese Lücke nicht. Die Wiederaufnahme bleibt daher
-gesperrt und die Adminansicht nennt den fehlenden Synchronisierungsnachweis.
-Eine sichere native Grenze ist vor Storefreigabe gesondert nachzuweisen.
+auf. Die Wiederaufnahme ist eine explizite Admin-Aktion (`resume()`): Sie läuft
+unter `MembershipLock` mit AppConfig-Cache-Leerung und setzt nur bei vorhandener
+Konfiguration und vorhandener Gruppe auf `ready`, sonst bleibt sie wirkungslos.
+Die automatische Retention arbeitet nach dem Zwei-Läufe-Prinzip (freigegeben
+02.12.2026): Ein Lauf, der den Mitgliedschaftsverlust erstmals beobachtet, setzt
+nur den Amtszeitmarker; gelöscht wird erst in einem späteren Lauf mit bereits vor
+diesem Lauf abgelaufenem Marker, und unmittelbar vor der Löschung wird die
+Mitgliedschaft frisch aus dem Backend gegengeprüft (wieder Mitglied: Marker
+entfernen, nicht löschen; unklar: Marker behalten). Eine gelöschte Gruppe
+pausiert fail-closed; lesende `state()`-Aufrufe schreiben nichts zurück. Ein
+nativer Gruppen-Vor-/Nachlöschereignisvertrag umschließt die Backendlöschung
+nicht atomar; diese Restlücke bleibt vor Storefreigabe gesondert zu bewerten.
 
 Lesende Konfigurationsabfragen schreiben keine gecachten Werte zurück. Die App
 registriert keine globalen Gruppenlösch-Hooks und blockiert keine fremden
