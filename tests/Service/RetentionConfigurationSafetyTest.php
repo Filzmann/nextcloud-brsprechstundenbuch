@@ -44,11 +44,8 @@ namespace
     use OCA\BrSprechstundenbuch\Tests\Support\InMemorySprechstundenStore;
     use OCP\Lock\ILockingProvider;
 
-    // Gemeinsame Sperrgrenze: Konfigurationsänderung und Retentionlauf acquire'n
-    // beide denselben exklusiven Lock; erst danach wird der requestlokale
-    // AppConfig-Cache geleert und frisch gelesen. Dadurch sieht ein Retentionlauf,
-    // der nach einem Gruppenwechsel startet, garantiert den neuen Pausenstand —
-    // auch wenn seine eigene Requestinstanz vorher einen ready-Wert gecacht hatte.
+    // Zwei Requestcaches: auch ein alter ready-Wert darf die ungesicherte
+    // automatische Retention nicht freigeben. Fachrechte bleiben verfügbar.
     class_exists(FakeAppConfig::class);
     $shared = new stdClass();
     $shared->values = [];
@@ -92,9 +89,11 @@ namespace
     };
     $groups = new class implements \OCP\IGroupManager
     {
+        public array $existing = ['before', 'after'];
+
         public function groupExists(string $gid): bool
         {
-            return in_array($gid, ['before', 'after'], true);
+            return in_array($gid, $this->existing, true);
         }
 
         public function isInGroup(string $uid, string $gid): bool
@@ -127,6 +126,36 @@ namespace
         $storage->put(AnhangService::storagePath((int)$entry['id'], (int)$attachment['id'], 'synthetic.txt'), 'synthetic');
         $adminConfig->setValueString('brsprechstundenbuch', RetentionService::MARKER_PREFIX . $uid, '1');
     }
+    $beforeReadyValues = $shared->values;
+    $beforeReadyRows = [$store->rows, $store->entries, $store->anhaenge];
+    $beforeReadyFiles = $storage->files;
+    $retentionFor = static fn (): RetentionService => new RetentionService(
+        $cronAccess,
+        $store,
+        $cronConfig,
+        $lockFor($cronConfig),
+        new class implements \OCP\AppFramework\Utility\ITimeFactory
+        {
+            public function getTime(): int
+            {
+                return 1800000000;
+            }
+        },
+        new class implements \Psr\Log\LoggerInterface
+        {
+            public function info(string $message, array $context = []): void
+            {
+            }
+        },
+        new AnhangLifecycleService($store, $storage),
+    );
+    $readyResult = $retentionFor()->run();
+    if ($readyResult !== ['marked' => [], 'deleted' => []]
+        || [$store->rows, $store->entries, $store->anhaenge] !== $beforeReadyRows
+        || $storage->files !== $beforeReadyFiles || $shared->values !== $beforeReadyValues)
+    {
+        throw new RuntimeException('Ohne sichere Gruppenlöschgrenze darf auch ein früherer ready-Stand weder Marker noch Daten verändern.');
+    }
     // Gruppenwechsel im Admin-Request: läuft unter dem gemeinsamen Lock.
     (new MembershipSettings($adminConfig, $groups, $store, $lockFor($adminConfig)))->configure('after');
     $beforeValues = $shared->values;
@@ -158,15 +187,34 @@ namespace
     {
         throw new RuntimeException('Retention muss nach synchronisiertem Gruppenwechsel pausieren, auch mit getrennten Requestcaches.');
     }
-    // Beide Pfade müssen den gemeinsamen exklusiven Lock gehalten haben.
+    // Nur die ausdrückliche Konfigurationsänderung benötigt den Lock.
     $acquires = array_filter($locking->events, static fn (array $e): bool => $e[0] === 'acquire' && $e[1] === MembershipLock::LOCK_KEY && $e[2] === ILockingProvider::LOCK_EXCLUSIVE);
-    if (count($acquires) < 2)
+    if (count($acquires) !== 1)
     {
-        throw new RuntimeException('Konfigurationsänderung und Retentionlauf müssen beide den gemeinsamen Lock acquire\'n.');
+        throw new RuntimeException('Gesperrte Retention darf keine weitere Konfigurations- oder Sperraktion ausführen.');
     }
     if (!$cronSettings->state()['retention_paused'] || $cronSettings->state()['reason'] === 'ready')
     {
         throw new RuntimeException('Der alte ready-Cache darf nach dem Wechsel nicht mehr als ready gelesen werden.');
+    }
+
+    $staleConfig = $cachedConfig();
+    $currentConfig = $cachedConfig();
+    $currentConfig->setValueString('brsprechstundenbuch', MembershipSettings::CONFIG_KEY, json_encode([
+        'group_id' => 'before',
+        'retention_paused' => false,
+        'reason' => 'ready',
+    ], JSON_THROW_ON_ERROR));
+    $staleSettings = new MembershipSettings($staleConfig, $groups, $store, $lockFor($staleConfig));
+    $staleSettings->state();
+    (new MembershipSettings($currentConfig, $groups, $store, $lockFor($currentConfig)))->configure('after');
+    $groups->existing = ['after'];
+    $storedBeforeRead = $shared->values;
+    $missingState = $staleSettings->state();
+    if ($missingState['active_group_id'] !== null || !$missingState['retention_paused']
+        || $shared->values !== $storedBeforeRead)
+    {
+        throw new RuntimeException('Ein lesender Request mit altem Gruppencache darf eine neuere Gruppenwahl nicht überschreiben.');
     }
 
     echo "RetentionConfigurationSafetyTest: OK\n";

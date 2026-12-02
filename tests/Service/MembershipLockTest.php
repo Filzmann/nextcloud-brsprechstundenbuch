@@ -73,5 +73,48 @@ namespace
         throw new RuntimeException('Der Lock muss auch im Fehlerfall freigegeben werden.');
     }
 
+    $noop = new class implements ILockingProvider
+    {
+        public bool $released = false;
+
+        public function isLocked(string $path, int $type): bool
+        {
+            return false;
+        }
+
+        public function acquireLock(string $path, int $type, ?string $readablePath = null): void
+        {
+        }
+
+        public function releaseLock(string $path, int $type): void
+        {
+            $this->released = true;
+        }
+
+        public function changeLock(string $path, int $targetType): void
+        {
+        }
+
+        public function releaseAll(): void
+        {
+        }
+    };
+    $called = false;
+    try
+    {
+        (new MembershipLock($noop, $config))->withLock(static function () use (&$called): void
+        {
+            $called = true;
+        });
+        throw new RuntimeException('Ein wirkungsloser Lock darf keine Konfigurations- oder Retentionsaktion freigeben.');
+    }
+    catch (UnexpectedValueException)
+    {
+    }
+    if ($called || !$noop->released)
+    {
+        throw new RuntimeException('Ohne wirksamen Lock muss die Aktion ausbleiben und die Sperre freigegeben werden.');
+    }
+
     echo "MembershipLockTest: OK\n";
 }

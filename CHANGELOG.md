@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Sicherheitszwischenstand nach unabhängigem Review: Automatische Retention ist auch bei früher gespeichertem/gecachtem `ready` vollständig angehalten; Wiederaufnahme wird ohne Konfigurationsänderung abgelehnt und die Adminansicht erklärt die fehlende Synchronisierungsgrenze. Ein Vorlöschereignis plus app-lokaler Lock umschließt die native Gruppenbackendlöschung nicht atomar. Globale Gruppenlösch-Hooks sind entfernt, sodass auch bei deaktiviertem Nextcloud-Locking keine fremde Gruppenlöschung blockiert wird. Die fachliche Frist bleibt unverändert; eine sichere native Wiederaufnahme ist weiterhin Storeblocker.
+
+- Gruppenstatusabfragen schreiben keine gecachten Konfigurationswerte mehr zurück und können deshalb keine neuere Admin-Gruppenwahl überschreiben. Die Gruppenlöschpause wird bereits vor dem nativen Backendlöschen unter der gemeinsamen Sperre gesetzt. Ein wirkungsloser Lockprovider gibt weder Konfigurations- noch Retentionsaktionen frei; getrennte Requestcaches, Vorlöschereignis und No-op-Lock sind mit Regressionstests abgesichert.
+
 - Retentions-Synchronisierung umgesetzt (freigegebenes Verfahren): `MembershipLock` serialisiert Konfigurationsänderungen und Retentionläufe über einen exklusiven `ILockingProvider`-Lock und leert innerhalb des Locks den AppConfig-Cache; Wiederaufnahme als explizite Admin-Aktion `POST /admin/aufbewahrung/wiederaufnahme` (nur bei vorhandener Gruppe, einzige Transition nach `ready`). Regressionstest mit getrennten Requestcaches belegt die Sperrwirkung.
 - Menüeintrag konsumiert den öffentlichen orgsuite-`SuiteMenuCapability`-Vertrag (Simon 2026-12-01) statt privater Nextcloud-API inkl. `menu_apps.br`-Fallback; `SuiteMenuGateway` als optionaler Consumer.
 

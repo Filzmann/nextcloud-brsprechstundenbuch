@@ -103,7 +103,8 @@ namespace
     $settings->configure('gremium');
     $html = $render();
     if (!str_contains($html, 'Aufbewahrung angehalten')
-        || !str_contains($html, 'Automatische Aufbewahrung ist bis zur geprüften Synchronisierung mit Gruppenänderungen ausgesetzt.'))
+        || !str_contains($html, 'Automatische Aufbewahrung ist bis zur geprüften Synchronisierung mit Gruppenänderungen ausgesetzt.')
+        || str_contains($html, '.membership_admin.resume'))
     {
         throw new RuntimeException('Die native Administration muss die vorläufige Synchronisierungspause bereits nach Erstkonfiguration erklären.');
     }

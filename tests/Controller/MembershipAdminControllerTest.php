@@ -147,7 +147,7 @@ namespace
             throw new RuntimeException('Anonyme und Nicht-Admins duerfen die Aufbewahrung nicht wiederaufnehmen.');
         }
     }
-    // Ohne Gruppenwahl: resume abgelehnt, Status invalid (frische Konfiguration)
+    // Wiederaufnahme bleibt unabhängig von der Gruppenwahl gesperrt.
     $emptyConfig = new FakeAppConfig();
     $emptySettings = new MembershipSettings($emptyConfig, $groups, new InMemorySprechstundenStore(), new \OCA\BrSprechstundenbuch\Service\MembershipLock(new \OCA\BrSprechstundenbuch\Tests\Support\FakeLockingProvider(), $emptyConfig));
     $emptyController = (static function (?string $uid) use ($groups, $url, $emptySettings): MembershipAdminController {
@@ -166,18 +166,19 @@ namespace
         return new MembershipAdminController($request, $session, $groups, $emptySettings, $url);
     });
     $rejected = $emptyController('technical-admin')->resume();
-    if (!str_contains($rejected->getRedirectURL(), 'retention_status=invalid') || $emptySettings->state()['retention_paused'] !== true)
+    if (!str_contains($rejected->getRedirectURL(), 'retention_status=blocked') || $emptySettings->state()['retention_paused'] !== true)
     {
         throw new RuntimeException('Wiederaufnahme ohne gueltige Gruppenwahl muss abgelehnt werden.');
     }
-    // Nach gueltiger Gruppenwahl: resume setzt ready
+    // Auch nach gültiger Gruppenwahl sind weder ready noch Konfigurationswrites erlaubt.
     $controller('technical-admin', 'gremium')->save();
+    $beforeResume = $config->values;
     $resumed = $controller('technical-admin', null)->resume();
-    if (!str_contains($resumed->getRedirectURL(), 'retention_status=resumed')
-        || $settings->state()['reason'] !== 'ready'
-        || $settings->state()['retention_paused'] !== false)
+    if (!str_contains($resumed->getRedirectURL(), 'retention_status=blocked')
+        || $settings->state()['retention_paused'] !== true
+        || $config->values !== $beforeResume)
     {
-        throw new RuntimeException('Wiederaufnahme muss bei gueltiger Gruppe den Pausenstatus aufheben.');
+        throw new RuntimeException('Die technische Adminaktion darf die ausstehende Retentionsgrenze nicht umgehen.');
     }
     $method = new ReflectionMethod(MembershipAdminController::class, 'resume');
     foreach ($method->getAttributes() as $attribute)

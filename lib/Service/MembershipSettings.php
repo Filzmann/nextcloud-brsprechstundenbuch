@@ -32,11 +32,17 @@ final class MembershipSettings
         {
             return ['group_id' => '', 'active_group_id' => null, 'retention_paused' => true, 'reason' => 'not-configured'];
         }
+        // Native Gruppenereignisse umschließen das Backendlöschen nicht atomar.
+        // Auch frühere ready-Werte dürfen die automatische Retention nicht freigeben.
+        $stored['retention_paused'] = true;
+        if ($stored['reason'] === 'ready')
+        {
+            $stored['reason'] = 'synchronization-required';
+        }
         if (!$this->groups->groupExists($stored['group_id']))
         {
             $stored['retention_paused'] = true;
             $stored['reason'] = 'group-deleted';
-            $this->write($stored);
             return $stored + ['active_group_id' => null];
         }
         return $stored + ['active_group_id' => $stored['group_id']];
@@ -69,36 +75,10 @@ final class MembershipSettings
         });
     }
 
-    public function groupDeleted(string $groupId): void
-    {
-        $this->lock->withLock(function () use ($groupId): void
-        {
-            $current = $this->read();
-            if ($current !== null && $current['group_id'] === $groupId)
-            {
-                $current['retention_paused'] = true;
-                $current['reason'] = 'group-deleted';
-                $this->write($current);
-            }
-        });
-    }
-
-    /**
-     * Geprüftes Wiederaufnahmeverfahren: nur eine explizite Admin-Aktion setzt den
-     * Pausenstatus auf ready — und nur, wenn die konfigurierte Gruppe noch existiert.
-     */
+    /** Bis zur geprüften nativen Synchronisierung bleibt Wiederaufnahme gesperrt. */
     public function resume(): bool
     {
-        return $this->lock->withLock(function (): bool
-        {
-            $current = $this->read();
-            if ($current === null || !$this->groups->groupExists($current['group_id']))
-            {
-                return false;
-            }
-            $this->write(['group_id' => $current['group_id'], 'retention_paused' => false, 'reason' => 'ready']);
-            return true;
-        });
+        return false;
     }
 
     /** @return array{group_id: string, retention_paused: bool, reason: string}|null */

@@ -171,7 +171,7 @@ namespace
         throw new RuntimeException('Widersprüchliche Pausenkonfiguration muss fail-closed bleiben.');
     }
 
-    // Wiederaufnahmeverfahren: explizites resume() nur bei vorhandener Gruppe
+    // Ohne belegte Gruppenlöschgrenze bleibt auch eine explizite Wiederaufnahme gesperrt.
     $resumeConfig = new FakeAppConfig();
     $resumeSettings = new MembershipSettings($resumeConfig, $groups, new InMemorySprechstundenStore(), $lockFor($resumeConfig));
     if ($resumeSettings->resume() !== false || $resumeSettings->state()['retention_paused'] !== true)
@@ -183,16 +183,17 @@ namespace
     {
         throw new RuntimeException('Konfiguration allein darf die Aufbewahrung nicht freigeben.');
     }
-    if ($resumeSettings->resume() !== true
-        || $resumeSettings->state()['reason'] !== 'ready'
-        || $resumeSettings->state()['retention_paused'] !== false)
+    $beforeResume = $resumeConfig->values;
+    if ($resumeSettings->resume() !== false
+        || $resumeSettings->state()['retention_paused'] !== true
+        || $resumeConfig->values !== $beforeResume)
     {
-        throw new RuntimeException('Explizite Wiederaufnahme muss bei gültiger Gruppe auf ready setzen.');
+        throw new RuntimeException('Eine vorhandene Gruppe darf die ausstehende Retentionssynchronisierung nicht freigeben.');
     }
     $resumeAccess = new SprechstundenAccessService(new BrRoleGateway($resumeSettings), $groups);
-    if (!$resumeAccess->retentionAllowed())
+    if ($resumeAccess->retentionAllowed())
     {
-        throw new RuntimeException('Nach Wiederaufnahme muss Retention freigegeben sein.');
+        throw new RuntimeException('Der Zugriffspfad muss automatische Retention auch nach einem Wiederaufnahmeversuch verweigern.');
     }
     $groups->existing = ['gremium-b'];
     if ($resumeSettings->resume() !== false || $resumeSettings->state()['retention_paused'] !== true)

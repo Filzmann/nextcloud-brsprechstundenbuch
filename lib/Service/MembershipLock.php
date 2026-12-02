@@ -6,13 +6,12 @@ namespace OCA\BrSprechstundenbuch\Service;
 
 use OCP\IAppConfig;
 use OCP\Lock\ILockingProvider;
+use UnexpectedValueException;
 
 /**
- * Gemeinsame Sperrgrenze für Konfigurationsänderungen (Gruppenwahl, Gruppenlöschung,
- * Wiederaufnahme) und Retentionläufe: beide Pfade acquire'n denselben exklusiven
- * Lock und leeren danach den requestlokalen AppConfig-Cache, sodass innerhalb des
- * Locks immer der committete Stand gelesen wird. Schließt die Lücke zwischen
- * Prüfung und destruktiver Aktion (freigegebenes Verfahren, Simon 2026-12).
+ * Serialisiert app-eigene Konfigurationsänderungen und leert den Requestcache.
+ * Die Sperre umschließt keine native Gruppenbackendlöschung; sie allein ist
+ * deshalb kein Freigabenachweis für automatische Retention oder Wiederaufnahme.
  */
 final class MembershipLock
 {
@@ -35,6 +34,10 @@ final class MembershipLock
         $this->locking->acquireLock(self::LOCK_KEY, ILockingProvider::LOCK_EXCLUSIVE);
         try
         {
+            if (!$this->locking->isLocked(self::LOCK_KEY, ILockingProvider::LOCK_EXCLUSIVE))
+            {
+                throw new UnexpectedValueException('Membership retention lock is not effective.');
+            }
             $this->config->clearCache();
             return $critical();
         }

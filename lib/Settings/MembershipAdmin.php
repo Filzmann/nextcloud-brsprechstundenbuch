@@ -31,7 +31,7 @@ final class MembershipAdmin implements ISettings
             'save_url' => $this->url->linkToRoute(Application::APP_ID . '.membership_admin.save'),
             'resume_url' => $this->url->linkToRoute(Application::APP_ID . '.membership_admin.resume'),
             'membership_status' => in_array($status, ['saved', 'invalid'], true) ? $status : '',
-            'retention_status' => in_array($retentionStatus, ['resumed', 'invalid', 'forbidden', 'unauthorized'], true) ? $retentionStatus : '',
+            'retention_status' => in_array($retentionStatus, ['blocked', 'forbidden', 'unauthorized'], true) ? $retentionStatus : '',
         ]);
     }
 

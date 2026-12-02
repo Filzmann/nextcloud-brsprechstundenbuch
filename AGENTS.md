@@ -22,18 +22,20 @@ gebundelte Bibliothek und keine Zugriffe auf interne Fremdapp-Daten.
 Änderung oder Löschung der gewählten Gruppe hält automatische Aufbewahrungsaktionen
 dauerhaft an und zeigt einen Hinweis. Bestehende Amtszeitmarker bleiben unverändert;
 erneutes Speichern oder Neuanlegen derselben Gruppenkennung hebt die Pause nicht
-auf. Auch Erstkonfiguration mit bestehenden Fachdaten pausiert. Das geprüfte
-Wiederaufnahmeverfahren ist vor einer Freigabe gesondert festzulegen.
+auf. Im aktuellen Entwicklungsstand ist die automatische Retention unabhängig
+vom gespeicherten Pausenwert grundsätzlich angehalten. Ein nativer Gruppen-
+Vor-/Nachlöschereignisvertrag umschließt die Backendlöschung nicht als atomare
+Operation mit Konfigurationsänderungen und Wiederaufnahme; ein bloßer Lock im
+Eventlistener schließt diese Lücke nicht. Die Wiederaufnahme bleibt daher
+gesperrt und die Adminansicht nennt den fehlenden Synchronisierungsnachweis.
+Eine sichere native Grenze ist vor Storefreigabe gesondert nachzuweisen.
 
-Konfigurationsänderungen (Gruppenwahl, Gruppenlöschung) und Retentionläufe teilen
-eine gemeinsame Sperrgrenze: `MembershipLock` acquire't denselben exklusiven
-`ILockingProvider`-Lock und leert danach den requestlokalen AppConfig-Cache, sodass
-innerhalb des Locks immer der committete Stand gelesen wird (freigegebenes
-Verfahren, Simon). Die Wiederaufnahme ist eine explizite, protokollierte
-Admin-Aktion (`POST /admin/aufbewahrung/wiederaufnahme`, nur bei noch vorhandener
-Gruppe); sie ist die einzige Transition von pausiert nach `ready`. Das ist keine
-neue Aufbewahrungsfrist; Fachzugriff und ausdrücklich erlaubte manuelle Löschung
-bleiben von der Pause getrennt.
+Lesende Konfigurationsabfragen schreiben keine gecachten Werte zurück. Die App
+registriert keine globalen Gruppenlösch-Hooks und blockiert keine fremden
+Gruppenlöschungen. Explizite Gruppenwahl nutzt weiterhin `MembershipLock` mit
+Cache-Leerung und verweigert einen wirkungslosen Lockprovider. Das ist keine neue
+Aufbewahrungsfrist; Fachzugriff und ausdrücklich erlaubte manuelle Löschung
+bleiben von der technischen Sicherheitspause getrennt.
 
 ## Fach- und Sicherheitsvertrag
 

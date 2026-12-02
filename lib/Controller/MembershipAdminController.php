@@ -61,10 +61,7 @@ final class MembershipAdminController extends Controller
         ]));
     }
 
-    /**
-     * Geprüftes Wiederaufnahmeverfahren: explizite Admin-Aktion, hebt die
-     * Retentionspause nur bei noch vorhandener konfigurierter Gruppe auf.
-     */
+    /** Wiederaufnahme bleibt bis zur geprüften Gruppenlöschgrenze gesperrt. */
     public function resume(): JSONResponse|RedirectResponse
     {
         $uid = $this->session->getUser()?->getUID();
@@ -76,7 +73,7 @@ final class MembershipAdminController extends Controller
         {
             return new JSONResponse(['error' => 'Nur Nextcloud-Admins dürfen die Aufbewahrung wieder aufnehmen.'], Http::STATUS_FORBIDDEN);
         }
-        $status = $this->settings->resume() ? 'resumed' : 'invalid';
+        $status = $this->settings->resume() ? 'resumed' : 'blocked';
         return new RedirectResponse($this->url->linkToRoute('settings.AdminSettings.index', [
             'section' => Application::APP_ID,
             'retention_status' => $status,

@@ -53,13 +53,13 @@
       "retention": {
         "policy_id": "amtszeitende_plus_eins_jahr",
         "trigger": "Ende der BR-Amtszeit des erfassenden Mitglieds (Ende der Mitgliedschaft in der BR-Mitgliedergruppe)",
-        "duration_or_deadline": "Löschung 1 Jahr nach Amtszeitende (fachliche Entscheidung Simon, 28.11.2026); automatische Ausführung durch den täglichen RetentionJob nach expliziter Wiederaufnahme; zusätzlich manuelles Löschrecht: das BR-Mitglied kann eine eigene Sprechstunde samt Einträgen und Fällen jederzeit vor Ablauf der Frist löschen (DELETE /api/sprechstunden/{id}, nur eigene, CSRF, Eigentümerprüfung serverseitig; Entscheidung Simon, 28.11.2026)",
+        "duration_or_deadline": "Löschung 1 Jahr nach Amtszeitende (fachliche Entscheidung Simon, 28.11.2026); automatische Ausführung im aktuellen Entwicklungsstand bis zum sicheren nativen Synchronisierungs- und Wiederaufnahmeverfahren technisch gesperrt; zusätzlich manuelles Löschrecht: das BR-Mitglied kann eine eigene Sprechstunde samt Einträgen und Fällen jederzeit vor Ablauf der Frist löschen (DELETE /api/sprechstunden/{id}, nur eigene, CSRF, Eigentümerprüfung serverseitig; Entscheidung Simon, 28.11.2026)",
         "action": "delete",
         "conditions_or_holds": [
-          "Automatische Retention pausiert bei fehlender/ungültiger Gruppenwahl, Gruppenwechsel/-löschung und Erstkonfiguration mit Bestandsdaten. Wiederaufnahme nur über die explizite Admin-Aktion POST /admin/aufbewahrung/wiederaufnahme (nur bei vorhandener Gruppe).",
-          "Konfigurationsänderungen und Retentionläufe teilen den exklusiven MembershipLock (ILockingProvider) mit Cache-Leerung innerhalb des Locks; dadurch ist der Parallelitätsnachweis zwischen Prüfung und Löschung hergestellt.",
+          "Automatische Retention bleibt im aktuellen Entwicklungsstand grundsätzlich pausiert, auch bei gespeichertem oder gecachtem ready-Wert. Jeder Wiederaufnahmeversuch wird ohne Änderung abgelehnt. Die sichere native Gruppenlöschgrenze bleibt Storeblocker.",
+          "Ein app-lokaler MembershipLock plus native Vor-/Nachlöschereignisse umschließt die Gruppenbackendlöschung nicht atomar. Eine sichere Wiederaufnahme ist damit nicht belegt; automatische Marker- und Datenänderungen bleiben gesperrt.",
           "Manuelle Gesamt- und Retentionlöschung entfernen die Eintragablagen einschließlich Anhangdateien und Uploadfragmenten vor der Metadatenkaskade. Bei Ablage- oder DB-Fehlern bleiben Metadaten und fälliger Marker für einen erneuten Versuch erhalten; bereits entfernte Dateien dürfen fehlen. Unerwartete Speicherfehler werden nicht als erfolgreiche Löschung behandelt.",
-          "Der native GroupDeletedEvent hält die Pause auch bei Neuanlage derselben Kennung fest. Erneutes Speichern hebt sie nicht auf (Entscheidung Simon, 01.12.2026)."
+          "Es werden keine globalen Gruppenlösch-Hooks registriert; fremde Nextcloud-Gruppenlöschungen werden nicht beeinflusst. Lesende Statusabfragen schreiben keine gecachten Gruppenwerte zurück. Erneutes Speichern hebt die Pause nicht auf (Entscheidung Simon, 01.12.2026)."
         ]
       },
       "logging": {
@@ -83,7 +83,7 @@
         "article_15": "Der app-eigene PersonalDataProvider liefert eigene Sprechstunden-Metadaten mit Anzahlen als partial; Freitext und Dokumentinhalte werden wegen möglichen Drittpersonenbezugs nicht ausgegeben.",
         "rectification": "Berichtigung erfolgt in der fachlich zuständigen App (brsprechstundenbuch).",
         "restriction": "Entschieden (Simon, 01.12.2026): Es gibt keine gesonderte Einschränkungsfunktion. Einschränkung der Verarbeitung erfolgt über den manuellen Löschpfad (eigene Sprechstunde samt Einträgen/Fällen, DELETE /api/sprechstunden/{id}) sowie die fachliche Retention; Art. 15-Auskunft über den PersonalDataProvider (partial).",
-        "erasure_or_anonymization": "Entschieden (Simon, 01.12.2026): Löschung über den manuellen Löschpfad eigener Sprechstunden (jederzeit, CSRF, Eigentümerprüfung) und die automatische Retention (Amtszeitende + 1 Jahr, nach expliziter admin-seitiger Wiederaufnahme unter dem gemeinsamen MembershipLock). Kein gesonderter app-eigener Betroffenenrechtsmechanismus; Art. 15-Auskunft über den PersonalDataProvider (partial, Freitext/Dateiinhalte ausgeschlossen)."
+        "erasure_or_anonymization": "Entschieden (Simon, 01.12.2026): Löschung über den manuellen Löschpfad eigener Sprechstunden (jederzeit, CSRF, Eigentümerprüfung) und die fachlich vorgesehene Retention (Amtszeitende + 1 Jahr; technische Ausführung aktuell bis zum sicheren Synchronisierungsverfahren gesperrt). Kein gesonderter app-eigener Betroffenenrechtsmechanismus; Art. 15-Auskunft über den PersonalDataProvider (partial, Freitext/Dateiinhalte ausgeschlossen)."
       },
       "international_transfers": "Die App übermittelt selbst keine Daten an Drittländer.",
       "automated_decisions": "Keine automatisierte Entscheidung mit rechtlicher oder vergleichbar erheblicher Wirkung.",
@@ -142,13 +142,13 @@
       "retention": {
         "policy_id": "amtszeitende_plus_eins_jahr",
         "trigger": "Ende der BR-Amtszeit des erfassenden Mitglieds (Ende der Mitgliedschaft in der BR-Mitgliedergruppe)",
-        "duration_or_deadline": "Löschung 1 Jahr nach Amtszeitende (fachliche Entscheidung Simon, 28.11.2026); automatische Ausführung durch den täglichen RetentionJob nach expliziter Wiederaufnahme; zusätzlich manuelles Löschrecht: das BR-Mitglied kann eine eigene Sprechstunde samt Einträgen und Fällen jederzeit vor Ablauf der Frist löschen (DELETE /api/sprechstunden/{id}, nur eigene, CSRF, Eigentümerprüfung serverseitig; Entscheidung Simon, 28.11.2026)",
+        "duration_or_deadline": "Löschung 1 Jahr nach Amtszeitende (fachliche Entscheidung Simon, 28.11.2026); automatische Ausführung im aktuellen Entwicklungsstand bis zum sicheren nativen Synchronisierungs- und Wiederaufnahmeverfahren technisch gesperrt; zusätzlich manuelles Löschrecht: das BR-Mitglied kann eine eigene Sprechstunde samt Einträgen und Fällen jederzeit vor Ablauf der Frist löschen (DELETE /api/sprechstunden/{id}, nur eigene, CSRF, Eigentümerprüfung serverseitig; Entscheidung Simon, 28.11.2026)",
         "action": "delete",
         "conditions_or_holds": [
-          "Automatische Retention pausiert bei fehlender/ungültiger Gruppenwahl, Gruppenwechsel/-löschung und Erstkonfiguration mit Bestandsdaten. Wiederaufnahme nur über die explizite Admin-Aktion POST /admin/aufbewahrung/wiederaufnahme (nur bei vorhandener Gruppe).",
-          "Konfigurationsänderungen und Retentionläufe teilen den exklusiven MembershipLock (ILockingProvider) mit Cache-Leerung innerhalb des Locks; dadurch ist der Parallelitätsnachweis zwischen Prüfung und Löschung hergestellt.",
+          "Automatische Retention bleibt im aktuellen Entwicklungsstand grundsätzlich pausiert, auch bei gespeichertem oder gecachtem ready-Wert. Jeder Wiederaufnahmeversuch wird ohne Änderung abgelehnt. Die sichere native Gruppenlöschgrenze bleibt Storeblocker.",
+          "Ein app-lokaler MembershipLock plus native Vor-/Nachlöschereignisse umschließt die Gruppenbackendlöschung nicht atomar. Eine sichere Wiederaufnahme ist damit nicht belegt; automatische Marker- und Datenänderungen bleiben gesperrt.",
           "Manuelle Gesamt- und Retentionlöschung entfernen die Eintragablagen einschließlich Anhangdateien und Uploadfragmenten vor der Metadatenkaskade. Bei Ablage- oder DB-Fehlern bleiben Metadaten und fälliger Marker für einen erneuten Versuch erhalten; bereits entfernte Dateien dürfen fehlen. Unerwartete Speicherfehler werden nicht als erfolgreiche Löschung behandelt.",
-          "Der native GroupDeletedEvent hält die Pause auch bei Neuanlage derselben Kennung fest. Erneutes Speichern hebt sie nicht auf (Entscheidung Simon, 01.12.2026)."
+          "Es werden keine globalen Gruppenlösch-Hooks registriert; fremde Nextcloud-Gruppenlöschungen werden nicht beeinflusst. Lesende Statusabfragen schreiben keine gecachten Gruppenwerte zurück. Erneutes Speichern hebt die Pause nicht auf (Entscheidung Simon, 01.12.2026)."
         ]
       },
       "logging": {
@@ -172,7 +172,7 @@
         "article_15": "Der app-eigene PersonalDataProvider nennt die Anzahl der Einzelfälle je eigener Sprechstunde; Fallinhalte bleiben wegen möglichen Drittpersonenbezugs ausgeschlossen, Status partial.",
         "rectification": "Berichtigung in der fachlich zuständigen App.",
         "restriction": "Entschieden (Simon, 01.12.2026): Es gibt keine gesonderte Einschränkungsfunktion. Einschränkung der Verarbeitung erfolgt über den manuellen Löschpfad (eigene Sprechstunde samt Einträgen/Fällen, DELETE /api/sprechstunden/{id}) sowie die fachliche Retention; Art. 15-Auskunft über den PersonalDataProvider (partial).",
-        "erasure_or_anonymization": "Entschieden (Simon, 01.12.2026): Löschung über den manuellen Löschpfad eigener Sprechstunden (jederzeit, CSRF, Eigentümerprüfung) und die automatische Retention (Amtszeitende + 1 Jahr, nach expliziter admin-seitiger Wiederaufnahme unter dem gemeinsamen MembershipLock). Kein gesonderter app-eigener Betroffenenrechtsmechanismus; Art. 15-Auskunft über den PersonalDataProvider (partial, Freitext/Dateiinhalte ausgeschlossen)."
+        "erasure_or_anonymization": "Entschieden (Simon, 01.12.2026): Löschung über den manuellen Löschpfad eigener Sprechstunden (jederzeit, CSRF, Eigentümerprüfung) und die fachlich vorgesehene Retention (Amtszeitende + 1 Jahr; technische Ausführung aktuell bis zum sicheren Synchronisierungsverfahren gesperrt). Kein gesonderter app-eigener Betroffenenrechtsmechanismus; Art. 15-Auskunft über den PersonalDataProvider (partial, Freitext/Dateiinhalte ausgeschlossen)."
       },
       "international_transfers": "Die App übermittelt selbst keine Daten an Drittländer.",
       "automated_decisions": "Keine automatisierte Entscheidung mit rechtlicher oder vergleichbar erheblicher Wirkung.",

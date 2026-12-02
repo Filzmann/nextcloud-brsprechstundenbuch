@@ -38,6 +38,10 @@ final class RetentionService
     /** @return array{marked: list<string>, deleted: list<string>} */
     public function run(): array
     {
+        if (!$this->access->retentionAllowed())
+        {
+            return ['marked' => [], 'deleted' => []];
+        }
         // Gemeinsame Sperrgrenze mit Konfigurationsänderungen: erst innerhalb des
         // Locks (mit geleertem AppConfig-Cache) wird der Pausenstand gelesen.
         return $this->lock->withLock(fn (): array => $this->runLocked());

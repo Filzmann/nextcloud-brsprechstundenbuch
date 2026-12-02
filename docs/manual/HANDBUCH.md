@@ -146,16 +146,15 @@ app-eigene Gruppenkonfiguration nicht.
 ### Aufbewahrung und Gruppenänderungen
 
 Der aktuelle fachliche Aufbewahrungsvertrag sieht die Löschung ein Jahr
-nach Ende der Gremienmitgliedschaft vor. Die automatische Ausführung ist im
-jetzigen Entwicklungsstand jedoch grundsätzlich ausgesetzt, auch nach der
-ersten Gruppenwahl. Gruppenänderungen und Löschvorgänge müssen vor der
-Freigabe gemeinsam sicher berücksichtigt werden. Diese technische
-Sicherheitspause legt keine neue Aufbewahrungsfrist fest.
+nach Ende der Gremienmitgliedschaft vor. Die automatische Ausführung bleibt
+im aktuellen Entwicklungsstand grundsätzlich angehalten, auch nach einer
+früheren Wiederaufnahme. Die sichere Abstimmung mit nativen Gruppenlöschungen
+und einer erneuten Freigabe ist noch nicht abgeschlossen. Diese technische
+Pause legt keine neue Aufbewahrungsfrist fest und blockiert die Storefreigabe.
 
-Der tägliche Hintergrundlauf verändert daher weder Endmarker noch Fachdaten.
-Die Adminansicht zeigt „Aufbewahrung angehalten“ und erklärt die ausstehende
-Freigabe. Die ausdrücklich erlaubte manuelle Löschung eigener Sprechstunden
-bleibt davon getrennt verfügbar.
+Solange die Adminansicht „Aufbewahrung angehalten“ zeigt, verändert der tägliche
+Hintergrundlauf weder Endmarker noch Fachdaten. Die ausdrücklich erlaubte manuelle
+Löschung eigener Sprechstunden bleibt davon getrennt verfügbar.
 
 Wird die ausgewählte Gruppe geändert oder gelöscht, wird die automatische
 Aufbewahrung angehalten. Die Adminansicht zeigt „Aufbewahrung angehalten“.
@@ -165,11 +164,14 @@ Erstkonfiguration bei bereits vorhandenen Fachdaten kann diese Pause ebenfalls
 auslösen.
 
 Erneutes Speichern derselben oder einer anderen Gruppe hebt die Pause nicht
-auf. Für die Wiederaufnahme ist im aktuellen Entwicklungsstand ein gesondert
-geprüftes Verfahren nötig; dafür gibt es hier keinen Freigabeschalter.
-Löschen Sie keine Konfigurationswerte auf Verdacht. Die technische
-Administration muss vor der Wiederaufnahme die Zuordnung bestehender Daten
-und den fachlichen Umgang mit den Endmarkern klären.
+auf. Es wird kein Wiederaufnahmebutton angeboten; auch ein direkter Aufruf
+des bisherigen Wiederaufnahmeendpunkts hebt die Sicherheitspause nicht auf.
+Löschen Sie keine Konfigurationswerte auf Verdacht. Die Gruppenwahl nutzt eine
+native Nextcloud-Sperre. Ist diese nicht wirksam verfügbar, wird die Speicherung
+mit einem technischen Fehler abgebrochen; die Administration muss die
+Nextcloud-Sperrkonfiguration prüfen. Die App greift nicht in das native Löschen
+anderer Gruppen ein. Fachzugriff und manuelle Löschung werden dadurch nicht
+automatisch erweitert.
 
 ### Bereiche und Betrieb
 
