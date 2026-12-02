@@ -131,7 +131,7 @@ dieser Gruppe zu.
 4. Prüfen Sie mit einem Mitgliedskonto den Fachzugriff und mit einem
    Nichtmitglied die Zugriffsverweigerung.
 
-Ohne gültige Gruppe sind Fachzugriff und automatische Aufbewahrungsaktionen
+Ohne gültige Gruppe ist der Fachzugriff
 gesperrt. Es wird keine Gruppe automatisch angelegt oder als Standard
 ausgewählt. Nur native Nextcloud-Administratoren können die Gruppenzuordnung
 ändern. Diese technische Berechtigung gewährt allein keinen Zugriff auf die
@@ -143,35 +143,30 @@ app-eigene Gruppenkonfiguration nicht.
 
 ![Adminseite „Gremiengruppe“ mit Gruppenwahl und Pausenhinweis](screenshots/admin.png)
 
-### Aufbewahrung und Gruppenänderungen
+### Gremiendaten und Gruppenänderungen
 
-Der aktuelle fachliche Aufbewahrungsvertrag sieht die Löschung ein Jahr
-nach Ende der Gremienmitgliedschaft vor. Die automatische Ausführung bleibt
-im aktuellen Entwicklungsstand grundsätzlich angehalten, auch nach einer
-früheren Wiederaufnahme. Die sichere Abstimmung mit nativen Gruppenlöschungen
-und einer erneuten Freigabe ist noch nicht abgeschlossen. Diese technische
-Pause legt keine neue Aufbewahrungsfrist fest und blockiert die Storefreigabe.
+Sprechstunden, Einträge, Anhänge und laufende Einzelfälle gehören dem Gremium.
+Sie bleiben erhalten, wenn die Person, die sie erfasst hat, ausscheidet oder
+später wieder eintritt. Ein Wechsel der eingerichteten Gremiengruppe ändert
+Zugriffsrechte, löst aber keine automatische Löschung aus.
 
-Solange die Adminansicht „Aufbewahrung angehalten“ zeigt, verändert der tägliche
-Hintergrundlauf weder Endmarker noch Fachdaten. Die ausdrücklich erlaubte manuelle
-Löschung eigener Sprechstunden bleibt davon getrennt verfügbar.
+Private Retention vorhandener persönlicher Nextcloud-Ordner, Kalender und
+Notizen gehört nicht zum Umfang dieser App. Die App durchsucht oder löscht
+solche Daten nicht zur Aufbewahrungsverwaltung. Die ausdrückliche Übertragung
+eines Termins in einen ausgewählten Kalender erteilt ihr keine allgemeine
+Löschberechtigung über diesen Kalender.
 
-Wird die ausgewählte Gruppe geändert oder gelöscht, wird die automatische
-Aufbewahrung angehalten. Die Adminansicht zeigt „Aufbewahrung angehalten“.
-Die Pause verhindert sowohl neue Endmarker als auch automatische Löschungen;
-vorhandene Marker werden dabei nicht stillschweigend neu bewertet. Eine
-Erstkonfiguration bei bereits vorhandenen Fachdaten kann diese Pause ebenfalls
-auslösen.
+Die Aufbewahrung von Gremiendaten braucht einen eigenen zweckbezogenen
+Lebenszyklus. Dieser ist vor der Storefreigabe noch fachlich festzulegen;
+Erhaltung beim Ausscheiden bedeutet keine unbegrenzte Aufbewahrung.
+Die frühere automatische Austrittslöschung lässt sich nicht wieder aufnehmen.
+Ein in einer früheren Entwicklungsfassung registrierter Job bleibt wirkungslos;
+neue Installationen registrieren ihn nicht mehr.
 
-Erneutes Speichern derselben oder einer anderen Gruppe hebt die Pause nicht
-auf. Es wird kein Wiederaufnahmebutton angeboten; auch ein direkter Aufruf
-des bisherigen Wiederaufnahmeendpunkts hebt die Sicherheitspause nicht auf.
-Löschen Sie keine Konfigurationswerte auf Verdacht. Die Gruppenwahl nutzt eine
-native Nextcloud-Sperre. Ist diese nicht wirksam verfügbar, wird die Speicherung
-mit einem technischen Fehler abgebrochen; die Administration muss die
-Nextcloud-Sperrkonfiguration prüfen. Die App greift nicht in das native Löschen
-anderer Gruppen ein. Fachzugriff und manuelle Löschung werden dadurch nicht
-automatisch erweitert.
+Die Gremiengruppe steuert weiterhin die fachlichen Zugriffsrechte. Ohne gültige
+Gruppe ist der Fachzugriff gesperrt; technische Administration erhält dadurch
+keinen Fachvollzugriff. Das ausdrücklich erlaubte manuelle Löschen einer eigenen
+Sprechstunde bleibt ein davon getrennter fachlicher Vorgang.
 
 ### Bereiche und Betrieb
 

@@ -8,7 +8,7 @@ use OCA\BrSprechstundenbuch\Service\RetentionService;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\BackgroundJob\TimedJob;
 
-/** Täglicher Retention-Lauf: Löschung 1 Jahr nach BR-Amtszeitende (siehe RetentionService). */
+/** Bereits registrierte Altjobs bleiben wirkungslos; neue Installationen registrieren keinen Job. */
 final class RetentionJob extends TimedJob
 {
     public function __construct(

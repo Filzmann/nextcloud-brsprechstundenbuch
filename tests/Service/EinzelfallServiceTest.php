@@ -137,10 +137,57 @@ namespace {
     if (($updated['massnahmen'] ?? null) !== 'Termin vereinbart') {
         throw new RuntimeException('Update wurde nicht gespeichert.');
     }
+    foreach ($fallData as $field => $value)
+    {
+        if (in_array($field, ['status', 'massnahmen', 'weiterleiten_an'], true))
+        {
+            continue;
+        }
+        if (($updated[$field] ?? null) !== $value)
+        {
+            throw new RuntimeException('Teilupdate darf nicht übergebenes Fallfeld nicht verändern: ' . $field);
+        }
+    }
+    if (($updated['status'] ?? null) !== 'in_bearbeitung')
+    {
+        throw new RuntimeException('Teilupdate darf den Fallstatus nicht verändern.');
+    }
+
+    $cleared = $service->updateFall('alice', (int)$fall['id'], ['massnahmen' => '']);
+    if (($cleared['massnahmen'] ?? null) !== '' || ($cleared['weiterleiten_an'] ?? null) !== 'BR-Vorsitz')
+    {
+        throw new RuntimeException('Explizites Leeren darf nur das angegebene Fallfeld verändern.');
+    }
+
+    $beforeInvalidUpdate = $store->getFallById((int)$fall['id']);
+    $invalidUpdates = [
+        ['kontakt_email' => 'keine-mail'],
+        ['thema' => str_repeat('x', 501)],
+        ['notiz' => []],
+    ];
+    foreach ($invalidUpdates as $invalidChanges)
+    {
+        try
+        {
+            $service->updateFall('alice', (int)$fall['id'], $invalidChanges);
+            throw new RuntimeException('Ungültiges Fallupdate muss abgelehnt werden.');
+        }
+        catch (InvalidArgumentException)
+        {
+        }
+        if ($store->getFallById((int)$fall['id']) !== $beforeInvalidUpdate)
+        {
+            throw new RuntimeException('Ungültiges Fallupdate darf keine Daten verändern.');
+        }
+    }
     try {
         $service->updateFall('bob', (int)$fall['id'], ['massnahmen' => 'x']);
         throw new RuntimeException('Update fremder Fälle muss abgelehnt werden.');
     } catch (SprechstundenAccessDeniedException) {
+    }
+    if ($store->getFallById((int)$fall['id']) !== $beforeInvalidUpdate)
+    {
+        throw new RuntimeException('Verweigertes Fallupdate darf keine Daten verändern.');
     }
 
     echo "EinzelfallServiceTest: OK\n";

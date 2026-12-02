@@ -170,20 +170,13 @@ namespace
     {
         throw new RuntimeException('Wiederaufnahme ohne gueltige Gruppenwahl muss abgelehnt werden.');
     }
-    // Nach gültiger Gruppenwahl ist die Admin-Wiederaufnahme die einzige
-    // Transition nach ready (Zwei-Läufe-Vertrag); ohne vorhandene Gruppe bleibt
-    // sie abgelehnt.
     $controller('technical-admin', 'gremium')->save();
-    if ($settings->state()['retention_paused'] !== true)
-    {
-        throw new RuntimeException('Konfiguration allein darf die Aufbewahrung nicht freigeben.');
-    }
+    $beforeResume = $config->values;
     $resumed = $controller('technical-admin', null)->resume();
-    if (!str_contains($resumed->getRedirectURL(), 'retention_status=resumed')
-        || $settings->state()['retention_paused'] !== false
-        || $settings->state()['reason'] !== 'ready')
+    if (!str_contains($resumed->getRedirectURL(), 'retention_status=blocked')
+        || $settings->state()['retention_paused'] !== true || $config->values !== $beforeResume)
     {
-        throw new RuntimeException('Admin-Wiederaufnahme muss bei vorhandener Gruppe auf ready führen.');
+        throw new RuntimeException('Auch technische Admins dürfen den überholten Gremiendaten-Löschpfad nicht freigeben.');
     }
     $missingGroups = new class implements \OCP\IGroupManager
     {

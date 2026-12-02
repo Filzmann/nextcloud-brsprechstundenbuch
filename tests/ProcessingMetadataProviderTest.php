@@ -33,6 +33,20 @@ namespace {
         throw new RuntimeException('Der Processing-Katalog enthält personenbezogene Laufzeitdaten.');
     }
 
+    foreach ($catalog->toArray()['processings'] as $processing) {
+        if ($processing['retention']['action'] !== 'review'
+            || !str_contains($processing['retention']['duration_or_deadline'], 'Gremiendaten')
+            || ($processing['data_subject_rights']['erasure_or_anonymization']['status'] ?? '') !== 'PRIVACY-DECISION-REQUIRED') {
+            throw new RuntimeException('Gremiendaten benötigen eine eigene Policy; private Retention darf nicht UID-weit darauf angewendet werden.');
+        }
+    }
+
+    $catalogText = json_encode($catalog->toArray(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+    if (str_contains($catalogText, '14 Tagen Karenz') || str_contains($catalogText, 'Geplante private Retention')
+        || str_contains($catalogText, 'künftig freigegebene private Retention')) {
+        throw new RuntimeException('Private Retention und Karenz dürfen nicht als Appverarbeitung geplant werden.');
+    }
+
     $missing = new BrSprechstundenbuchProcessingMetadataProvider('/nicht/vorhanden.json');
     try {
         $missing->catalog();

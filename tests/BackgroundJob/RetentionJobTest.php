@@ -74,8 +74,8 @@ namespace {
     $job->executePublic();
 
     $info = (string)file_get_contents(dirname(__DIR__, 2) . '/appinfo/info.xml');
-    if (!str_contains($info, '<job>OCA\\BrSprechstundenbuch\\BackgroundJob\\RetentionJob</job>')) {
-        throw new RuntimeException('info.xml muss den RetentionJob als Background-Job registrieren.');
+    if (str_contains($info, '<job>OCA\\BrSprechstundenbuch\\BackgroundJob\\RetentionJob</job>')) {
+        throw new RuntimeException('Die App darf keinen täglichen Job für die aufgehobene Austrittslöschung neu registrieren.');
     }
 
     echo "RetentionJobTest: OK\n";

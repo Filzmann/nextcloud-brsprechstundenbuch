@@ -1,27 +1,22 @@
 # Roadmap
 
-## Wiederaufnahmevertrag (freigegeben 02.12.2026, Simon): Zwei-Läufe-Prinzip
+## Lebenszyklus der Gremiendaten (Entscheidung Simon, 02.12.2026)
 
-Die Wiederaufnahme ist als explizite Admin-Aktion umgesetzt: `resume()` läuft unter
-`MembershipLock` mit AppConfig-Cache-Leerung und setzt nur bei vorhandener
-Konfiguration und vorhandener Gruppe auf `ready`, sonst `false`. Die Retention
-arbeitet nie im selben Lauf, in dem der Mitgliedschaftsverlust erstmals beobachtet
-wird: Dieser Lauf setzt nur den Amtszeitmarker; gelöscht wird erst in einem späteren
-Lauf mit bereits abgelaufenem Marker — unmittelbar vor der Löschung wird die
-Mitgliedschaft frisch aus dem Backend gegengeprüft (wieder Mitglied: Marker
-entfernen, nicht löschen; unklar: Marker behalten, nächster Lauf).
+- Gremiendaten einschließlich laufender Einzelfälle bei Austritt/Wiedereintritt
+  erhalten. Der überholte UID-weite Retentionpfad und sein Wiederaufnahmeendpoint
+  bleiben wirkungslos; neue Installationen registrieren keinen täglichen Job.
+- Für app-eigene Gremiendaten eine zweckbezogene Lebenszyklus-, Einschränkungs-
+  und Löschregel mit fachlich freigegebenem Bearbeitungsweg festlegen.
+  Erhalten beim Austritt bedeutet keine unbegrenzte Aufbewahrung.
+- Die bestehende manuelle Gesamtlöschung gegen Gremienownership und verknüpfte
+  laufende Fälle prüfen. Daraus entstehen keine erweiterten Löschrechte.
 
-**Nachweisstand (02.12.2026):** `RetentionConfigurationSafetyTest` deckt Gruppenwechsel,
-geloeschte Gruppe, Neuanlage derselben Kennung, simulierten Backendfehler,
-Wiederaufnahme ueber getrennte Requestcaches (nur bei vorhandener Gruppe `ready`,
-sonst wirkungslos) sowie fruehere ready-Werte ab. `RetentionServiceTest` belegt den
-Backend-Recheck vor der Löschung (wieder Mitglied: keine Löschung, Marker entfernt;
-unklar: keine Löschung, Marker bleibt).
-
-**Offen vor Storefreigabe:** erneute DDEV-Abnahme des Vertrags (SB-15/SB-30) sowie
-die Restlücke, dass eine native Gruppenlöschung/-neuanlage ohne App-Ereignis nicht
-atomar mit der Konfiguration koordiniert ist — durch das Zwei-Läufe-Prinzip und den
-Recheck eingegrenzt, aber gesondert zu bewerten.
+Private Retention persönlicher Nextcloud-Ordner, Kalender und Notizen ist
+kein Appumfang und kein Storeblocker dieser App. Die zuvor diskutierte Karenz
+wird hier nicht implementiert. Bestandsaufnahme:
+[Retentionsscope](docs/retention-scope-2026-12-02.md).
+Historische Zwei-Läufe-/DDEV-Nachweise betreffen einen fachlich aufgehobenen
+UID-weiten Löschpfad und geben keine aktuelle Austrittslöschung frei.
 
 Fachbeschreibung vom 28.11.2026 (Simon): BR-Sprechstundenbuch mit konfigurierbaren
 Bereichen (Post, Telefon, E-Mail, Fax, Kopano, Besuch, TODOs), Absender/Beteiligten,
@@ -32,11 +27,10 @@ Fachliche Entscheidungen vom 28.11.2026 (Simon):
 
 - **Rechtsgrundlage**: Art. 6 Abs. 1 lit. c DSGVO (rechtliche Verpflichtung aus
   BetrVG/Mitbestimmung) für Einträge und Einzelfälle — im Katalog eingetragen.
-- **Retention**: fachliche Frist unverändert (1 Jahr nach Amtszeitende).
-  Die automatische Ausführung arbeitet nach der Admin-Wiederaufnahme gemäß
-  Zwei-Läufe-Prinzip (siehe oben); bis dahin bleibt sie pausiert.
+- **Retention (ersetzt 02.12.2026)**: Die damalige UID-weite Frist von einem Jahr
+  nach Amtszeitende gilt nicht für Gremiendaten. Eine zweckbezogene Gremiendaten-Policy ist oben als offene Storeaufgabe geführt.
 - **Löschrecht**: zusätzlich manuelles Löschen — das BR-Mitglied kann eine eigene
-  Sprechstunde samt Einträgen und Fällen jederzeit vor Ablauf der Retention-Frist
+  Sprechstunde samt Einträgen und Fällen ausdrücklich manuell
   löschen (umgesetzt v0.1.0-dev.9, `DELETE /api/sprechstunden/{id}`, CSRF,
   Eigentümerprüfung serverseitig).
 - **Sichtbarkeit**: Alle BR-Mitglieder sehen alle Sprechstunden, Einträge, Anhänge
@@ -78,14 +72,10 @@ Noch offen vor weiterer fachlicher Umsetzung:
 - **Konfigurierbare Bereiche**: umgesetzt (v0.1.0-dev.5) — Admin-Setting in eigener
   Admin-Section, Default alle 7; Deaktivierungsfolge: neue Einträge des Bereichs
   werden mit 422 abgelehnt, bestehende Einträge bleiben sichtbar.
-- **Berechtigungsvertrag**: app-lokal gewählte native Nextcloud-Gremiengruppe, ohne Matrixpflicht. Fehlende Gruppe sperrt Zugriff; automatische Aufbewahrung ist bis zur Admin-Wiederaufnahme pausiert (Zwei-Läufe-Prinzip). Eigener optionaler `PermissionProvider` meldet die nicht darstellbare Bearbeitereinladung als partial.
-- **Retentionssynchronisierung**: Wiederaufnahmevertrag umgesetzt (Zwei-Läufe-Prinzip, oben). Offen bleibt die Restlücke, dass das native Gruppenbackend Löschung/Neuanlage nicht atomar mit der App-Konfiguration koordiniert; sie ist durch Marker-Vortag und Backend-Recheck eingegrenzt und vor Storefreigabe gesondert zu bewerten.
-- **Datenschutz**: Rechtsgrundlage und Retentionsfrist entschieden; automatische
-  Ausführung bleibt technisch gesperrt (siehe oben). `PersonalDataProvider` (partial, Freitext ausgeschlossen) und
-  `PermissionProvider` (fail-closed) sind umgesetzt. Betroffenenrechte
-  (Einschränkung/Löschung) und Backup sind entschieden (Simon, 01.12.2026):
-  Art. 15 partial über PersonalDataProvider, Löschung über manuellen Löschpfad
-  und Retention, Backup über die Nextcloud-Plattform — im Katalog eingetragen.
+- **Berechtigungsvertrag**: app-lokal gewählte native Nextcloud-Gremiengruppe, ohne Matrixpflicht. Fehlende Gruppe sperrt Zugriff; die frühere automatische Austrittslöschung ist aufgehoben. Eigener optionaler `PermissionProvider` meldet die nicht darstellbare Bearbeitereinladung als partial.
+- **Datenschutz**: Öffentliche Provider bleiben partial; zweckbezogene Aufbewahrung der Gremiendaten ist vor Storefreigabe als
+  `PRIVACY-DECISION-REQUIRED` zu klären. Plattform-Backup bleibt zuständig; historische
+  Löschfreigaben sind nach Restore vor Nutzung neu zu prüfen.
 - **Einzelfall-Vorlage**: umgesetzt in `brsprech_faelle` — Felder aus der Vorlage
   (Notiz, Name/Kontakt/Tel./E-Mail, Status, Betriebszugehörigkeit, Einsätze, Büro,
   Einsatzbegleitung, Thema/Fragestellung, Information, bisherige Maßnahmen,
@@ -97,6 +87,6 @@ Noch offen vor weiterer fachlicher Umsetzung:
   hängt den TOP „Bericht aus den Sprechstunden“ mit Sub-TOP je Sprechstunde an.
 - **OrgSuite-BR-Menü**: umgesetzt (orgsuite PR #14) — brsprechstundenbuch ist im
   BR-Menü als „Sprechstunden“ (Route `brsprechstundenbuch.page.index`) eingetragen.
-- **Store-/Releaseweg**: Rebrand und technische Identität, reale Installations-/Kompatibilitäts- und Anhang-Parallelitätsnachweise vor Release abschließen. Erledigt: Gremien-Suite-Navigation über öffentlichen `SuiteMenuCapability`-Vertrag (inkl. `menu_apps`-Fallback, ohne private API); Retentions-Synchronisierung war im damaligen Kandidaten erprobt, ist nach Review vom 02.12.2026 wieder offen; echte Handbuch-Screenshots mit synthetischen Demo-Daten (DDEV 01.12.2026); API-Abnahme SB-06..SB-30 in DDEV (Ergebnisse in `docs/manual-acceptance.md`). Erledigt zusätzlich (DDEV 01.12.2026): L10N-Abnahme de/en gegen laufende Instanz, SB-29 echter DB-/AppData-Parallelitätslauf (DELETE || Upload/Eintrag → 403 nach Sperrerwerb, keine Orphans), Fresh-Reinstall (Tabellen gedroppt, app:enable → 5 Tabellen + 5 Migrationen neu, API 201, CSS/JS über HTTPS mit korrektem Content-Type). Offen: Rebrand/technische Identität, Store-Release-Gates. Bisherige Staging-/Bundlewege erteilen keine Storefreigabe.
+- **Store-/Releaseweg**: Rebrand und technische Identität, reale Installations-/Kompatibilitäts- und Anhang-Parallelitätsnachweise vor Release abschließen. Erledigt: Gremien-Suite-Navigation über öffentlichen `SuiteMenuCapability`-Vertrag (inkl. `menu_apps`-Fallback, ohne private API); die damalige UID-weite Retentions-Synchronisierung ist fachlich aufgehoben; echte Handbuch-Screenshots mit synthetischen Demo-Daten (DDEV 01.12.2026); API-Abnahme SB-06..SB-30 in DDEV (Ergebnisse in `docs/manual-acceptance.md`). Erledigt zusätzlich (DDEV 01.12.2026): L10N-Abnahme de/en gegen laufende Instanz, SB-29 echter DB-/AppData-Parallelitätslauf (DELETE || Upload/Eintrag → 403 nach Sperrerwerb, keine Orphans), Fresh-Reinstall (Tabellen gedroppt, app:enable → 5 Tabellen + 5 Migrationen neu, API 201, CSS/JS über HTTPS mit korrektem Content-Type). Offen: Rebrand/technische Identität, Store-Release-Gates. Bisherige Staging-/Bundlewege erteilen keine Storefreigabe.
 - **L10N (ZM-06)**: manuelle Browserabnahme in beiden Locales (de, en); jeder neue
   sichtbare Text landet vorab markiert in `l10n/en.*`/`l10n/en_GB.*` (Rohtext-Gate).

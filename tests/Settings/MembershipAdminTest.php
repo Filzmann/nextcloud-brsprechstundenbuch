@@ -102,16 +102,17 @@ namespace
     }
     $settings->configure('gremium');
     $html = $render();
-    if (!str_contains($html, 'Aufbewahrung angehalten')
-        || !str_contains($html, 'Die automatische Aufbewahrung ist angehalten. Die Wiederaufnahme ist eine explizite Admin-Aktion und wird protokolliert.')
-        || !str_contains($html, '.membership_admin.resume')
-        || !str_contains($html, 'Aufbewahrung wieder aufnehmen'))
+    if (!str_contains($html, 'Gremiendaten bleiben beim Gremium.')
+        || str_contains($html, 'Private Aufbewahrung')
+        || str_contains($html, 'privater Aufbewahrungsumfang')
+        || str_contains($html, '.membership_admin.resume')
+        || str_contains($html, 'Aufbewahrung wieder aufnehmen'))
     {
-        throw new RuntimeException('Nach Erstkonfiguration muss die Adminmaske die Pause erklären und die explizite Wiederaufnahme als Admin-Aktion anbieten.');
+        throw new RuntimeException('Die Adminansicht darf private Retention nicht als Appfunktion oder offene Freigabe anbieten.');
     }
     $settings->configure('other');
     $html = $render();
-    if (!str_contains($html, 'value="other"') || !str_contains($html, 'Aufbewahrung angehalten'))
+    if (!str_contains($html, 'value="other"') || !str_contains($html, 'Gremiendaten bleiben beim Gremium.'))
     {
         throw new RuntimeException('Nach Gruppenwechsel muss die native Adminmaske die dauerhafte Aufbewahrungspause sichtbar erklären.');
     }

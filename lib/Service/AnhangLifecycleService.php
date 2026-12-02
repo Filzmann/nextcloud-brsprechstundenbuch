@@ -29,6 +29,10 @@ final class AnhangLifecycleService
             {
                 $this->storage->deleteForEntry((int)$entry['id']);
             }
+            // Gremiendaten gehören dem Gremium: Fallakten werden vor dem
+            // Löschen der Ursprungssprechstunde entkoppelt (NULL-Referenzen),
+            // statt mitgelöscht zu werden.
+            $this->store->detachFaelleFromSprechstunde($id);
             // Nach Fehlern bleiben Metadaten für einen wiederholbaren
             // Löschversuch erhalten; bereits entfernte Dateien dürfen fehlen.
             return $this->store->deleteSprechstunde($id);

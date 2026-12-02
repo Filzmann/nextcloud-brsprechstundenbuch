@@ -8,6 +8,7 @@ namespace OCP
     {
         public function groupExists(string $gid): bool;
         public function isInGroup(string $uid, string $gid): bool;
+        public function getBackends(): array;
     }
 }
 
@@ -45,8 +46,8 @@ namespace
     use OCP\Lock\ILockingProvider;
 
     // Zwei Requestcaches: ein gespeicherter ready-Wert wird bei vorhandener
-    // Gruppe gelesen; der Schutz gegen veraltete Caches erfolgt über Lock +
-    // Cache-Leerung bei Konfigurationsänderungen. Fachrechte bleiben verfügbar.
+    // Gruppe gelesen; die aufgehobene Austrittslöschung bleibt unabhängig davon gesperrt.
+    // Fachrechte bleiben verfügbar.
     class_exists(FakeAppConfig::class);
     $shared = new stdClass();
     $shared->values = [];
@@ -101,6 +102,26 @@ namespace
         {
             return $uid === 'member' && $gid === 'before';
         }
+
+        public function getBackends(): array
+        {
+            return [new class($this)
+            {
+                public function __construct(private \OCP\IGroupManager $groups)
+                {
+                }
+
+                public function groupExists(string $gid): bool
+                {
+                    return $this->groups->groupExists($gid);
+                }
+
+                public function inGroup(string $uid, string $gid): bool
+                {
+                    return $this->groups->isInGroup($uid, $gid);
+                }
+            }];
+        }
     };
     $store = new InMemorySprechstundenStore();
     $storage = new InMemoryAnhangStorage();
@@ -108,7 +129,7 @@ namespace
     $adminConfig = $cachedConfig();
     $lockFor = static fn (\OCP\IAppConfig $config): MembershipLock => new MembershipLock($locking, $config);
     // Die Cron-Requestinstanz hat einen früheren ready-Stand gecacht; die
-    // Gruppe existiert noch, daher wird ready gelesen und Retention arbeitet.
+    // Gruppe existiert noch; eine frühere Freigabe darf Gremiendaten nicht löschen.
     $adminConfig->setValueString('brsprechstundenbuch', MembershipSettings::CONFIG_KEY, json_encode([
         'group_id' => 'before',
         'retention_paused' => false,
@@ -157,18 +178,12 @@ namespace
         },
         new AnhangLifecycleService($store, $storage),
     );
-    // Zwei-Läufe-Vertrag: die Marker stammen aus einem früheren Lauf (Wert '1'
-    // ist abgelaufen) -> dieser Lauf löscht die ehemaligen Mitglieder; das
-    // aktive Mitglied samt Anhang bleibt unberührt.
+    $beforeReady = [$shared->values, $store->rows, $store->entries, $store->faelle, $store->anhaenge, $storage->files];
     $readyResult = $retentionFor()->run();
-    if ($readyResult !== ['marked' => [], 'deleted' => ['former-a', 'former-b']]
-        || $store->listForMember('former-a') !== [] || $store->listForMember('former-b') !== []
-        || $store->listForMember('member') === []
-        || array_keys($storage->files) !== [$memberPath]
-        || $cronConfig->getValueString('brsprechstundenbuch', RetentionService::MARKER_PREFIX . 'former-a', 'x') !== 'x'
-        || $cronConfig->getValueString('brsprechstundenbuch', RetentionService::MARKER_PREFIX . 'former-b', 'x') !== 'x')
+    if ($readyResult !== ['marked' => [], 'deleted' => []]
+        || [$shared->values, $store->rows, $store->entries, $store->faelle, $store->anhaenge, $storage->files] !== $beforeReady)
     {
-        throw new RuntimeException('Abgelaufene Marker aus einem früheren Lauf müssen gelöscht werden; das aktive Mitglied darf nicht betroffen sein.');
+        throw new RuntimeException('Auch gecachtes ready darf keine Gremiendaten oder alten Marker verändern.');
     }
     // Gruppenwechsel im Admin-Request: läuft unter dem gemeinsamen Lock.
     (new MembershipSettings($adminConfig, $groups, $store, $lockFor($adminConfig)))->configure('after');
@@ -201,9 +216,8 @@ namespace
     {
         throw new RuntimeException('Retention muss nach synchronisiertem Gruppenwechsel pausieren, auch mit getrennten Requestcaches.');
     }
-    // Der Retentionlauf liest den Pausenstand erst innerhalb des Locks mit
-    // geleertem Cache frisch; ein veralteter ready-Cache darf nichts ändern
-    // ( oben über $beforeValues/$shared->values nachgewiesen ).
+    // Ein veralteter ready-Cache darf weder Nebenwirkungen noch eine
+    // sichtbare Freigabe des überholten Löschpfads verursachen.
     if (!$cronSettings->state()['retention_paused'] || $cronSettings->state()['reason'] === 'ready')
     {
         throw new RuntimeException('Der alte ready-Cache darf nach dem Wechsel nicht mehr als ready gelesen werden.');
@@ -228,25 +242,21 @@ namespace
         throw new RuntimeException('Ein lesender Request mit altem Gruppencache darf eine neuere Gruppenwahl nicht überschreiben.');
     }
 
-    // Wiederaufnahme ueber getrennte Requestinstanz (Zwei-Läufe-Vertrag): bei
-    // vorhandener Gruppe wird ready geschrieben; ohne vorhandene Gruppe bleibt
-    // sie gesperrt und die Konfiguration unverändert.
     $resumeConfig = $cachedConfig();
     $resumeSettings = new MembershipSettings($resumeConfig, $groups, $store, $lockFor($resumeConfig));
-    if ($resumeSettings->resume() !== true
-        || $resumeSettings->state()['reason'] !== 'ready'
-        || $resumeSettings->state()['retention_paused'] !== false)
+    $beforeResume = $shared->values;
+    if ($resumeSettings->resume() !== false || $shared->values !== $beforeResume
+        || !$resumeSettings->state()['retention_paused'])
     {
-        throw new RuntimeException('Wiederaufnahme muss bei vorhandener Gruppe auf ready setzen.');
+        throw new RuntimeException('Die aufgehobene Austrittslöschung darf über keine Requestinstanz freigegeben werden.');
     }
     $groups->existing = [];
     $noGroupConfig = $cachedConfig();
     $noGroupSettings = new MembershipSettings($noGroupConfig, $groups, $store, $lockFor($noGroupConfig));
-    $beforeNoGroup = $shared->values;
-    if ($noGroupSettings->resume() !== false || $shared->values !== $beforeNoGroup
-        || $noGroupSettings->state()['retention_paused'] !== true)
+    if ($noGroupSettings->resume() !== false || $shared->values !== $beforeResume
+        || !$noGroupSettings->state()['retention_paused'])
     {
-        throw new RuntimeException('Wiederaufnahme ohne vorhandene Gruppe darf nicht möglich sein.');
+        throw new RuntimeException('Fehlende Gruppe darf keine Wiederaufnahme oder Konfigurationsänderung bewirken.');
     }
     $groups->existing = ['after'];
 
@@ -288,6 +298,11 @@ namespace
         }
 
         public function isInGroup(string $uid, string $gid): bool
+        {
+            throw new \RuntimeException('simulierter Backendfehler');
+        }
+
+        public function getBackends(): array
         {
             throw new \RuntimeException('simulierter Backendfehler');
         }

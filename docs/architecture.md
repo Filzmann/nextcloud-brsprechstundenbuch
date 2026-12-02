@@ -71,30 +71,21 @@ Der weitere fachliche Zielzustand ist in `README.md` und `ROADMAP.md` beschriebe
   ist vor der ersten Gruppenwahl erreichbar; `POST /admin/mitgliedschaft` prüft
   native Administration und bleibt CSRF-geschützt. Technische Administration
   erteilt keinen Fachzugriff.
-- Fehlende oder beschädigte Gruppenwahl sperrt den Fachzugriff; eine gelöschte
-  Gruppe pausiert die Retention fail-closed. `MembershipSettings::state()` liest
-  einen gespeicherten `ready`-Wert nur bei vorhandener Gruppe und schreibt lesend
-  nichts zurück; der Schutz gegen veraltete Requestcaches erfolgt über
-  `MembershipLock` mit AppConfig-Cache-Leerung bei jeder Konfigurationsänderung.
-  `resume()` ist die einzige Admin-Transition nach `ready`: innerhalb des Locks,
-  nur bei vorhandener Konfiguration und vorhandener Gruppe, sonst wirkungslos.
-  Die Retention arbeitet nach dem Zwei-Läufe-Prinzip (freigegeben 02.12.2026):
-  Marker-Setzung und Löschung finden nie im selben Lauf statt, und unmittelbar
-  vor der Löschung wird die Mitgliedschaft frisch aus dem Backend gegengeprüft
-  (wieder Mitglied: Marker entfernen; unklar: Marker behalten). Bestehende Daten
-  und Amtszeitmarker bleiben bei Sperre unverändert. Fachzugriff und ausdrücklich
-  erlaubte manuelle Löschung bleiben davon getrennt. Die fachliche Frist
-  (Amtszeitende + 1 Jahr) wird dadurch nicht geändert.
-- Offene Synchronisierungsgrenze: `BeforeGroupDeletedEvent` und
-  `GroupDeletedEvent` umschließen die native Backendlöschung nicht als atomaren
-  app-lokalen Vorgang. Eine Wiederaufnahme kann zwischen dem Vorlöschereignis und
-  der eigentlichen Backendlöschung liegen; bei Backendfehlern fehlt das
-  Nachlöschereignis. Deshalb registriert die App derzeit keine globalen
-  Gruppenlösch-Hooks. Auch ein unwirksamer Lockprovider blockiert dadurch keine
-  fremde native Gruppenlöschung. Diese Restlücke (Backendfehler, Neuanlage
-  derselben Kennung ohne App-Ereignis) wird durch das Zwei-Läufe-Prinzip und den
-  Backend-Recheck vor der Löschung eingegrenzt, bleibt aber vor Storefreigabe
-  gesondert zu bewerten.
+- Fehlende oder beschädigte Gruppenwahl sperrt den Fachzugriff. Statusabfragen
+  schreiben keine gecachten Werte zurück. Auch ein früher gespeichertes `ready`
+  aktiviert keine automatische Austrittslöschung. `resume()` lehnt jeden Versuch
+  ohne Schreiben ab. Der verbliebene `RetentionService` ist für bereits
+  registrierte Altjobs wirkungslos: Er ändert weder Amtszeitmarker noch
+  Sprechstunden, Einträge, Anhänge oder Einzelfälle. Neue Installationen
+  registrieren keinen täglichen Retentionjob.
+- Entscheidung Simon, 02.12.2026: Private Retention persönlicher Nextcloud-Ordner,
+  Kalender und Notizen gehört nicht in die App. Dafür sind weder Karenzzeit noch
+  Frist, Rollenmodell oder Löschintegration vorgesehen. Die Kalenderübertragung
+  bleibt eine ausdrücklich ausgelöste Fachfunktion und begründet keine
+  Löschautorität über Kalender oder persönliche Dateien.
+- Offen bleiben zweckbezogene Lebenszyklus-, Einschränkungs- und Löschregeln
+  der Gremiendaten. Sie werden nicht aus Mitgliedschaftsverlust abgeleitet.
+  Bestandsaufnahme: [Retentionsscope](retention-scope-2026-12-02.md).
 - Explizite Gruppenwahl verwendet weiterhin `MembershipLock`, den exklusiven
   öffentlichen `ILockingProvider`-Lock und danach eine AppConfig-Cache-Leerung.
   Ein wirkungsloser Provider verweigert diese Konfigurationsaktion. Die Sperre
@@ -129,11 +120,11 @@ Der weitere fachliche Zielzustand ist in `README.md` und `ROADMAP.md` beschriebe
   AppData-Ablage (`AnhangStorage`/`AppDataAnhangStorage`, Pfade nur aus numerischen
   IDs + sanitiztem Namen); Kalender-Events über `CalendarGateway` (OCP Calendar
   Public API, persönlicher Kalender des Nutzers).
-- `AnhangLifecycleService` koordiniert manuelle Gesamt- und Retentionlöschung:
+- `AnhangLifecycleService` koordiniert ausdrücklich erlaubte manuelle Gesamtlöschung:
   Die eigene Ablage jedes Eintrags wird einschließlich unindizierter
   Uploadfragmente entfernt, bevor die DB-Kaskade die letzten Metadaten löscht.
   Dateiablage und Datenbank bilden keine gemeinsame atomare Transaktion.
-  Bei Fehlern bleiben Metadaten und fälliger Retentionmarker für einen
+  Bei Fehlern bleiben Metadaten für einen
   wiederholbaren Löschversuch erhalten; bereits entfernte Dateien dürfen beim
   Retry fehlen. Ablagefehler werden ausschließlich bei `NotFoundException`
   als bereits fehlend behandelt; andere Fehler werden weitergegeben.
@@ -175,11 +166,10 @@ Der weitere fachliche Zielzustand ist in `README.md` und `ROADMAP.md` beschriebe
   kanonische Metadatenquelle für die Verarbeitungen
   (`sprechstundenbuch_eintraege`, `einzelfaelle`). Er enthält keine
   personenbezogenen Laufzeitdaten. Rechtsgrundlage (Art. 6 Abs. 1 lit. c DSGVO,
-  BetrVG) und Retention (Amtszeitende + 1 Jahr) sind am 28.11.2026 entschieden.
-  Die Retentionslogik verwendet den Verlust der BR-Mitgliedschaft als Trigger.
-  Der tägliche `RetentionJob` arbeitet nach der Admin-Wiederaufnahme (`ready`)
-  nach dem Zwei-Läufe-Prinzip mit Backend-Recheck; ohne `ready` bleibt er
-  wirkungslos. Individuelle
+  BetrVG) wurde am 28.11.2026 entschieden. Der bisherige Retentionsscope ist
+  seit 02.12.2026 fachlich ersetzt: Gremiendaten bleiben beim Gremium. Private Retention persönlicher
+  Nextcloud-Daten gehört nicht zum Appumfang. Neue Installationen registrieren
+  keinen Retentionjob; bereits vorhandene Altjobs bleiben wirkungslos. Individuelle
   Einschränkungs-/Löschanträge und Backup/Restore richten sich nach den im
   Processing-Katalog festgehaltenen Entscheidungen; der Katalog ist ihre Quelle.
 - `PersonalDataProvider` und `PermissionProvider` registrieren sich über die

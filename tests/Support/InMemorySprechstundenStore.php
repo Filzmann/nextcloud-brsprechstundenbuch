@@ -62,6 +62,8 @@ final class InMemorySprechstundenStore implements SprechstundenStore {
 
     public function insert(array $row): array {
         $row['id'] = $this->nextId++;
+        $row['status'] = $row['status'] ?? 'offen';
+        $row['abgeschlossen_am'] = $row['abgeschlossen_am'] ?? null;
         $this->rows[$row['id']] = $row;
         return $row;
     }
@@ -134,6 +136,7 @@ final class InMemorySprechstundenStore implements SprechstundenStore {
     public function insertEntry(int $sprechstundenId, array $entry): array {
         $entry['id'] = $this->nextEntryId++;
         $entry['sprechstunden_id'] = $sprechstundenId;
+        $entry['ergaenzungen'] = $entry['ergaenzungen'] ?? [];
         $this->entries[$sprechstundenId][] = $entry;
         return $entry;
     }
@@ -277,6 +280,9 @@ final class InMemorySprechstundenStore implements SprechstundenStore {
     public function insertFall(int $sprechstundenId, array $fall): array {
         $fall['id'] = $this->nextFallId++;
         $fall['sprechstunden_id'] = $sprechstundenId;
+        $fall['tags'] = $fall['tags'] ?? [];
+        $fall['statusverlauf'] = $fall['statusverlauf'] ?? [];
+        $fall['eintrag_ids'] = $fall['eintrag_ids'] ?? [];
         $this->faelle[$fall['id']] = $fall;
         return $fall;
     }
@@ -341,6 +347,43 @@ final class InMemorySprechstundenStore implements SprechstundenStore {
             if (in_array((int)$spId, $spIds, true)) unset($this->editors[$spId]);
         }
         return count($spIds);
+    }
+
+    public function detachFaelleFromSprechstunde(int $sprechstundenId): int
+    {
+        $entryIds = [];
+        foreach ($this->entries[$sprechstundenId] ?? [] as $entry)
+        {
+            $entryIds[] = (int)$entry['id'];
+        }
+        $affected = 0;
+        foreach ($this->faelle as $id => $fall)
+        {
+            if ((int)$fall['sprechstunden_id'] === $sprechstundenId)
+            {
+                $this->faelle[$id]['sprechstunden_id'] = null;
+                $this->faelle[$id]['eintrag_id'] = null;
+                $affected++;
+            }
+            $ids = array_map('intval', $fall['eintrag_ids'] ?? []);
+            $kept = array_values(array_filter($ids, static fn (int $eid): bool => !in_array($eid, $entryIds, true)));
+            if ($kept !== $ids)
+            {
+                $this->faelle[$id]['eintrag_ids'] = $kept;
+            }
+        }
+        return $affected;
+    }
+
+    public function closeSprechstunde(int $sprechstundenId, string $abgeschlossenAm): ?array
+    {
+        if (!isset($this->rows[$sprechstundenId]))
+        {
+            return null;
+        }
+        $this->rows[$sprechstundenId]['status'] = 'abgeschlossen';
+        $this->rows[$sprechstundenId]['abgeschlossen_am'] = $abgeschlossenAm;
+        return $this->rows[$sprechstundenId];
     }
 
     public function deleteSprechstunde(int $id): bool

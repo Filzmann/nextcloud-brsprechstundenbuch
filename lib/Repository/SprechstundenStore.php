@@ -102,4 +102,14 @@ interface SprechstundenStore
 
     /** Löscht eine Sprechstunde samt Einträgen und Fällen; @return bool true bei Erfolg */
     public function deleteSprechstunde(int $id): bool;
+
+    /**
+     * Entkoppelt Fallakten von einer Sprechstunde, bevor diese gelöscht wird:
+     * sprechstunden_id/eintrag_id werden NULL, verknüpfte eintrag_ids der
+     * gelöschten Einträge werden entfernt. @return int Anzahl entkoppelter Fälle
+     */
+    public function detachFaelleFromSprechstunde(int $sprechstundenId): int;
+
+    /** Setzt den Abschlussstatus einer Sprechstunde; @return array<string, mixed>|null die aktualisierte Sprechstunde */
+    public function closeSprechstunde(int $sprechstundenId, string $abgeschlossenAm): ?array;
 }

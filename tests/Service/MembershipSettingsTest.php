@@ -94,7 +94,7 @@ namespace
 
     $settings->configure('gremium-b');
     if (!$access->isBrMember('member-b') || $access->isBrMember('member-a') || $access->retentionAllowed()
-        || $settings->state()['reason'] !== 'group-changed')
+       )
     {
         throw new RuntimeException('Gruppenwechsel muss neue Rechte verwenden und Aufbewahrung mit Hinweis anhalten.');
     }
@@ -171,36 +171,32 @@ namespace
         throw new RuntimeException('Widersprüchliche Pausenkonfiguration muss fail-closed bleiben.');
     }
 
-    // Wiederaufnahmevertrag (Zwei-Läufe-Prinzip, freigegeben 02.12.2026): ohne
-    // Gruppenwahl bleibt resume() gesperrt; bei vorhandener Gruppe wird ready
-    // gesetzt — die Löschung selbst bleibt durch Marker-Vortag + Backend-Recheck
-    // auf einen späteren Lauf begrenzt.
+    // Eine gültige Gruppe und ein früherer ready-Stand dürfen den überholten
+    // UID-weiten Löschpfad nicht freigeben. Fachrechte bleiben unabhängig davon.
     $resumeConfig = new FakeAppConfig();
     $resumeSettings = new MembershipSettings($resumeConfig, $groups, new InMemorySprechstundenStore(), $lockFor($resumeConfig));
-    if ($resumeSettings->resume() !== false || $resumeSettings->state()['retention_paused'] !== true)
-    {
-        throw new RuntimeException('Wiederaufnahme ohne Gruppenwahl darf nicht möglich sein.');
-    }
     $resumeSettings->configure('gremium-a');
-    if ($resumeSettings->state()['retention_paused'] !== true)
+    $resumeConfig->setValueString('brsprechstundenbuch', MembershipSettings::CONFIG_KEY, json_encode([
+        'group_id' => 'gremium-a',
+        'retention_paused' => false,
+        'reason' => 'ready',
+    ], JSON_THROW_ON_ERROR));
+    $before = $resumeConfig->values;
+    if ($resumeSettings->resume() !== false || $resumeConfig->values !== $before
+        || $resumeSettings->state()['retention_paused'] !== true
+        || $resumeSettings->state()['reason'] !== 'gremiendaten-policy-pending')
     {
-        throw new RuntimeException('Konfiguration allein darf die Aufbewahrung nicht freigeben.');
-    }
-    if ($resumeSettings->resume() !== true
-        || $resumeSettings->state()['reason'] !== 'ready'
-        || $resumeSettings->state()['retention_paused'] !== false)
-    {
-        throw new RuntimeException('Wiederaufnahme muss bei vorhandener Gruppe auf ready setzen (Zwei-Läufe-Vertrag).');
+        throw new RuntimeException('Die aufgehobene Austrittslöschung darf weder freigegeben noch als ready angezeigt werden.');
     }
     $resumeAccess = new SprechstundenAccessService(new BrRoleGateway($resumeSettings), $groups);
-    if (!$resumeAccess->retentionAllowed())
+    if ($resumeAccess->retentionAllowed() || !$resumeAccess->isBrMember('member-a') || $resumeAccess->isBrMember('admin'))
     {
-        throw new RuntimeException('Nach Wiederaufnahme bei gültiger Gruppe muss Retention freigegeben sein.');
+        throw new RuntimeException('Die Retentionssperre muss Fachrechte erhalten und darf technische Adminrechte nicht erweitern.');
     }
     $groups->existing = ['gremium-b'];
-    if ($resumeSettings->resume() !== false || $resumeSettings->state()['retention_paused'] !== true)
+    if ($resumeSettings->resume() !== false || $resumeSettings->state()['active_group_id'] !== null || $resumeConfig->values !== $before)
     {
-        throw new RuntimeException('Wiederaufnahme bei gelöschter Gruppe darf nicht möglich sein.');
+        throw new RuntimeException('Fehlende Gruppe darf weder Zugriff noch Wiederaufnahme oder Konfigurationsschreibzugriff auslösen.');
     }
 
     echo "MembershipSettingsTest: OK\n";

@@ -16,9 +16,6 @@
         <php min-version="8.3"/>
         <nextcloud min-version="33" max-version="35"/>
     </dependencies>
-    <background-jobs>
-        <job>OCA\BrSprechstundenbuch\BackgroundJob\RetentionJob</job>
-    </background-jobs>
     <settings>
         <admin>OCA\BrSprechstundenbuch\Settings\MembershipAdmin</admin>
         <admin-section>OCA\BrSprechstundenbuch\Settings\MembershipSection</admin-section>

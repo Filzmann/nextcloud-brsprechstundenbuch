@@ -19,28 +19,25 @@ Installationsvoraussetzung. Privacy-Provider verwenden die optionalen
 Event-Verträge von `flz_data_protection`. Keine LocalBase-Abhängigkeit, keine
 gebundelte Bibliothek und keine Zugriffe auf interne Fremdapp-Daten.
 
-Änderung oder Löschung der gewählten Gruppe hält automatische Aufbewahrungsaktionen
-dauerhaft an und zeigt einen Hinweis. Bestehende Amtszeitmarker bleiben unverändert;
-erneutes Speichern oder Neuanlegen derselben Gruppenkennung hebt die Pause nicht
-auf. Die Wiederaufnahme ist eine explizite Admin-Aktion (`resume()`): Sie läuft
-unter `MembershipLock` mit AppConfig-Cache-Leerung und setzt nur bei vorhandener
-Konfiguration und vorhandener Gruppe auf `ready`, sonst bleibt sie wirkungslos.
-Die automatische Retention arbeitet nach dem Zwei-Läufe-Prinzip (freigegeben
-02.12.2026): Ein Lauf, der den Mitgliedschaftsverlust erstmals beobachtet, setzt
-nur den Amtszeitmarker; gelöscht wird erst in einem späteren Lauf mit bereits vor
-diesem Lauf abgelaufenem Marker, und unmittelbar vor der Löschung wird die
-Mitgliedschaft frisch aus dem Backend gegengeprüft (wieder Mitglied: Marker
-entfernen, nicht löschen; unklar: Marker behalten). Eine gelöschte Gruppe
-pausiert fail-closed; lesende `state()`-Aufrufe schreiben nichts zurück. Ein
-nativer Gruppen-Vor-/Nachlöschereignisvertrag umschließt die Backendlöschung
-nicht atomar; diese Restlücke bleibt vor Storefreigabe gesondert zu bewerten.
+Die Gremiengruppe steuert ausschließlich Fachrechte. Entscheidung Simon,
+02.12.2026: Sprechstunden, Einträge, Anhänge und insbesondere laufende Einzelfälle
+sind Daten des Gremiums. Ausscheiden oder Wiedereintritt der erfassenden Person
+lösen weder Löschung noch Änderung vorhandener Amtszeitmarker aus. Der frühere
+UID-weite Retentionpfad ist vollständig gesperrt; `resume()` bleibt ohne
+Schreibzugriff abgelehnt. Alte/gecachte `ready`-Konfigurationen ändern daran nichts.
 
-Lesende Konfigurationsabfragen schreiben keine gecachten Werte zurück. Die App
-registriert keine globalen Gruppenlösch-Hooks und blockiert keine fremden
-Gruppenlöschungen. Explizite Gruppenwahl nutzt weiterhin `MembershipLock` mit
-Cache-Leerung und verweigert einen wirkungslosen Lockprovider. Das ist keine neue
-Aufbewahrungsfrist; Fachzugriff und ausdrücklich erlaubte manuelle Löschung
-bleiben von der technischen Sicherheitspause getrennt.
+Private Retention persönlicher Nextcloud-Ordner, Kalender und Notizen gehört
+nach ausdrücklicher Entscheidung Simon vom 02.12.2026 nicht in diese App.
+Dafür werden weder Rollen, Fristen, Karenzzeiten noch Lese-/Löschverfahren
+implementiert. Offen bleiben ausschließlich zweckbezogene Lebenszyklus-,
+Einschränkungs- und Löschregeln der app-eigenen Gremiendaten. Der Bestand und die
+Scopeabgrenzung stehen in `docs/retention-scope-2026-12-02.md`.
+
+Lesende Konfigurationsabfragen schreiben keine gecachten Werte zurück. Explizite
+Gruppenwahl nutzt `MembershipLock` mit Cache-Leerung und verweigert einen
+wirkungslosen Lockprovider. Die App registriert keine globalen Gruppenlösch-Hooks.
+Fachzugriff und ausdrücklich erlaubte manuelle Löschung bleiben von der gesperrten
+automatischen Retention getrennt.
 
 ## Fach- und Sicherheitsvertrag
 
@@ -56,10 +53,10 @@ bleiben von der technischen Sicherheitspause getrennt.
   und Schreiben (Mitgliedschaft in der app-lokal gewählten nativen Gruppe).
   Schreibende Requests bleiben CSRF-geschützt; Navigation erteilt keine Rechte.
 - Rechtsgrundlage entschieden (28.11.2026): Art. 6 Abs. 1 lit. c DSGVO (BetrVG);
-  Retention: Löschung 1 Jahr nach Amtszeitende. Betroffenenrechte und Backup
+  Retention: Die frühere UID-weite Austrittslöschung ist durch die Entscheidung
+  vom 02.12.2026 aufgehoben; die zweckbezogene Aufbewahrung der Gremiendaten ist noch zu klären. Betroffenenrechte und Backup
   entschieden (01.12.2026, Simon): Art. 15 über PersonalDataProvider (partial),
-  Löschung über manuellen Löschpfad und Retention, Backup über die Nextcloud-
-  Plattform. PersonalDataProvider und PermissionProvider werden mit der ersten
+  ausdrückliche manuelle Löschung und Plattform-Backup. Private Retention gehört nicht zum Appumfang. PersonalDataProvider und PermissionProvider werden mit der ersten
   persistierenden Fachfunktion vollständig mitgeführt.
 
 ## Tests und Abschluss

@@ -51,15 +51,15 @@
         "Erforderlichkeit: Nur die zur Dokumentation erforderlichen Angaben (Absender/Beteiligte, Kurzinhalt, Aktion/Ablage) werden erfasst; die konfigurierbaren Bereiche begrenzen den Umfang auf das fachlich Erforderliche."
       ],
       "retention": {
-        "policy_id": "amtszeitende_plus_eins_jahr",
-        "trigger": "Ende der BR-Amtszeit des erfassenden Mitglieds (Ende der Mitgliedschaft in der BR-Mitgliedergruppe)",
-        "duration_or_deadline": "Löschung 1 Jahr nach Amtszeitende (fachliche Entscheidung Simon, 28.11.2026); automatische Ausführung im aktuellen Entwicklungsstand bis zum sicheren nativen Synchronisierungs- und Wiederaufnahmeverfahren technisch gesperrt; zusätzlich manuelles Löschrecht: das BR-Mitglied kann eine eigene Sprechstunde samt Einträgen und Fällen jederzeit vor Ablauf der Frist löschen (DELETE /api/sprechstunden/{id}, nur eigene, CSRF, Eigentümerprüfung serverseitig; Entscheidung Simon, 28.11.2026)",
-        "action": "delete",
+        "policy_id": "gremiendaten_scope_pruefung",
+        "trigger": "Fachliche Lebenszyklusprüfung der Gremiendaten; das Ausscheiden einer erfassenden Person ist kein Löschtrigger.",
+        "duration_or_deadline": "Gremiendaten einschließlich laufender Einzelfälle bleiben beim Gremium. Eine eigene zweckbezogene Aufbewahrungsentscheidung ist vor Storefreigabe erforderlich; die frühere UID-weite Frist von Amtszeitende plus einem Jahr wird nicht angewendet.",
+        "action": "review",
         "conditions_or_holds": [
-          "Automatische Retention bleibt im aktuellen Entwicklungsstand grundsätzlich pausiert, auch bei gespeichertem oder gecachtem ready-Wert. Jeder Wiederaufnahmeversuch wird ohne Änderung abgelehnt. Die sichere native Gruppenlöschgrenze bleibt Storeblocker.",
-          "Ein app-lokaler MembershipLock plus native Vor-/Nachlöschereignisse umschließt die Gruppenbackendlöschung nicht atomar. Eine sichere Wiederaufnahme ist damit nicht belegt; automatische Marker- und Datenänderungen bleiben gesperrt.",
-          "Manuelle Gesamt- und Retentionlöschung entfernen die Eintragablagen einschließlich Anhangdateien und Uploadfragmenten vor der Metadatenkaskade. Bei Ablage- oder DB-Fehlern bleiben Metadaten und fälliger Marker für einen erneuten Versuch erhalten; bereits entfernte Dateien dürfen fehlen. Unerwartete Speicherfehler werden nicht als erfolgreiche Löschung behandelt.",
-          "Es werden keine globalen Gruppenlösch-Hooks registriert; fremde Nextcloud-Gruppenlöschungen werden nicht beeinflusst. Lesende Statusabfragen schreiben keine gecachten Gruppenwerte zurück. Erneutes Speichern hebt die Pause nicht auf (Entscheidung Simon, 01.12.2026)."
+          "Entscheidung Simon, 02.12.2026: Sprechstunden, Einträge, Anhänge und Einzelfälle sind Gremiendaten und werden beim Ausscheiden oder Wiedereintritt eines Mitglieds nicht automatisch gelöscht. Der frühere UID-weite Löschpfad bleibt wirkungslos; vorhandene Marker bleiben für die Bestandsklärung unverändert.",
+          "Private Retention vorhandener persönlicher Nextcloud-Ordner, Kalender und Notizen gehört nicht zum Funktions- oder Aufbewahrungsumfang dieser App. Diese Daten werden für Retention weder gelesen noch gelöscht.",
+          "Zweckbezogene Lebenszyklus-, Einschränkungs- und Löschregeln für Gremiendaten sind fachlich vor Storefreigabe festzulegen. Erhaltung beim Ausscheiden bedeutet keine unbegrenzte Aufbewahrung.",
+          "Die ausdrückliche manuelle Gesamtlöschung bleibt ein vorhandener eigener Fachpfad; sie wird durch den Schutz vor automatischer Austrittslöschung weder ausgeführt noch zusätzlich berechtigt."
         ]
       },
       "logging": {
@@ -82,8 +82,18 @@
       "data_subject_rights": {
         "article_15": "Der app-eigene PersonalDataProvider liefert eigene Sprechstunden-Metadaten mit Anzahlen als partial; Freitext und Dokumentinhalte werden wegen möglichen Drittpersonenbezugs nicht ausgegeben.",
         "rectification": "Berichtigung erfolgt in der fachlich zuständigen App (brsprechstundenbuch).",
-        "restriction": "Entschieden (Simon, 01.12.2026): Es gibt keine gesonderte Einschränkungsfunktion. Einschränkung der Verarbeitung erfolgt über den manuellen Löschpfad (eigene Sprechstunde samt Einträgen/Fällen, DELETE /api/sprechstunden/{id}) sowie die fachliche Retention; Art. 15-Auskunft über den PersonalDataProvider (partial).",
-        "erasure_or_anonymization": "Entschieden (Simon, 01.12.2026): Löschung über den manuellen Löschpfad eigener Sprechstunden (jederzeit, CSRF, Eigentümerprüfung) und die fachlich vorgesehene Retention (Amtszeitende + 1 Jahr; technische Ausführung aktuell bis zum sicheren Synchronisierungsverfahren gesperrt). Kein gesonderter app-eigener Betroffenenrechtsmechanismus; Art. 15-Auskunft über den PersonalDataProvider (partial, Freitext/Dateiinhalte ausgeschlossen)."
+        "restriction": "Eine gesonderte Einschränkungsfunktion ist noch nicht umgesetzt. Automatische Austrittslöschung von Gremiendaten ist gesperrt; erforderliche Einzelfallmaßnahmen müssen fachlich geprüft werden.",
+        "erasure_or_anonymization": {
+          "status": "PRIVACY-DECISION-REQUIRED",
+          "affected_data": "Gremiendaten der Sprechstunden, Einträge, Anhänge und Einzelfälle.",
+          "planned_processing": "Fachliche Prüfung zweckbezogener Lebenszyklus-, Einschränkungs- und Löschregeln für Gremiendaten.",
+          "missing_decision": "Zweckbezogene Lebenszyklus-/Löschregeln für Gremiendaten und ein dafür fachlich freigegebenes Bearbeitungsverfahren.",
+          "reason": "Die UID der erfassenden Person bezeichnet keine private Datenhoheit. Persönliche Nextcloud-Daten sind kein Retentionsumfang dieser App.",
+          "technical_impact": "Keine automatischen Markeränderungen oder Austrittslöschungen. Der frühere UID-weite Löschpfad ist nicht wieder aktivierbar.",
+          "privacy_preserving_alternative": "Gremiendaten erhalten und erforderliche Maßnahmen bewusst im bestehenden fachlichen Verfahren prüfen; keine fremden Plattformdaten einsammeln oder löschen.",
+          "responsible_party": "Fachlich zuständiges Gremium; konkrete Lebenszyklus- und Freigabezuständigkeit vor Umsetzung festlegen.",
+          "blocking": true
+        }
       },
       "international_transfers": "Die App übermittelt selbst keine Daten an Drittländer.",
       "automated_decisions": "Keine automatisierte Entscheidung mit rechtlicher oder vergleichbar erheblicher Wirkung.",
@@ -140,15 +150,15 @@
         "Einzelfälle dokumentieren individuelle Beratungsfälle; der Umfang bleibt auf die Felder der Einzelfall-Vorlage beschränkt."
       ],
       "retention": {
-        "policy_id": "amtszeitende_plus_eins_jahr",
-        "trigger": "Ende der BR-Amtszeit des erfassenden Mitglieds (Ende der Mitgliedschaft in der BR-Mitgliedergruppe)",
-        "duration_or_deadline": "Löschung 1 Jahr nach Amtszeitende (fachliche Entscheidung Simon, 28.11.2026); automatische Ausführung im aktuellen Entwicklungsstand bis zum sicheren nativen Synchronisierungs- und Wiederaufnahmeverfahren technisch gesperrt; zusätzlich manuelles Löschrecht: das BR-Mitglied kann eine eigene Sprechstunde samt Einträgen und Fällen jederzeit vor Ablauf der Frist löschen (DELETE /api/sprechstunden/{id}, nur eigene, CSRF, Eigentümerprüfung serverseitig; Entscheidung Simon, 28.11.2026)",
-        "action": "delete",
+        "policy_id": "gremiendaten_scope_pruefung",
+        "trigger": "Fachliche Lebenszyklusprüfung der Gremiendaten; das Ausscheiden einer erfassenden Person ist kein Löschtrigger.",
+        "duration_or_deadline": "Gremiendaten einschließlich laufender Einzelfälle bleiben beim Gremium. Eine eigene zweckbezogene Aufbewahrungsentscheidung ist vor Storefreigabe erforderlich; die frühere UID-weite Frist von Amtszeitende plus einem Jahr wird nicht angewendet.",
+        "action": "review",
         "conditions_or_holds": [
-          "Automatische Retention bleibt im aktuellen Entwicklungsstand grundsätzlich pausiert, auch bei gespeichertem oder gecachtem ready-Wert. Jeder Wiederaufnahmeversuch wird ohne Änderung abgelehnt. Die sichere native Gruppenlöschgrenze bleibt Storeblocker.",
-          "Ein app-lokaler MembershipLock plus native Vor-/Nachlöschereignisse umschließt die Gruppenbackendlöschung nicht atomar. Eine sichere Wiederaufnahme ist damit nicht belegt; automatische Marker- und Datenänderungen bleiben gesperrt.",
-          "Manuelle Gesamt- und Retentionlöschung entfernen die Eintragablagen einschließlich Anhangdateien und Uploadfragmenten vor der Metadatenkaskade. Bei Ablage- oder DB-Fehlern bleiben Metadaten und fälliger Marker für einen erneuten Versuch erhalten; bereits entfernte Dateien dürfen fehlen. Unerwartete Speicherfehler werden nicht als erfolgreiche Löschung behandelt.",
-          "Es werden keine globalen Gruppenlösch-Hooks registriert; fremde Nextcloud-Gruppenlöschungen werden nicht beeinflusst. Lesende Statusabfragen schreiben keine gecachten Gruppenwerte zurück. Erneutes Speichern hebt die Pause nicht auf (Entscheidung Simon, 01.12.2026)."
+          "Entscheidung Simon, 02.12.2026: Sprechstunden, Einträge, Anhänge und Einzelfälle sind Gremiendaten und werden beim Ausscheiden oder Wiedereintritt eines Mitglieds nicht automatisch gelöscht. Der frühere UID-weite Löschpfad bleibt wirkungslos; vorhandene Marker bleiben für die Bestandsklärung unverändert.",
+          "Private Retention vorhandener persönlicher Nextcloud-Ordner, Kalender und Notizen gehört nicht zum Funktions- oder Aufbewahrungsumfang dieser App. Diese Daten werden für Retention weder gelesen noch gelöscht.",
+          "Zweckbezogene Lebenszyklus-, Einschränkungs- und Löschregeln für Gremiendaten sind fachlich vor Storefreigabe festzulegen. Erhaltung beim Ausscheiden bedeutet keine unbegrenzte Aufbewahrung.",
+          "Die ausdrückliche manuelle Gesamtlöschung bleibt ein vorhandener eigener Fachpfad; sie wird durch den Schutz vor automatischer Austrittslöschung weder ausgeführt noch zusätzlich berechtigt."
         ]
       },
       "logging": {
@@ -171,8 +181,18 @@
       "data_subject_rights": {
         "article_15": "Der app-eigene PersonalDataProvider nennt die Anzahl der Einzelfälle je eigener Sprechstunde; Fallinhalte bleiben wegen möglichen Drittpersonenbezugs ausgeschlossen, Status partial.",
         "rectification": "Berichtigung in der fachlich zuständigen App.",
-        "restriction": "Entschieden (Simon, 01.12.2026): Es gibt keine gesonderte Einschränkungsfunktion. Einschränkung der Verarbeitung erfolgt über den manuellen Löschpfad (eigene Sprechstunde samt Einträgen/Fällen, DELETE /api/sprechstunden/{id}) sowie die fachliche Retention; Art. 15-Auskunft über den PersonalDataProvider (partial).",
-        "erasure_or_anonymization": "Entschieden (Simon, 01.12.2026): Löschung über den manuellen Löschpfad eigener Sprechstunden (jederzeit, CSRF, Eigentümerprüfung) und die fachlich vorgesehene Retention (Amtszeitende + 1 Jahr; technische Ausführung aktuell bis zum sicheren Synchronisierungsverfahren gesperrt). Kein gesonderter app-eigener Betroffenenrechtsmechanismus; Art. 15-Auskunft über den PersonalDataProvider (partial, Freitext/Dateiinhalte ausgeschlossen)."
+        "restriction": "Eine gesonderte Einschränkungsfunktion ist noch nicht umgesetzt. Automatische Austrittslöschung von Gremiendaten ist gesperrt; erforderliche Einzelfallmaßnahmen müssen fachlich geprüft werden.",
+        "erasure_or_anonymization": {
+          "status": "PRIVACY-DECISION-REQUIRED",
+          "affected_data": "Gremiendaten der Sprechstunden, Einträge, Anhänge und Einzelfälle.",
+          "planned_processing": "Fachliche Prüfung zweckbezogener Lebenszyklus-, Einschränkungs- und Löschregeln für Gremiendaten.",
+          "missing_decision": "Zweckbezogene Lebenszyklus-/Löschregeln für Gremiendaten und ein dafür fachlich freigegebenes Bearbeitungsverfahren.",
+          "reason": "Die UID der erfassenden Person bezeichnet keine private Datenhoheit. Persönliche Nextcloud-Daten sind kein Retentionsumfang dieser App.",
+          "technical_impact": "Keine automatischen Markeränderungen oder Austrittslöschungen. Der frühere UID-weite Löschpfad ist nicht wieder aktivierbar.",
+          "privacy_preserving_alternative": "Gremiendaten erhalten und erforderliche Maßnahmen bewusst im bestehenden fachlichen Verfahren prüfen; keine fremden Plattformdaten einsammeln oder löschen.",
+          "responsible_party": "Fachlich zuständiges Gremium; konkrete Lebenszyklus- und Freigabezuständigkeit vor Umsetzung festlegen.",
+          "blocking": true
+        }
       },
       "international_transfers": "Die App übermittelt selbst keine Daten an Drittländer.",
       "automated_decisions": "Keine automatisierte Entscheidung mit rechtlicher oder vergleichbar erheblicher Wirkung.",

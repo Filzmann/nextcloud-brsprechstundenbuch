@@ -48,4 +48,39 @@ final class SprechstundenAccessService
         }
         return $this->groups->isInGroup($uid, $groupId) ? 'member' : 'non-member';
     }
+
+    /**
+     * Destruktive Retention darf den requestlokalen Negativcache des
+     * Gruppenmanagers nicht wiederverwenden. Die öffentlichen nativen Backends
+     * prüfen die konfigurierte Gruppe erneut; deren eigene Cache-/Atomaritäts-
+     * grenzen werden dadurch nicht aufgehoben.
+     */
+    public function retentionMembershipState(string $uid): string
+    {
+        $snapshot = $this->roles->snapshot();
+        $groupId = $snapshot?->memberGroupId();
+        if ($uid === '' || !is_string($groupId) || $groupId === '')
+        {
+            return 'unknown';
+        }
+        $resolved = false;
+        foreach ($this->groups->getBackends() as $backend)
+        {
+            if ($backend->groupExists($groupId) !== true)
+            {
+                continue;
+            }
+            $member = $backend->inGroup($uid, $groupId);
+            if ($member === true)
+            {
+                return 'member';
+            }
+            if ($member !== false)
+            {
+                return 'unknown';
+            }
+            $resolved = true;
+        }
+        return $resolved ? 'non-member' : 'unknown';
+    }
 }

@@ -10,7 +10,7 @@ use OCA\BrSprechstundenbuch\Repository\SprechstundenStore;
 use OCP\IAppConfig;
 use OCP\IGroupManager;
 
-/** Native Gruppenwahl und Pausenstatus der Retention (Zwei-Läufe-Vertrag). */
+/** Native Gruppenwahl ohne austrittsbezogene Löschautorität für Gremiendaten. */
 final class MembershipSettings
 {
     public const CONFIG_KEY = 'membership_config';
@@ -34,15 +34,20 @@ final class MembershipSettings
         }
         // Gelöschte Gruppe pausiert fail-closed. Lesende Aufrufe schreiben
         // nichts zurück, damit ein alter Request keine neuere Adminänderung
-        // überschreibt; der Schutz gegen veraltete Caches erfolgt über den
-        // Lock mit Cache-Leerung bei Konfigurationsänderungen und resume().
+        // überschreibt. Explizite Konfigurationsänderungen leeren den Cache
+        // innerhalb des Locks; die Wiederaufnahme bleibt gesperrt.
         if (!$this->groups->groupExists($stored['group_id']))
         {
             $stored['retention_paused'] = true;
             $stored['reason'] = 'group-deleted';
             return $stored + ['active_group_id' => null];
         }
-        return $stored + ['active_group_id' => $stored['group_id']];
+        return [
+            'group_id' => $stored['group_id'],
+            'active_group_id' => $stored['group_id'],
+            'retention_paused' => true,
+            'reason' => 'gremiendaten-policy-pending',
+        ];
     }
 
     public function configure(string $groupId): void
@@ -72,25 +77,10 @@ final class MembershipSettings
         });
     }
 
-    /**
-     * Explizite Admin-Transition nach ready (Zwei-Läufe-Vertrag, freigegeben
-     * 02.12.2026): nur innerhalb des MembershipLock mit geleertem AppConfig-
-     * Cache, nur bei vorhandener Konfiguration und vorhandener Gruppe. Die
-     * Löschung selbst bleibt durch Marker-Vortag und Backend-Recheck auf
-     * einen späteren Retentionlauf begrenzt.
-     */
+    /** Der frühere UID-weite Löschpfad darf auch administrativ nicht freigegeben werden. */
     public function resume(): bool
     {
-        return $this->lock->withLock(function (): bool
-        {
-            $current = $this->read();
-            if ($current === null || !$this->groups->groupExists($current['group_id']))
-            {
-                return false;
-            }
-            $this->write(['group_id' => $current['group_id'], 'retention_paused' => false, 'reason' => 'ready']);
-            return true;
-        });
+        return false;
     }
 
     /** @return array{group_id: string, retention_paused: bool, reason: string}|null */

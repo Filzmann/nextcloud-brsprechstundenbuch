@@ -61,7 +61,7 @@ final class MembershipAdminController extends Controller
         ]));
     }
 
-    /** Explizite Admin-Wiederaufnahme nach ready (Zwei-Läufe-Vertrag); nur bei vorhandener Gruppe. */
+    /** Der aufgehobene UID-weite Löschpfad kann über diesen Altendpoint nicht freigegeben werden. */
     public function resume(): JSONResponse|RedirectResponse
     {
         $uid = $this->session->getUser()?->getUID();
