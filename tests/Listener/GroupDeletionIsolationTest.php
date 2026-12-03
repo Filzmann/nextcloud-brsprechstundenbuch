@@ -10,6 +10,7 @@ use OCP\AppFramework\Bootstrap\IRegistrationContext;
 $context = new class implements IRegistrationContext
 {
     public array $listeners = [];
+    public array $capabilities = [];
 
     public function registerServiceAlias(string $alias, string $service): void
     {
@@ -19,8 +20,17 @@ $context = new class implements IRegistrationContext
     {
         $this->listeners[$event] = $listener;
     }
+
+    public function registerCapability(string $class): void
+    {
+        $this->capabilities[] = $class;
+    }
 };
 (new Application())->register($context);
+if (!in_array(\OCA\BrSprechstundenbuch\Capability\TagPoolCapability::class, $context->capabilities, true))
+{
+    throw new RuntimeException('TagPoolCapability muss in Application::register registriert werden (öffentlicher Tag-Pool-Vertrag).');
+}
 foreach (array_keys($context->listeners) as $event)
 {
     if (str_starts_with($event, 'OCP\\Group\\Events\\'))

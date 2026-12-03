@@ -92,7 +92,7 @@ final class AdminController extends Controller
         {
             return $denied;
         }
-        return new JSONResponse(['tag_vorschlaege' => $this->tagKonfig->listen()]);
+        return new JSONResponse(['tag_pool' => $this->tagKonfig->pool()]);
     }
 
     public function setTags(): JSONResponse
@@ -102,20 +102,20 @@ final class AdminController extends Controller
         {
             return $denied;
         }
-        $listen = $this->request->getParam('listen');
-        if (!is_array($listen))
+        $tags = $this->request->getParam('tags');
+        if (!is_array($tags))
         {
-            return new JSONResponse(['error' => 'Die Taglisten fehlen oder sind ungültig.'], Http::STATUS_UNPROCESSABLE_ENTITY);
+            return new JSONResponse(['error' => 'Der Tag-Pool fehlt oder ist ungültig.'], Http::STATUS_UNPROCESSABLE_ENTITY);
         }
         try
         {
-            $result = $this->tagKonfig->speichern($listen);
+            $result = $this->tagKonfig->speichernPool($tags);
         }
         catch (InvalidArgumentException $e)
         {
             return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_UNPROCESSABLE_ENTITY);
         }
-        return new JSONResponse(['tag_vorschlaege' => $result]);
+        return new JSONResponse(['tag_pool' => $result]);
     }
 
     /**

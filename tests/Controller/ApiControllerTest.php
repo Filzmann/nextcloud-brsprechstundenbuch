@@ -191,13 +191,9 @@ namespace {
     $serviceV->addEntry('synthetic-a', $spV['id'], ['bereich' => 'tel', 'kurzinhalt' => 'x', 'tags' => ['smoke']]);
     $serviceV->createFall('synthetic-a', $spV['id'], ['thema' => 'T', 'tags' => ['falltag']]);
     $vData = $controllerV('synthetic-a')->vorschlaege()->getData();
-    if (!is_array($vData['tags']) || !in_array('DPA', $vData['tags'], true) || !in_array('smoke', $vData['tags'], true))
+    if (!is_array($vData['tags']) || !in_array('DPA', $vData['tags'], true) || !in_array('smoke', $vData['tags'], true) || !in_array('falltag', $vData['tags'], true))
     {
-        throw new RuntimeException('vorschlaege.tags muss konfigurierte Defaults + verwendete Tags liefern: ' . json_encode($vData));
-    }
-    if (!is_array($vData['fall_tags']) || !in_array('DPA', $vData['fall_tags'], true) || !in_array('falltag', $vData['fall_tags'], true))
-    {
-        throw new RuntimeException('vorschlaege.fall_tags muss konfigurierte Defaults + verwendete Fall-Tags liefern: ' . json_encode($vData));
+        throw new RuntimeException('vorschlaege.tags muss gemeinsamen Pool (Defaults) + verwendete Eintrags- UND Fall-Tags liefern: ' . json_encode($vData));
     }
 
     echo "ApiControllerTest: OK\n";

@@ -11,7 +11,7 @@ $oeffnenId = $_['oeffnen_id'] ?? null;
 $aktiveBereiche = array_values(array_filter($_['aktive_bereiche'] ?? array_keys($bereichLabels), 'is_string'));
 $spDatum = static fn(string $date): string => (new DateTimeImmutable($date))->format('d.m.Y');
 ?>
-<main id="brsprechstundenbuch-app" aria-labelledby="brsprechstundenbuch-title" data-current-uid="<?php p((string)($_['current_uid'] ?? '')); ?>" data-aktive-bereiche="<?php p((string)json_encode($aktiveBereiche, JSON_UNESCAPED_UNICODE)); ?>" data-bereich-labels="<?php p((string)json_encode($bereichLabels, JSON_UNESCAPED_UNICODE)); ?>" data-vorschlaege="<?php p((string)json_encode($vorschlaege, JSON_UNESCAPED_UNICODE)); ?>" data-tag-vorschlaege="<?php p((string)json_encode(($_['tag_vorschlaege'] ?? ['eintrag' => [], 'fall' => []]), JSON_UNESCAPED_UNICODE)); ?>"<?php if ($oeffnenId !== null): ?> data-oeffnen-id="<?php p((string)$oeffnenId); ?>"<?php endif; ?>>
+<main id="brsprechstundenbuch-app" aria-labelledby="brsprechstundenbuch-title" data-current-uid="<?php p((string)($_['current_uid'] ?? '')); ?>" data-aktive-bereiche="<?php p((string)json_encode($aktiveBereiche, JSON_UNESCAPED_UNICODE)); ?>" data-bereich-labels="<?php p((string)json_encode($bereichLabels, JSON_UNESCAPED_UNICODE)); ?>" data-vorschlaege="<?php p((string)json_encode($vorschlaege, JSON_UNESCAPED_UNICODE)); ?>" data-tag-pool="<?php p((string)json_encode(($_['tag_pool'] ?? []), JSON_UNESCAPED_UNICODE)); ?>"<?php if ($oeffnenId !== null): ?> data-oeffnen-id="<?php p((string)$oeffnenId); ?>"<?php endif; ?>>
   <div class="orgsuite-host" data-orgsuite data-suite="br" data-current-app="brsprechstundenbuch"></div>
   <header>
     <h1 id="brsprechstundenbuch-title"><?php p($l->t('BR-Sprechstundenbuch')); ?></h1>
@@ -92,13 +92,10 @@ $spDatum = static fn(string $date): string => (new DateTimeImmutable($date))->fo
       <p id="brsprech-bereiche-status" role="status"></p>
     </div>
     <div id="brsprech-tags-bereich">
-      <h3><?php p($l->t('Taglisten konfigurieren')); ?></h3>
-      <p><?php p($l->t('Vorschläge für die Tagfelder: Beim Klick ins Tagfeld erscheinen sie als Badges. Freitext-Tags sind weiterhin möglich und sammeln sich als Badge im Feld.')); ?></p>
-      <h4><?php p($l->t('Tags für Einträge')); ?></h4>
-      <div id="brsprech-tags-eintrag"></div>
-      <h4><?php p($l->t('Tags für Einzelfälle')); ?></h4>
-      <div id="brsprech-tags-fall"></div>
-      <p><button type="button" id="brsprech-tags-speichern" class="primary"><?php p($l->t('Taglisten speichern')); ?></button></p>
+      <h3><?php p($l->t('Tag-Pool konfigurieren')); ?></h3>
+      <p><?php p($l->t('Gemeinsamer Tag-Pool für Einträge und Einzelfälle — als Badge-Vorschläge beim Klick ins Tagfeld. Freitext-Tags sind weiterhin möglich und sammeln sich als Badge im Feld. Der Pool wird über die Capability auch anderen Apps (z. B. künftigen Protokollen) bereitgestellt.')); ?></p>
+      <div id="brsprech-tags-pool"></div>
+      <p><button type="button" id="brsprech-tags-speichern" class="primary"><?php p($l->t('Tag-Pool speichern')); ?></button></p>
       <p id="brsprech-tags-status" role="status"></p>
     </div>
   </section>

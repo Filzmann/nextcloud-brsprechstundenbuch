@@ -81,8 +81,17 @@ export async function run(api) {
         if (vorschlaegeResult.status !== 200 || !Array.isArray(vorschlaege.beteiligte) || !vorschlaege.beteiligte.includes('Browser-Smoke') || !Array.isArray(vorschlaege.tags) || !vorschlaege.tags.includes('smoke')) {
             throw new Error(`Vorschläge müssen beteiligte/tags liefern, got ${vorschlaegeResult.status}: ${vorschlaegeResult.body}`);
         }
-        if (!vorschlaege.tags.includes('DPA') || !Array.isArray(vorschlaege.fall_tags) || !vorschlaege.fall_tags.includes('DPA')) {
-            throw new Error(`Vorschläge müssen konfigurierte Taglisten (DPA...) + fall_tags liefern, got: ${vorschlaegeResult.body}`);
+        if (!vorschlaege.tags.includes('DPA') || !vorschlaege.tags.includes('smoke')) {
+            throw new Error(`Vorschläge müssen gemeinsamen Pool (DPA...) + verwendete Tags liefern, got: ${vorschlaegeResult.body}`);
+        }
+        // Capability: Tag-Pool ist öffentlich (z. B. für künftige Protokolle) verfügbar
+        const capsResult = await api.evaluate(`(async () => {
+            const response = await fetch(OC.generateUrl('/ocs/v2.php/cloud/capabilities'), { headers: { 'OCS-APIRequest': 'true', 'Accept': 'application/json' } });
+            const body = await response.json();
+            return body.ocs.data.capabilities.brsprechstundenbuch || null;
+        })()`);
+        if (!capsResult || !Array.isArray(capsResult.tag_pool) || !capsResult.tag_pool.includes('DPA')) {
+            throw new Error(`Capability brsprechstundenbuch.tag_pool muss den Pool liefern, got: ${JSON.stringify(capsResult)}`);
         }
         // Eintrag aktualisieren: PUT ohne CSRF → 412, PUT mit Token → 200 mit abgeleitetem absender
         const updateNoCsrf = await api.evaluate(`(async () => {
@@ -414,34 +423,37 @@ export async function run(api) {
         await api.waitFor(`document.readyState === 'complete' && document.getElementById('tab-sprechstunden') !== null && document.querySelector('#brsprech-bereiche-tabelle tr[data-key="smoke-bereich"]') === null`, 'Bereich ohne Einträge wird direkt gelöscht', 30000);
         // UI: Taglisten in den Einstellungen bearbeiten (Badges vorbefüllt, Freitext-Tag, speichern, wiederherstellen)
         await api.evaluate(`document.getElementById('tab-einstellungen').click()`);
-        await api.waitFor(`getComputedStyle(document.getElementById('panel-einstellungen')).display !== 'none' && document.getElementById('brsprech-tags-eintrag') !== null`, 'Taglisten-Bereich in den Einstellungen sichtbar', 30000);
-        const tagBadgesVorher = await api.evaluate(`Array.from(document.querySelectorAll('#brsprech-tags-eintrag .brsprech-badge')).map(b => b.getAttribute('data-value'))`);
-        if (!tagBadgesVorher.includes('DPA') || !tagBadgesVorher.includes('Einzelfall') || !tagBadgesVorher.includes('ToDo')) {
-            throw new Error(`Eintrags-Tagliste muss mit DPA/Einzelfall/ToDo vorbefüllt sein, got ${JSON.stringify(tagBadgesVorher)}`);
-        }
-        const tagFallVorher = await api.evaluate(`Array.from(document.querySelectorAll('#brsprech-tags-fall .brsprech-badge')).map(b => b.getAttribute('data-value'))`);
-        if (!tagFallVorher.includes('DPA') || !tagFallVorher.includes('ToDo')) {
-            throw new Error(`Fall-Tagliste muss vorbefüllt sein, got ${JSON.stringify(tagFallVorher)}`);
+        await api.waitFor(`getComputedStyle(document.getElementById('panel-einstellungen')).display !== 'none' && document.getElementById('brsprech-tags-pool') !== null`, 'Tag-Pool-Bereich in den Einstellungen sichtbar', 30000);
+        const poolVorher = await api.evaluate(`Array.from(document.querySelectorAll('#brsprech-tags-pool .brsprech-badge')).map(b => b.getAttribute('data-value'))`);
+        if (!poolVorher.includes('DPA') || !poolVorher.includes('Einzelfall') || !poolVorher.includes('ToDo')) {
+            throw new Error(`Tag-Pool muss mit DPA/Einzelfall/ToDo vorbefüllt sein, got ${JSON.stringify(poolVorher)}`);
         }
         await api.evaluate(`(() => {
-            const input = document.querySelector('#brsprech-tags-eintrag .brsprech-badge-text');
+            const input = document.querySelector('#brsprech-tags-pool .brsprech-badge-text');
             input.value = 'SmokeTag';
             input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
         })()`);
-        await api.waitFor(`Array.from(document.querySelectorAll('#brsprech-tags-eintrag .brsprech-badge')).some(b => b.getAttribute('data-value') === 'SmokeTag')`, 'SmokeTag sammelt sich als Badge in der Tagliste');
+        await api.waitFor(`Array.from(document.querySelectorAll('#brsprech-tags-pool .brsprech-badge')).some(b => b.getAttribute('data-value') === 'SmokeTag')`, 'SmokeTag sammelt sich als Badge im Tag-Pool');
         const t0Tags = await api.evaluate(`performance.timeOrigin`);
         await api.evaluate(`document.getElementById('brsprech-tags-speichern').click()`);
-        await api.waitFor(`document.readyState === 'complete' && performance.timeOrigin !== ${t0Tags} && Array.from(document.querySelectorAll('#brsprech-tags-eintrag .brsprech-badge')).some(b => b.getAttribute('data-value') === 'SmokeTag')`, 'Tagliste nach Reload gespeichert (SmokeTag persistiert)', 30000);
-        const tagsApi = await api.evaluate(`(async () => { const r = await fetch(OC.generateUrl('/apps/brsprechstundenbuch/api/admin/tags')); const b = await r.json(); return { status: r.status, listen: b.tag_vorschlaege }; })()`);
-        if (tagsApi.status !== 200 || !tagsApi.listen.eintrag.includes('SmokeTag') || !tagsApi.listen.fall.includes('DPA')) {
-            throw new Error(`GET /api/admin/tags muss SmokeTag in eintrag + DPA in fall liefern, got ${JSON.stringify(tagsApi)}`);
+        await api.waitFor(`document.readyState === 'complete' && performance.timeOrigin !== ${t0Tags} && Array.from(document.querySelectorAll('#brsprech-tags-pool .brsprech-badge')).some(b => b.getAttribute('data-value') === 'SmokeTag')`, 'Tag-Pool nach Reload gespeichert (SmokeTag persistiert)', 30000);
+        const tagsApi = await api.evaluate(`(async () => { const r = await fetch(OC.generateUrl('/apps/brsprechstundenbuch/api/admin/tags')); const b = await r.json(); return { status: r.status, pool: b.tag_pool }; })()`);
+        if (tagsApi.status !== 200 || !tagsApi.pool.includes('SmokeTag') || !tagsApi.pool.includes('DPA')) {
+            throw new Error(`GET /api/admin/tags muss tag_pool mit SmokeTag + DPA liefern, got ${JSON.stringify(tagsApi)}`);
+        }
+        const capsAfter = await api.evaluate(`(async () => {
+            const response = await fetch(OC.generateUrl('/ocs/v2.php/cloud/capabilities'), { headers: { 'OCS-APIRequest': 'true', 'Accept': 'application/json' } });
+            return (await response.json()).ocs.data.capabilities.brsprechstundenbuch || null;
+        })()`);
+        if (!capsAfter || !capsAfter.tag_pool.includes('SmokeTag')) {
+            throw new Error(`Capability tag_pool muss den gespeicherten Pool reflektieren, got ${JSON.stringify(capsAfter)}`);
         }
         await api.evaluate(`(async () => {
-            await fetch(OC.generateUrl('/apps/brsprechstundenbuch/api/admin/tags'), { method: 'POST', headers: { 'Content-Type': 'application/json', 'requesttoken': OC.requestToken }, body: JSON.stringify({ listen: { eintrag: ${JSON.stringify(tagBadgesVorher)}, fall: ${JSON.stringify(tagFallVorher)} } }) });
-        })()`);
-        const tagsApiRestore = await api.evaluate(`(async () => { const r = await fetch(OC.generateUrl('/apps/brsprechstundenbuch/api/admin/tags')); const b = await r.json(); return b.tag_vorschlaege; })()`);
-        if (tagsApiRestore.eintrag.includes('SmokeTag')) {
-            throw new Error(`Tagliste muss nach dem Smoke wiederhergestellt sein, got ${JSON.stringify(tagsApiRestore)}`);
+            await fetch(OC.generateUrl('/apps/brsprechstundenbuch/api/admin/tags'), { method: 'POST', headers: { 'Content-Type': 'application/json', 'requesttoken': OC.requestToken }, body: JSON.stringify({ tags: ${JSON.stringify('POOLVORHER')} }) });
+        })()`.replace('"POOLVORHER"', JSON.stringify(poolVorher)));
+        const tagsApiRestore = await api.evaluate(`(async () => { const r = await fetch(OC.generateUrl('/apps/brsprechstundenbuch/api/admin/tags')); return (await r.json()).tag_pool; })()`);
+        if (tagsApiRestore.includes('SmokeTag')) {
+            throw new Error(`Tag-Pool muss nach dem Smoke wiederhergestellt sein, got ${JSON.stringify(tagsApiRestore)}`);
         }
         await api.evaluate(`document.getElementById('tab-sprechstunden').click()`);
         await api.waitFor(`getComputedStyle(document.getElementById('panel-sprechstunden')).display !== 'none'`, 'Sprechstunden-Tab schaltet zurück');

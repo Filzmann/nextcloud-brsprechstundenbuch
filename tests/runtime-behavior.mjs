@@ -69,8 +69,8 @@ function run(locale, withTranslations, opts = {}) {
     const app = elements['brsprechstundenbuch-app']
     app.setAttribute('data-current-uid', 'admin')
     app.setAttribute('data-aktive-bereiche', JSON.stringify(['post', 'tel', 'email']))
-    app.setAttribute('data-vorschlaege', JSON.stringify({ beteiligte: ['Max', 'Erika'], tags: ['DPA', 'Einzelfall', 'ToDo', 'urlaub', 'dringend'], fall_tags: ['DPA', 'Einzelfall', 'ToDo'] }))
-    app.setAttribute('data-tag-vorschlaege', JSON.stringify({ eintrag: ['DPA', 'Einzelfall', 'ToDo'], fall: ['DPA', 'Einzelfall', 'ToDo'] }))
+    app.setAttribute('data-vorschlaege', JSON.stringify({ beteiligte: ['Max', 'Erika'], tags: ['DPA', 'Einzelfall', 'ToDo', 'urlaub', 'dringend'] }))
+    app.setAttribute('data-tag-pool', JSON.stringify(['DPA', 'Einzelfall', 'ToDo']))
     if (opts.oeffnenId) app.setAttribute('data-oeffnen-id', String(opts.oeffnenId))
 
     // Tabs + Panels
@@ -343,13 +343,10 @@ function run(locale, withTranslations, opts = {}) {
     bereicheTabelle.qsa['tr[data-key]'] = [bereichPost.tr, bereichTel.tr, bereichEmail.tr]
     elements['brsprech-bereiche-tabelle'] = bereicheTabelle
     const anlegenForm = makeEl('brsprech-bereich-anlegen-form')
-    // Einstellungen: Taglisten-Editoren
-    const tagsEintragHost = makeEl('brsprech-tags-eintrag')
-    tagsEintragHost.children['.brsprech-badge-input'] = badgeContainer('brsprech-tags-eintrag-feld')
-    const tagsFallHost = makeEl('brsprech-tags-fall')
-    tagsFallHost.children['.brsprech-badge-input'] = badgeContainer('brsprech-tags-fall-feld')
-    elements['brsprech-tags-eintrag'] = tagsEintragHost
-    elements['brsprech-tags-fall'] = tagsFallHost
+    // Einstellungen: gemeinsamer Tag-Pool-Editor
+    const tagsPoolHost = makeEl('brsprech-tags-pool')
+    tagsPoolHost.children['.brsprech-badge-input'] = badgeContainer('brsprech-tags-pool-feld')
+    elements['brsprech-tags-pool'] = tagsPoolHost
     elements['brsprech-tags-speichern'] = makeEl('brsprech-tags-speichern')
     elements['brsprech-tags-status'] = makeEl('brsprech-tags-status')
     elements['brsprech-bereich-anlegen-form'] = anlegenForm
@@ -1378,11 +1375,11 @@ function dialogsHostEditBtns(r) {
     assert.deepEqual(JSON.parse(put.init.body).tags, ['dringend', 'ToDo'], 'Fall-PUT enthält die Tags')
 }
 
-// 31. Einstellungen: Taglisten-Editoren aus data-tag-vorschlaege vorbefüllt; Speichern -> POST /api/admin/tags mit beiden Listen + Reload
+// 31. Einstellungen: gemeinsamer Tag-Pool-Editor aus data-tag-pool vorbefüllt; Speichern -> POST /api/admin/tags {tags:[...]} + Reload
 {
     const r = run('de-DE', false)
-    const feld = r.elements['brsprech-tags-eintrag'].children['.brsprech-badge-input']
-    assert.equal(feld.children['.brsprech-badges'].appended.length, 3, 'Eintrags-Tagliste vorbefüllt (DPA/Einzelfall/ToDo)')
+    const feld = r.elements['brsprech-tags-pool'].children['.brsprech-badge-input']
+    assert.equal(feld.children['.brsprech-badges'].appended.length, 3, 'Tag-Pool vorbefüllt (DPA/Einzelfall/ToDo)')
     const input = feld.children['.brsprech-badge-text']
     input.value = 'NeuTag'
     input.listeners.keydown({ key: 'Enter', preventDefault: () => {} })
@@ -1390,10 +1387,9 @@ function dialogsHostEditBtns(r) {
     await r.elements['brsprech-tags-speichern'].listeners.click()
     await tick()
     const post = r.fetches.find(f => f.init && f.init.method === 'POST' && f.url.includes('/api/admin/tags'))
-    assert.ok(post, 'Taglisten-Speichern sendet POST /api/admin/tags')
+    assert.ok(post, 'Tag-Pool-Speichern sendet POST /api/admin/tags')
     const body = JSON.parse(post.init.body)
-    assert.deepEqual(body.listen.eintrag, ['DPA', 'Einzelfall', 'ToDo', 'NeuTag'], 'Eintragsliste inkl. Freitext-Tag im Payload')
-    assert.deepEqual(body.listen.fall, ['DPA', 'Einzelfall', 'ToDo'], 'Fall-Liste wird mitgesendet')
+    assert.deepEqual(body.tags, ['DPA', 'Einzelfall', 'ToDo', 'NeuTag'], 'Pool inkl. Freitext-Tag im flachen Payload')
     assert.ok(r.context.window.location.href.includes('/apps/brsprechstundenbuch/'), 'Erfolgreiches Speichern lädt die Seite neu (href=' + r.context.window.location.href + ')')
 }
 

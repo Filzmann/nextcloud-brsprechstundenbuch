@@ -848,7 +848,7 @@ if (brsprechRoot) {
       const fallSaveBtn = dialogsHost.querySelector('#brsprech-fall-save')
       if (fallSaveBtn) fallSaveBtn.addEventListener('click', async () => { await speicherFallFelder() })
       // Tag-Badgefeld des Fall-Formulars (Vorschläge: Fall-Tagliste + verwendete Fall-Tags)
-      fallTagInput = setupBadgeInput(dialogsHost.querySelector('#brsprech-fall-tags'), vorschlaege.fall_tags || [])
+      fallTagInput = setupBadgeInput(dialogsHost.querySelector('#brsprech-fall-tags'), vorschlaege.tags || [])
       if (fallSpSelect) {
         fallSpSelect.addEventListener('change', () => { loadFallEintraege(fallSpSelect.value) })
       }
@@ -1599,9 +1599,9 @@ if (brsprechRoot) {
     })
   }
 
-  // ---- Einstellungen: Taglisten (Vorschläge erscheinen als Badges im Tagfeld) ----
-  let tagVorschlaegeCfg = { eintrag: [], fall: [] }
-  try { tagVorschlaegeCfg = JSON.parse(brsprechRoot.getAttribute('data-tag-vorschlaege') || '{"eintrag":[],"fall":[]}') } catch (error) { /* Attribut ungültig ignorieren */ }
+  // ---- Einstellungen: gemeinsamer Tag-Pool (Vorschläge erscheinen als Badges in allen Tagfeldern) ----
+  let tagPoolCfg = []
+  try { tagPoolCfg = JSON.parse(brsprechRoot.getAttribute('data-tag-pool') || '[]') } catch (error) { /* Attribut ungültig ignorieren */ }
   const tagsStatusEl = document.getElementById('brsprech-tags-status')
   const mkTagEditor = (hostId, werte) => {
     const host = document.getElementById(hostId)
@@ -1611,20 +1611,16 @@ if (brsprechRoot) {
     ;(Array.isArray(werte) ? werte : []).forEach(v => editor.add(v))
     return editor
   }
-  const eintragTagEditor = mkTagEditor('brsprech-tags-eintrag', tagVorschlaegeCfg.eintrag)
-  const fallTagEditor = mkTagEditor('brsprech-tags-fall', tagVorschlaegeCfg.fall)
+  const poolTagEditor = mkTagEditor('brsprech-tags-pool', tagPoolCfg)
   const tagsSpeichernBtn = document.getElementById('brsprech-tags-speichern')
   if (tagsSpeichernBtn) tagsSpeichernBtn.addEventListener('click', async () => {
-    const listen = {
-      eintrag: eintragTagEditor ? eintragTagEditor.values() : [],
-      fall: fallTagEditor ? fallTagEditor.values() : [],
-    }
+    const tags = poolTagEditor ? poolTagEditor.values() : []
     try {
-      const result = await postJson('/apps/brsprechstundenbuch/api/admin/tags', { listen })
+      const result = await postJson('/apps/brsprechstundenbuch/api/admin/tags', { tags })
       if (result.ok) { window.location.href = appBase; return }
-      if (tagsStatusEl) tagsStatusEl.textContent = (result.body && result.body.error) || l10n.t('Taglisten konnten nicht gespeichert werden.')
+      if (tagsStatusEl) tagsStatusEl.textContent = (result.body && result.body.error) || l10n.t('Tag-Pool konnte nicht gespeichert werden.')
     } catch (error) {
-      if (tagsStatusEl) tagsStatusEl.textContent = l10n.t('Taglisten konnten nicht gespeichert werden.')
+      if (tagsStatusEl) tagsStatusEl.textContent = l10n.t('Tag-Pool konnte nicht gespeichert werden.')
     }
   })
 }

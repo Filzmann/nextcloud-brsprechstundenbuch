@@ -49,7 +49,7 @@ namespace OCP\AppFramework\Http {
 namespace OCP\AppFramework\Bootstrap {
     if (!interface_exists(IBootstrap::class)) { interface IBootstrap {} }
     if (!interface_exists(IBootContext::class)) { interface IBootContext {} }
-    if (!interface_exists(IRegistrationContext::class)) { interface IRegistrationContext {} }
+    if (!interface_exists(IRegistrationContext::class)) { interface IRegistrationContext { public function registerCapability(string $class): void; } }
 }
 
 namespace OCP {

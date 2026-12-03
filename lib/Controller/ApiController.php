@@ -555,8 +555,8 @@ final class ApiController extends Controller
         try
         {
             $vorschlaege = $this->sprechstunden->vorschlaege($uid);
-            $vorschlaege['tags'] = $this->tagKonfig->vorschlaege('eintrag', $vorschlaege['tags']);
-            $vorschlaege['fall_tags'] = $this->tagKonfig->vorschlaege('fall', $this->sprechstunden->listAllFallTags());
+            $used = array_merge($vorschlaege['tags'], $this->sprechstunden->listAllFallTags());
+            $vorschlaege['tags'] = $this->tagKonfig->vorschlaege($used);
             return new JSONResponse($vorschlaege);
         }
         catch (SprechstundenAccessDeniedException $e)

@@ -5,63 +5,83 @@ declare(strict_types=1);
 namespace {
     require_once dirname(__DIR__) . '/bootstrap.php';
 
+    use OCA\BrSprechstundenbuch\AppInfo\Application;
     use OCA\BrSprechstundenbuch\Service\TagKonfigurationService;
     use OCA\BrSprechstundenbuch\Tests\Support\FakeAppConfig;
 
-    // Default: ohne gespeicherten Wert liefern beide Listen die Start-Vorschläge
+    // Default: ohne gespeicherten Wert ist der gemeinsame Pool DPA/Einzelfall/ToDo
     $config = new FakeAppConfig();
     $service = new TagKonfigurationService($config);
-    $listen = $service->listen();
-    if ($listen !== ['eintrag' => ['DPA', 'Einzelfall', 'ToDo'], 'fall' => ['DPA', 'Einzelfall', 'ToDo']])
+    if ($service->pool() !== ['DPA', 'Einzelfall', 'ToDo'])
     {
-        throw new RuntimeException('Default-Taglisten müssen DPA/Einzelfall/ToDo sein: ' . json_encode($listen));
+        throw new RuntimeException('Default-Tag-Pool muss DPA/Einzelfall/ToDo sein: ' . json_encode($service->pool()));
     }
 
-    // Speichern: Roundtrip mit Trim + Dedupe; fehlende Liste behält den bisherigen Stand
-    $neu = $service->speichern(['eintrag' => [' X ', 'X', 'Y'], 'fall' => ['Z']]);
-    if ($neu !== ['eintrag' => ['X', 'Y'], 'fall' => ['Z']])
+    // Legacy-Migration (nur lesend): getrennte Listen {eintrag, fall} werden zum gemeinsamen Pool gemergt
+    $legacyConfig = new FakeAppConfig();
+    $legacyConfig->setValueString(Application::APP_ID, 'tag_vorschlaege_v1', (string)json_encode(['eintrag' => ['A', 'B'], 'fall' => ['B', 'C']]));
+    $legacyService = new TagKonfigurationService($legacyConfig);
+    if ($legacyService->pool() !== ['A', 'B', 'C'])
     {
-        throw new RuntimeException('Speichern muss trimmen und deduplizieren: ' . json_encode($neu));
+        throw new RuntimeException('Legacy-Listen muessen zum gemeinsamen Pool gemergt werden: ' . json_encode($legacyService->pool()));
     }
-    if ($service->listen() !== $neu)
+    // Neuer Key gewinnt gegen Legacy
+    $legacyConfig->setValueString(Application::APP_ID, 'tag_pool_v1', (string)json_encode(['X']));
+    if ($legacyService->pool() !== ['X'])
     {
-        throw new RuntimeException('Gespeicherte Taglisten müssen wieder auslesbar sein.');
-    }
-    $partiell = $service->speichern(['eintrag' => ['A']]);
-    if ($partiell !== ['eintrag' => ['A'], 'fall' => ['Z']])
-    {
-        throw new RuntimeException('Partielles Speichern muss die andere Liste behalten: ' . json_encode($partiell));
+        throw new RuntimeException('tag_pool_v1 muss Vorrang vor dem Legacy-Key haben.');
     }
 
-    // Negativ: ungültige Listen dürfen nicht gespeichert werden
+    // Speichern: Roundtrip mit Trim + Dedupe im neuen Key
+    $neu = $service->speichernPool([' X ', 'X', 'Y']);
+    if ($neu !== ['X', 'Y'])
+    {
+        throw new RuntimeException('speichernPool muss trimmen und deduplizieren: ' . json_encode($neu));
+    }
+    if ($service->pool() !== $neu)
+    {
+        throw new RuntimeException('Gespeicherter Tag-Pool muss wieder auslesbar sein.');
+    }
+    if ($config->getValueString(Application::APP_ID, 'tag_pool_v1', '') === '')
+    {
+        throw new RuntimeException('Pool muss unter tag_pool_v1 persistiert werden.');
+    }
+
+    // Negativ: ungültige Werte duerfen nicht gespeichert werden
     $ungueltig = [
-        ['eintrag' => 'kein-array'],
-        ['eintrag' => [str_repeat('x', 33)]],
-        ['fall' => array_fill(0, 101, 't')],
-        ['eintrag' => ['ok', 42]],
+        'kein-array',
+        [str_repeat('x', 33)],
+        array_fill(0, 101, 't'),
+        ['ok', 42],
     ];
     foreach ($ungueltig as $bad)
     {
+        if (!is_array($bad))
+        {
+            try { $service->speichernPool($bad); throw new RuntimeException('Nicht-Array muss Typfehler werfen.'); }
+            catch (TypeError $e) {}
+            continue;
+        }
         try
         {
-            $service->speichern($bad);
-            throw new RuntimeException('Ungültige Tagliste muss InvalidArgumentException werfen: ' . json_encode($bad));
+            $service->speichernPool($bad);
+            throw new RuntimeException('Ungültiger Tag-Pool muss InvalidArgumentException werfen: ' . json_encode($bad));
         }
         catch (InvalidArgumentException $e)
         {
         }
     }
-    if ($service->listen() !== $partiell)
+    if ($service->pool() !== $neu)
     {
-        throw new RuntimeException('Abgelehnte Taglisten dürfen den gespeicherten Stand nicht verändern.');
+        throw new RuntimeException('Abgelehnte Pools duerfen den gespeicherten Stand nicht veraendern.');
     }
 
-    // Vorschläge: konfigurierte Liste zuerst, verwendete Werte ohne Duplikat angehängt
+    // Vorschläge: Pool zuerst, verwendete Werte (Einträge + Fälle) ohne Duplikat angehängt
     $service2 = new TagKonfigurationService(new FakeAppConfig());
-    $v = $service2->vorschlaege('eintrag', ['DPA', 'Used', '']);
+    $v = $service2->vorschlaege(['DPA', 'Used', '']);
     if ($v !== ['DPA', 'Einzelfall', 'ToDo', 'Used'])
     {
-        throw new RuntimeException('Vorschläge müssen konfigurierte zuerst + verwendete ohne Duplikat liefern: ' . json_encode($v));
+        throw new RuntimeException('Vorschläge müssen Pool + verwendete ohne Duplikat liefern: ' . json_encode($v));
     }
 
     echo "TagKonfigurationServiceTest: OK\n";

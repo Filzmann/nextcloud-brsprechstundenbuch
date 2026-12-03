@@ -229,47 +229,46 @@ namespace {
         throw new RuntimeException('Behalten darf Einträge nicht verändern.');
     }
 
-    // Taglisten: Admin liest Defaults, speichert eigene Listen (Roundtrip über AppConfig)
+    // Gemeinsamer Tag-Pool: Admin liest Defaults, speichert eigene Pool-Liste (Roundtrip über AppConfig)
     $configT = new FakeAppConfig();
     $tagsList = $controllerWith('admin', ['admin'], [], $configT)->listTags();
-    if ($tagsList->getStatus() !== 200
-        || $tagsList->getData()['tag_vorschlaege'] !== ['eintrag' => ['DPA', 'Einzelfall', 'ToDo'], 'fall' => ['DPA', 'Einzelfall', 'ToDo']])
+    if ($tagsList->getStatus() !== 200 || $tagsList->getData()['tag_pool'] !== ['DPA', 'Einzelfall', 'ToDo'])
     {
-        throw new RuntimeException('Taglisten-Default muss DPA/Einzelfall/ToDo je Liste liefern: ' . json_encode($tagsList->getData()));
+        throw new RuntimeException('Tag-Pool-Default muss DPA/Einzelfall/ToDo liefern: ' . json_encode($tagsList->getData()));
     }
-    $tagsSet = $controllerWith('admin', ['admin'], ['listen' => ['eintrag' => ['A', 'B'], 'fall' => ['C']]], $configT)->setTags();
-    if ($tagsSet->getStatus() !== 200 || $tagsSet->getData()['tag_vorschlaege'] !== ['eintrag' => ['A', 'B'], 'fall' => ['C']])
+    $tagsSet = $controllerWith('admin', ['admin'], ['tags' => ['A', 'B']], $configT)->setTags();
+    if ($tagsSet->getStatus() !== 200 || $tagsSet->getData()['tag_pool'] !== ['A', 'B'])
     {
-        throw new RuntimeException('setTags muss die gespeicherten Listen liefern: ' . json_encode($tagsSet->getData()));
+        throw new RuntimeException('setTags muss den gespeicherten Pool liefern: ' . json_encode($tagsSet->getData()));
     }
     $tagsList2 = $controllerWith('admin', ['admin'], [], $configT)->listTags()->getData();
-    if ($tagsList2['tag_vorschlaege']['eintrag'] !== ['A', 'B'] || $tagsList2['tag_vorschlaege']['fall'] !== ['C'])
+    if ($tagsList2['tag_pool'] !== ['A', 'B'])
     {
-        throw new RuntimeException('Gespeicherte Taglisten müssen persistiert sein: ' . json_encode($tagsList2));
+        throw new RuntimeException('Gespeicherter Tag-Pool muss persistiert sein: ' . json_encode($tagsList2));
     }
 
-    // Taglisten negativ: Nicht-Admin 403 ohne Schreibwirkung, anonym 401, fehlende listen 422
+    // Tag-Pool negativ: Nicht-Admin 403 ohne Schreibwirkung, anonym 401, fehlender tags-Param 422
     $configN = new FakeAppConfig();
-    $nonAdminT = $controllerWith('bob', ['admin'], ['listen' => ['eintrag' => ['X']]], $configN);
+    $nonAdminT = $controllerWith('bob', ['admin'], ['tags' => ['X']], $configN);
     if ($nonAdminT->setTags()->getStatus() !== Http::STATUS_FORBIDDEN)
     {
-        throw new RuntimeException('Nicht-Admin muss beim Taglisten-Setzen 403 erhalten.');
+        throw new RuntimeException('Nicht-Admin muss beim Pool-Setzen 403 erhalten.');
     }
     if ($nonAdminT->listTags()->getStatus() !== Http::STATUS_FORBIDDEN)
     {
-        throw new RuntimeException('Nicht-Admin darf Taglisten nicht lesen.');
+        throw new RuntimeException('Nicht-Admin darf den Tag-Pool nicht lesen.');
     }
     if ($configN->values !== [])
     {
-        throw new RuntimeException('Verweigertes Taglisten-Setzen hat AppConfig verändert.');
+        throw new RuntimeException('Verweigertes Pool-Setzen hat AppConfig verändert.');
     }
-    if ($controllerWith(null, ['admin'], ['listen' => ['eintrag' => ['X']]], new FakeAppConfig())->setTags()->getStatus() !== Http::STATUS_UNAUTHORIZED)
+    if ($controllerWith(null, ['admin'], ['tags' => ['X']], new FakeAppConfig())->setTags()->getStatus() !== Http::STATUS_UNAUTHORIZED)
     {
-        throw new RuntimeException('Anonymes Taglisten-Setzen muss 401 liefern.');
+        throw new RuntimeException('Anonymes Pool-Setzen muss 401 liefern.');
     }
     if ($controllerWith('admin', ['admin'], [], $configT)->setTags()->getStatus() !== Http::STATUS_UNPROCESSABLE_ENTITY)
     {
-        throw new RuntimeException('setTags ohne listen-Param muss 422 liefern.');
+        throw new RuntimeException('setTags ohne tags-Param muss 422 liefern.');
     }
 
     echo "AdminControllerTest: OK\n";
