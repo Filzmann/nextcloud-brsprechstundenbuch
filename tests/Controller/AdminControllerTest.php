@@ -61,6 +61,7 @@ namespace {
     require_once dirname(__DIR__) . '/bootstrap.php';
 
     use OCA\BrSprechstundenbuch\Controller\AdminController;
+    use OCA\BrSprechstundenbuch\Service\TagKonfigurationService;
     use OCA\BrSprechstundenbuch\Service\BereichsKonfigurationService;
     use OCA\BrSprechstundenbuch\Service\SprechstundenService;
     use OCA\BrSprechstundenbuch\Tests\Support\FakeAppConfig;
@@ -96,7 +97,7 @@ namespace {
         };
     };
     $controllerWith = static function (?string $uid, array $admins, array $params, FakeAppConfig $config, ?InMemorySprechstundenStore $store = null) use ($requestWith, $userWith, $groupsWith): AdminController {
-        return new AdminController($requestWith($params), $userWith($uid), $groupsWith($admins), new BereichsKonfigurationService($config, $store ?? new InMemorySprechstundenStore()));
+        return new AdminController($requestWith($params), $userWith($uid), $groupsWith($admins), new BereichsKonfigurationService($config, $store ?? new InMemorySprechstundenStore()), new TagKonfigurationService($config));
     };
 
     // Positiv: Admin liest und setzt Bereiche
@@ -226,6 +227,49 @@ namespace {
     $faxLeftF = array_filter($storeF->entries[1], static fn(array $e): bool => $e['bereich'] === 'fax');
     if (count($faxLeftF) !== 1) {
         throw new RuntimeException('Behalten darf Einträge nicht verändern.');
+    }
+
+    // Taglisten: Admin liest Defaults, speichert eigene Listen (Roundtrip über AppConfig)
+    $configT = new FakeAppConfig();
+    $tagsList = $controllerWith('admin', ['admin'], [], $configT)->listTags();
+    if ($tagsList->getStatus() !== 200
+        || $tagsList->getData()['tag_vorschlaege'] !== ['eintrag' => ['DPA', 'Einzelfall', 'ToDo'], 'fall' => ['DPA', 'Einzelfall', 'ToDo']])
+    {
+        throw new RuntimeException('Taglisten-Default muss DPA/Einzelfall/ToDo je Liste liefern: ' . json_encode($tagsList->getData()));
+    }
+    $tagsSet = $controllerWith('admin', ['admin'], ['listen' => ['eintrag' => ['A', 'B'], 'fall' => ['C']]], $configT)->setTags();
+    if ($tagsSet->getStatus() !== 200 || $tagsSet->getData()['tag_vorschlaege'] !== ['eintrag' => ['A', 'B'], 'fall' => ['C']])
+    {
+        throw new RuntimeException('setTags muss die gespeicherten Listen liefern: ' . json_encode($tagsSet->getData()));
+    }
+    $tagsList2 = $controllerWith('admin', ['admin'], [], $configT)->listTags()->getData();
+    if ($tagsList2['tag_vorschlaege']['eintrag'] !== ['A', 'B'] || $tagsList2['tag_vorschlaege']['fall'] !== ['C'])
+    {
+        throw new RuntimeException('Gespeicherte Taglisten müssen persistiert sein: ' . json_encode($tagsList2));
+    }
+
+    // Taglisten negativ: Nicht-Admin 403 ohne Schreibwirkung, anonym 401, fehlende listen 422
+    $configN = new FakeAppConfig();
+    $nonAdminT = $controllerWith('bob', ['admin'], ['listen' => ['eintrag' => ['X']]], $configN);
+    if ($nonAdminT->setTags()->getStatus() !== Http::STATUS_FORBIDDEN)
+    {
+        throw new RuntimeException('Nicht-Admin muss beim Taglisten-Setzen 403 erhalten.');
+    }
+    if ($nonAdminT->listTags()->getStatus() !== Http::STATUS_FORBIDDEN)
+    {
+        throw new RuntimeException('Nicht-Admin darf Taglisten nicht lesen.');
+    }
+    if ($configN->values !== [])
+    {
+        throw new RuntimeException('Verweigertes Taglisten-Setzen hat AppConfig verändert.');
+    }
+    if ($controllerWith(null, ['admin'], ['listen' => ['eintrag' => ['X']]], new FakeAppConfig())->setTags()->getStatus() !== Http::STATUS_UNAUTHORIZED)
+    {
+        throw new RuntimeException('Anonymes Taglisten-Setzen muss 401 liefern.');
+    }
+    if ($controllerWith('admin', ['admin'], [], $configT)->setTags()->getStatus() !== Http::STATUS_UNPROCESSABLE_ENTITY)
+    {
+        throw new RuntimeException('setTags ohne listen-Param muss 422 liefern.');
     }
 
     echo "AdminControllerTest: OK\n";

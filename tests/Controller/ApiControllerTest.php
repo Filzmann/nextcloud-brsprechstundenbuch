@@ -59,6 +59,7 @@ namespace {
     use OCA\BrSprechstundenbuch\Service\KalenderTerminService;
     use OCA\BrSprechstundenbuch\Service\SprechstundenAccessService;
     use OCA\BrSprechstundenbuch\Service\SprechstundenService;
+    use OCA\BrSprechstundenbuch\Service\TagKonfigurationService;
     use OCA\BrSprechstundenbuch\Tests\Support\FakeAppConfig;
     use OCA\BrSprechstundenbuch\Tests\Support\InMemoryAnhangStorage;
     use OCA\BrSprechstundenbuch\Tests\Support\InMemorySprechstundenStore;
@@ -103,7 +104,7 @@ namespace {
         $anhangService = new AnhangService($access, $service, $store, new InMemoryAnhangStorage());
         // Wird von den getesteten Endpunkten nicht verwendet.
         $kalender = (new ReflectionClass(KalenderTerminService::class))->newInstanceWithoutConstructor();
-        $controller = static fn (?string $uid, array $params = []): ApiController => new ApiController($requestWith($params), $userWith($uid), $service, $anhangService, $kalender);
+        $controller = static fn (?string $uid, array $params = []): ApiController => new ApiController($requestWith($params), $userWith($uid), $service, $anhangService, $kalender, new TagKonfigurationService(new FakeAppConfig()));
         return [$controller, $service, $store, $groups];
     };
 
@@ -160,13 +161,16 @@ namespace {
         throw new RuntimeException('Fall-Liste ohne Anmeldung muss 401 liefern.');
     }
     $assigned = $controller('synthetic-a', ['eintrag_id' => (int)$entryB['id']])->assignEntryToFall($fallId);
-    if ($assigned->getStatus() !== Http::STATUS_OK || ($assigned->getData()['fall']['eintrag_ids'] ?? null) !== [(int)$entryB['id']]) {
-        throw new RuntimeException('Zuordnung muss 200 mit eintrag_ids liefern.');
+    if ($assigned->getStatus() !== Http::STATUS_OK
+        || ($assigned->getData()['fall']['eintrag_ids'] ?? null) !== [(int)$entryA['id'], (int)$entryB['id']]
+        || count($assigned->getData()['fall']['eintrag_verlauf'] ?? []) !== 2) {
+        throw new RuntimeException('Zuordnung muss 200 mit eintrag_ids und chronologischem Verlauf (2 Einträge) liefern.');
     }
     $controller('synthetic-a', ['eintrag_id' => (int)$entryB['id']])->assignEntryToFall($fallId);
     $list = $controller('synthetic-b')->listFallEntries($fallId);
-    if ($list->getStatus() !== Http::STATUS_OK || count($list->getData()['eintraege'] ?? []) !== 1) {
-        throw new RuntimeException('Doppelte Zuordnung darf nur einen Eintrag liefern.');
+    if ($list->getStatus() !== Http::STATUS_OK || count($list->getData()['eintraege'] ?? []) !== 2
+        || count($list->getData()['verlauf'] ?? []) !== 2) {
+        throw new RuntimeException('Doppelte Zuordnung darf keine Duplikate erzeugen (2 verknüpfte Einträge, 2 Verlaufseinträge).');
     }
     if ($controller('synthetic-b', ['eintrag_id' => (int)$entryB['id']])->assignEntryToFall($fallId)->getStatus() !== Http::STATUS_FORBIDDEN) {
         throw new RuntimeException('An eine Sprechstunde gebundene Akte folgt deren Schreibrecht: Zuordnung durch Nicht-Bearbeiter muss 403 liefern.');
@@ -179,6 +183,21 @@ namespace {
     }
     if ($controller('outsider', ['eintrag_id' => (int)$entryB['id']])->assignEntryToFall($fallId)->getStatus() !== Http::STATUS_FORBIDDEN) {
         throw new RuntimeException('Zuordnung durch Nicht-Mitglied muss 403 liefern.');
+    }
+
+    // Vorschlags-Endpunkt: konfigurierte Taglisten (Defaults) vereinigt mit verwendeten Eintrags- und Fall-Tags
+    [$controllerV, $serviceV, $storeV] = $stack();
+    $spV = $serviceV->create('synthetic-a', '2026-12-03');
+    $serviceV->addEntry('synthetic-a', $spV['id'], ['bereich' => 'tel', 'kurzinhalt' => 'x', 'tags' => ['smoke']]);
+    $serviceV->createFall('synthetic-a', $spV['id'], ['thema' => 'T', 'tags' => ['falltag']]);
+    $vData = $controllerV('synthetic-a')->vorschlaege()->getData();
+    if (!is_array($vData['tags']) || !in_array('DPA', $vData['tags'], true) || !in_array('smoke', $vData['tags'], true))
+    {
+        throw new RuntimeException('vorschlaege.tags muss konfigurierte Defaults + verwendete Tags liefern: ' . json_encode($vData));
+    }
+    if (!is_array($vData['fall_tags']) || !in_array('DPA', $vData['fall_tags'], true) || !in_array('falltag', $vData['fall_tags'], true))
+    {
+        throw new RuntimeException('vorschlaege.fall_tags muss konfigurierte Defaults + verwendete Fall-Tags liefern: ' . json_encode($vData));
     }
 
     echo "ApiControllerTest: OK\n";

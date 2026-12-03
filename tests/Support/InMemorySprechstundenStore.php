@@ -178,6 +178,19 @@ final class InMemorySprechstundenStore implements SprechstundenStore {
     }
 
     /** @return list<string> */
+    public function listAllFallTags(): array {
+        $values = [];
+        foreach ($this->faelle as $fall) {
+            foreach ((array)($fall['tags'] ?? []) as $tag) {
+                if (is_string($tag) && $tag !== '') $values[$tag] = true;
+            }
+        }
+        $list = array_keys($values);
+        sort($list, SORT_STRING | SORT_FLAG_CASE);
+        return $list;
+    }
+
+    /** @return list<string> */
     public function listAllBeteiligte(): array {
         $values = [];
         foreach ($this->entries as $list) {
@@ -283,6 +296,7 @@ final class InMemorySprechstundenStore implements SprechstundenStore {
         $fall['tags'] = $fall['tags'] ?? [];
         $fall['statusverlauf'] = $fall['statusverlauf'] ?? [];
         $fall['eintrag_ids'] = $fall['eintrag_ids'] ?? [];
+        $fall['eintrag_verlauf'] = $fall['eintrag_verlauf'] ?? [];
         $this->faelle[$fall['id']] = $fall;
         return $fall;
     }
@@ -352,10 +366,13 @@ final class InMemorySprechstundenStore implements SprechstundenStore {
     public function detachFaelleFromSprechstunde(int $sprechstundenId): int
     {
         $entryIds = [];
+        $byId = [];
         foreach ($this->entries[$sprechstundenId] ?? [] as $entry)
         {
             $entryIds[] = (int)$entry['id'];
+            $byId[(int)$entry['id']] = $entry;
         }
+        $spDatum = (string)($this->rows[$sprechstundenId]['sprechstunde_date'] ?? '');
         $affected = 0;
         foreach ($this->faelle as $id => $fall)
         {
@@ -370,6 +387,41 @@ final class InMemorySprechstundenStore implements SprechstundenStore {
             if ($kept !== $ids)
             {
                 $this->faelle[$id]['eintrag_ids'] = $kept;
+                // Ehemals verknüpften Einträgen bleibt der Text im chronologischen Verlauf erhalten (removed=true)
+                $verlauf = is_array($fall['eintrag_verlauf'] ?? null) ? $fall['eintrag_verlauf'] : [];
+                foreach ($verlauf as $i => $v)
+                {
+                    if (isset($v['eintrag_id']) && in_array((int)$v['eintrag_id'], $entryIds, true))
+                    {
+                        $verlauf[$i]['removed'] = true;
+                    }
+                }
+                foreach ($entryIds as $eid)
+                {
+                    $found = false;
+                    foreach ($verlauf as $v)
+                    {
+                        if (isset($v['eintrag_id']) && (int)$v['eintrag_id'] === $eid)
+                        {
+                            $found = true;
+                            break;
+                        }
+                    }
+                    if (!$found && isset($byId[$eid]))
+                    {
+                        $entry = $byId[$eid];
+                        $verlauf[] = [
+                            'eintrag_id' => $eid,
+                            'sprechstunden_id' => $sprechstundenId,
+                            'bereich' => (string)($entry['bereich'] ?? ''),
+                            'aktion' => (string)($entry['aktion'] ?? ''),
+                            'kurzinhalt' => (string)($entry['kurzinhalt'] ?? ''),
+                            'datum' => $spDatum,
+                            'removed' => true,
+                        ];
+                    }
+                }
+                $this->faelle[$id]['eintrag_verlauf'] = $verlauf;
             }
         }
         return $affected;

@@ -29,6 +29,7 @@ final class ApiController extends Controller
         private SprechstundenService $sprechstunden,
         private AnhangService $anhaenge,
         private KalenderTerminService $kalenderTermine,
+        private \OCA\BrSprechstundenbuch\Service\TagKonfigurationService $tagKonfig,
     )
     {
         parent::__construct(Application::APP_ID, $request);
@@ -367,7 +368,10 @@ final class ApiController extends Controller
         }
         try
         {
-            return new JSONResponse(['eintraege' => $this->sprechstunden->listFallEntries($uid, $id)]);
+            return new JSONResponse([
+                'eintraege' => $this->sprechstunden->listFallEntries($uid, $id),
+                'verlauf' => $this->sprechstunden->listFallVerlauf($uid, $id),
+            ]);
         }
         catch (SprechstundenAccessDeniedException $e)
         {
@@ -550,7 +554,10 @@ final class ApiController extends Controller
         }
         try
         {
-            return new JSONResponse($this->sprechstunden->vorschlaege($uid));
+            $vorschlaege = $this->sprechstunden->vorschlaege($uid);
+            $vorschlaege['tags'] = $this->tagKonfig->vorschlaege('eintrag', $vorschlaege['tags']);
+            $vorschlaege['fall_tags'] = $this->tagKonfig->vorschlaege('fall', $this->sprechstunden->listAllFallTags());
+            return new JSONResponse($vorschlaege);
         }
         catch (SprechstundenAccessDeniedException $e)
         {

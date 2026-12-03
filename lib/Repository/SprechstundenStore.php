@@ -59,6 +59,9 @@ interface SprechstundenStore
     /** @return list<string> alle bekannten Tags über alle Einträge (Vorschläge) */
     public function listAllTags(): array;
 
+    /** @return list<string> alle bekannten Tags über alle Fallakten (Vorschläge) */
+    public function listAllFallTags(): array;
+
     /** @return list<string> alle bekannten Beteiligten über alle Einträge (Vorschläge) */
     public function listAllBeteiligte(): array;
 

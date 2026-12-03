@@ -419,6 +419,12 @@ final class SprechstundenService
         ];
     }
 
+    /** @return list<string> alle bekannten Tags über alle Fallakten (Vorschläge) */
+    public function listAllFallTags(): array
+    {
+        return $this->store->listAllFallTags();
+    }
+
     /** Erlaubte Statuswerte der Einzelfall-Akte. */
     public const FALL_STATUSES = ['offen', 'in_bearbeitung', 'erledigt'];
 
@@ -469,9 +475,19 @@ final class SprechstundenService
             }
             $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
             $fall['status'] = 'offen';
-            $fall['tags'] = [];
+            $fall['tags'] = array_key_exists('tags', $data) ? $this->validateTags($data['tags']) : [];
             $fall['statusverlauf'] = [];
             $fall['eintrag_ids'] = [];
+            $fall['eintrag_verlauf'] = [];
+            if ($fall['eintrag_id'] !== null)
+            {
+                $entry = $this->store->getEntryById((int)$fall['eintrag_id']);
+                if ($entry !== null)
+                {
+                    $fall['eintrag_ids'] = [(int)$entry['id']];
+                    $fall['eintrag_verlauf'] = [$this->entryVerlaufSnapshot($entry, $now)];
+                }
+            }
             $fall['created_at'] = $now;
             $fall['updated_at'] = $now;
             return $this->store->insertFall($sprechstundenId, $fall);
@@ -565,19 +581,94 @@ final class SprechstundenService
     public function assignEntryToFall(string $memberUid, int $eintragId, int $fallId): array
     {
         $fall = $this->assertFallAccess($memberUid, $fallId);
-        if ($this->store->getEntryById($eintragId) === null)
+        $entry = $this->store->getEntryById($eintragId);
+        if ($entry === null)
         {
             throw new SprechstundenAccessDeniedException('Nur BR-Mitglieder dürfen Fälle bearbeiten.');
         }
+        $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
         $ids = array_map('intval', is_array($fall['eintrag_ids'] ?? null) ? $fall['eintrag_ids'] : []);
         if (!in_array($eintragId, $ids, true))
         {
             $ids[] = $eintragId;
         }
+        // Chronologischer Verlauf: Text des Eintrags mit Datum bleibt in der Fallakte erhalten
+        $verlauf = is_array($fall['eintrag_verlauf'] ?? null) ? $fall['eintrag_verlauf'] : [];
+        $found = false;
+        foreach ($verlauf as $i => $v)
+        {
+            if (isset($v['eintrag_id']) && (int)$v['eintrag_id'] === $eintragId)
+            {
+                $verlauf[$i]['removed'] = false;
+                $verlauf[$i]['kurzinhalt'] = (string)($entry['kurzinhalt'] ?? ($v['kurzinhalt'] ?? ''));
+                $verlauf[$i]['bereich'] = (string)($entry['bereich'] ?? ($v['bereich'] ?? ''));
+                $verlauf[$i]['aktion'] = (string)($entry['aktion'] ?? ($v['aktion'] ?? ''));
+                $verlauf[$i]['verknuepft_am'] = $now->format(DATE_ATOM);
+                $found = true;
+            }
+        }
+        if (!$found)
+        {
+            $verlauf[] = $this->entryVerlaufSnapshot($entry, $now);
+        }
         return $this->store->updateFall((int)$fall['id'], [
             'eintrag_ids' => $ids,
-            'updated_at' => new DateTimeImmutable('now', new DateTimeZone('UTC')),
+            'eintrag_verlauf' => $verlauf,
+            'updated_at' => $now,
         ]);
+    }
+
+    /**
+     * Chronologischer Verlauf aller verknüpften und ehemals verknüpften
+     * Sprechstundenbucheinträge der Fallakte (lesend: jedes BR-Mitglied).
+     * @return list<array<string, mixed>>
+     */
+    public function listFallVerlauf(string $memberUid, int $fallId): array
+    {
+        $this->assertBrMember($memberUid);
+        $fall = $this->store->getFallById($fallId);
+        if ($fall === null)
+        {
+            throw new SprechstundenAccessDeniedException('Nur BR-Mitglieder dürfen Fälle bearbeiten.');
+        }
+        $verlauf = is_array($fall['eintrag_verlauf'] ?? null) ? $fall['eintrag_verlauf'] : [];
+        usort($verlauf, static function (array $a, array $b): int {
+            $da = (string)($a['datum'] ?? '');
+            $db = (string)($b['datum'] ?? '');
+            if ($da !== $db)
+            {
+                return $da <=> $db;
+            }
+            return (string)($a['verknuepft_am'] ?? '') <=> (string)($b['verknuepft_am'] ?? '');
+        });
+        return array_values($verlauf);
+    }
+
+    /** Snapshot eines Sprechstundenbucheintrags für den chronologischen Fallverlauf. @return array<string, mixed> */
+    private function entryVerlaufSnapshot(array $entry, DateTimeImmutable $now): array
+    {
+        $datum = '';
+        $sp = $this->store->getById((int)($entry['sprechstunden_id'] ?? 0));
+        if (is_array($sp) && !empty($sp['sprechstunde_date']))
+        {
+            $datum = (string)$sp['sprechstunde_date'];
+        }
+        elseif (!empty($entry['created_at']))
+        {
+            $datum = $entry['created_at'] instanceof \DateTimeInterface
+                ? $entry['created_at']->format('Y-m-d')
+                : substr((string)$entry['created_at'], 0, 10);
+        }
+        return [
+            'eintrag_id' => (int)$entry['id'],
+            'sprechstunden_id' => isset($entry['sprechstunden_id']) ? (int)$entry['sprechstunden_id'] : null,
+            'bereich' => (string)($entry['bereich'] ?? ''),
+            'aktion' => (string)($entry['aktion'] ?? ''),
+            'kurzinhalt' => (string)($entry['kurzinhalt'] ?? ''),
+            'datum' => $datum,
+            'verknuepft_am' => $now->format(DATE_ATOM),
+            'removed' => false,
+        ];
     }
 
     /** @return list<array<string, mixed>> mit der Fallakte verknüpften Einträge (lesend: jedes BR-Mitglied) */

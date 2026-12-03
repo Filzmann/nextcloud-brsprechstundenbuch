@@ -31,6 +31,7 @@ final class PageController extends Controller
         private IUserSession $userSession,
         private SprechstundenService $sprechstunden,
         private BereichsKonfigurationService $bereiche,
+        private \OCA\BrSprechstundenbuch\Service\TagKonfigurationService $tagKonfig,
         private IGroupManager $groups,
     )
     {
@@ -66,6 +67,8 @@ final class PageController extends Controller
                 }
                 $faelle = $this->sprechstunden->listAllFaelle($uid);
                 $vorschlaege = $this->sprechstunden->vorschlaege($uid);
+                $vorschlaege['tags'] = $this->tagKonfig->vorschlaege('eintrag', $vorschlaege['tags']);
+                $vorschlaege['fall_tags'] = $this->tagKonfig->vorschlaege('fall', $this->sprechstunden->listAllFallTags());
                 $zugriff = true;
             }
             catch (SprechstundenAccessDeniedException)
@@ -84,6 +87,7 @@ final class PageController extends Controller
             'bereichs_liste' => $this->bereichsListeMitAnzahlen(),
             'is_admin' => $isAdmin,
             'vorschlaege' => $vorschlaege,
+            'tag_vorschlaege' => $this->tagKonfig->listen(),
             'today' => $today,
             'default_slot' => $defaultSlot,
             'anlass_labels' => self::ANLASS_LABELS,

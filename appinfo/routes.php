@@ -26,6 +26,8 @@ return ['routes'=>[
  ['name'=>'api#list_kalender','url'=>'/api/kalender','verb'=>'GET'],
  ['name'=>'admin#list_bereiche','url'=>'/api/admin/bereiche','verb'=>'GET'],
  ['name'=>'admin#set_bereiche','url'=>'/api/admin/bereiche','verb'=>'POST'],
+ ['name'=>'admin#list_tags','url'=>'/api/admin/tags','verb'=>'GET'],
+ ['name'=>'admin#set_tags','url'=>'/api/admin/tags','verb'=>'POST'],
  ['name'=>'membership_admin#save','url'=>'/admin/mitgliedschaft','verb'=>'POST'],
  ['name'=>'membership_admin#resume','url'=>'/admin/aufbewahrung/wiederaufnahme','verb'=>'POST'],
 ]];
