@@ -156,12 +156,29 @@ solche Daten nicht zur Aufbewahrungsverwaltung. Die ausdrückliche Übertragung
 eines Termins in einen ausgewählten Kalender erteilt ihr keine allgemeine
 Löschberechtigung über diesen Kalender.
 
-Die Aufbewahrung von Gremiendaten braucht einen eigenen zweckbezogenen
-Lebenszyklus. Dieser ist vor der Storefreigabe noch fachlich festzulegen;
-Erhaltung beim Ausscheiden bedeutet keine unbegrenzte Aufbewahrung.
 Die frühere automatische Austrittslöschung lässt sich nicht wieder aufnehmen.
-Ein in einer früheren Entwicklungsfassung registrierter Job bleibt wirkungslos;
-neue Installationen registrieren ihn nicht mehr.
+
+### Gremiendaten-Aufbewahrung einstellen
+
+Unter „Gremiendaten-Aufbewahrung“ im selben Administrationsbereich legen Sie
+fest, wie lange Gremiendaten nach dem Ende der Gremien-Amtszeit aufbewahrt
+werden:
+
+1. **Aufbewahrungsmodus**: „Frist ab Gremiumsende (Standard: ein Jahr)“ oder
+   „Unbegrenzte Speicherung“.
+2. **Gremiumsende**: Datum, an dem die Amtszeit des Gremiums endet. Daraus
+   berechnet die App das Fristende (Gremiumsende plus ein Jahr). Ohne Datum
+   im Modus „Frist“ wird nichts verändert.
+3. **Pseudonymisieren**: Ist der Schalter aktiv (Standard), werden nach
+   Fristablauf automatisch alle persönlichen Referenzen (Mitglieds-UIDs,
+   Absender, Beteiligte, hochladende Personen, Kontaktdaten der Einzelfälle)
+   durch Pseudonyme ersetzt. Fachliche Inhalte der Einträge und Fälle sowie
+   Anhang-Dateinamen bleiben als Gremiumdatensatz erhalten. Ist der Schalter
+   aus, werden die Daten nach Fristablauf gehalten und nichts ersetzt.
+
+Ein täglicher Hintergrundjob prüft die Frist und führt die Pseudonymisierung
+aus. Jeder Lauf wird protokolliert. Die Pseudonymisierung ist idempotent:
+Bereits pseudonymisierte Werte werden nicht erneut verändert.
 
 Die Gremiengruppe steuert weiterhin die fachlichen Zugriffsrechte. Ohne gültige
 Gruppe ist der Fachzugriff gesperrt; technische Administration erhält dadurch

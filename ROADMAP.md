@@ -4,10 +4,12 @@
 
 - Gremiendaten einschließlich laufender Einzelfälle bei Austritt/Wiedereintritt
   erhalten. Der überholte UID-weite Retentionpfad und sein Wiederaufnahmeendpoint
-  bleiben wirkungslos; neue Installationen registrieren keinen täglichen Job.
-- Für app-eigene Gremiendaten eine zweckbezogene Lebenszyklus-, Einschränkungs-
-  und Löschregel mit fachlich freigegebenem Bearbeitungsweg festlegen.
-  Erhalten beim Austritt bedeutet keine unbegrenzte Aufbewahrung.
+  bleiben wirkungslos.
+- Zweckbezogene Gremiendaten-Regel: entschieden und umgesetzt am 03.12.2026
+  (Simon) — admin-konfigurierbar (Frist ab Gremiumsende, Default 1 Jahr;
+  unbegrenzte Speicherung zulässig; automatische Pseudonymisierung nach
+  Fristablauf durch täglichen RetentionJob). Erhalten beim Ausscheiden
+  bedeutet keine unbegrenzte Aufbewahrung.
 - Die bestehende manuelle Gesamtlöschung gegen Gremienownership und verknüpfte
   laufende Fälle prüfen. Daraus entstehen keine erweiterten Löschrechte.
 

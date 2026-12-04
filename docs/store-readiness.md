@@ -35,7 +35,10 @@ freizugebende Delivery-Ereignisse.
   key chmod 600; CSR gespiegelt nach `~/app-certificate-requests/brsprechstundenbuch/`.
   Branch `brsprechstundenbuch-certificate` (Commit 1494ada) mit menschlichem
   DCO-Sign-off (`git commit --amend -s`) nach Filzmann/app-certificate-requests
-  gepusht; PR nextcloud/app-certificate-requests#1541 ist eröffnet (DCO pass).
+  gepusht; PR nextcloud/app-certificate-requests#1541 am 04.12.2026 gemerged
+  (DCO pass). Signiertes Zertifikat `CN=brsprechstundenbuch` (gueltig bis
+  11.03.2037, Nextcloud Code Signing Intermediate Authority) liegt in
+  `~/.nextcloud/certificates/brsprechstundenbuch.crt` (chmod 600).
 - **Gremiendaten-Retention entschieden und umgesetzt (03.12.2026, Simon)**:
   konfigurierbar in den Admin-Einstellungen — Modus „Frist ab Gremiumsende“
   (Standard ein Jahr) oder „unbegrenzte Speicherung“, automatische
@@ -51,8 +54,8 @@ freizugebende Delivery-Ereignisse.
 
 ## Offen vor erstem Store-Release (menschliche Freigaben)
 
-1. Zertifikats-PR mergen lassen (Bot), Zertifikat landet in
-   `~/.nextcloud/certificates/brsprechstundenbuch.crt` (chmod 600).
+1. ~~Zertifikats-PR mergen lassen (Bot)~~ — erledigt 04.12.2026 (#1541 merged,
+   crt lokal vorhanden).
 2. App registrieren: https://apps.nextcloud.com/developer/apps/new (App-ID
    `brsprechstundenbuch`, Zertifikat + ID-Signatur
    `echo -n "brsprechstundenbuch" | openssl dgst -sha512 -sign <key> | base64 -A`).
