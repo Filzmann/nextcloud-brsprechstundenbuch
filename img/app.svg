@@ -1,1 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path fill="currentColor" d="M6 4h20v4H6zM6 12h20v4H6zM6 20h12v4H6z"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <rect width="32" height="32" rx="7" fill="#9b51e0"/>
+  <path fill="#fff" d="M5 8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V8Zm2 3v2h8v-2H7Zm0 4v2h8v-2H7Zm0 4v2h5v-2H7Z"/>
+  <rect x="18" y="18" width="12" height="10" rx="3" fill="#ff6900"/>
+  <text x="24" y="25.2" font-family="sans-serif" font-size="6.5" font-weight="700" fill="#fff" text-anchor="middle">BR</text>
+</svg>

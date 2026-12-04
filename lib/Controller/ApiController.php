@@ -29,6 +29,7 @@ final class ApiController extends Controller
         private SprechstundenService $sprechstunden,
         private AnhangService $anhaenge,
         private KalenderTerminService $kalenderTermine,
+        private \OCA\BrSprechstundenbuch\Service\TagKonfigurationService $tagKonfig,
     )
     {
         parent::__construct(Application::APP_ID, $request);
@@ -266,6 +267,118 @@ final class ApiController extends Controller
         }
     }
 
+    /**
+     * Abschluss einer Sprechstunde: danach sind Inhaltsänderungen gesperrt,
+     * additive Korrekturen bleiben zulässig. Nur Ersteller/Bearbeiter.
+     */
+    #[NoAdminRequired]
+    public function closeSprechstunde(int $id): JSONResponse
+    {
+        $uid = $this->currentUid();
+        if ($uid === null)
+        {
+            return new JSONResponse(['error' => 'Nicht angemeldet.'], Http::STATUS_UNAUTHORIZED);
+        }
+        $date = $this->request->getParam('abgeschlossen_am');
+        if (!is_string($date) || $date === '')
+        {
+            return new JSONResponse(['error' => 'Das Abschlussdatum ist nicht zulässig.'], Http::STATUS_UNPROCESSABLE_ENTITY);
+        }
+        try
+        {
+            $sprechstunde = $this->sprechstunden->closeSprechstunde($uid, $id, $date);
+            return new JSONResponse(['sprechstunde' => $sprechstunde]);
+        }
+        catch (SprechstundenAccessDeniedException $e)
+        {
+            return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_FORBIDDEN);
+        }
+        catch (InvalidArgumentException $e)
+        {
+            return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_UNPROCESSABLE_ENTITY);
+        }
+    }
+
+    /**
+     * Additive Korrektur an einem Eintrag: bewahrt den Originaltext und hängt
+     * die Korrektur mit Akteur und Zeitpunkt nachvollziehbar an.
+     */
+    #[NoAdminRequired]
+    public function appendCorrection(int $id): JSONResponse
+    {
+        $uid = $this->currentUid();
+        if ($uid === null)
+        {
+            return new JSONResponse(['error' => 'Nicht angemeldet.'], Http::STATUS_UNAUTHORIZED);
+        }
+        $text = $this->request->getParam('text');
+        if (!is_string($text))
+        {
+            return new JSONResponse(['error' => 'Die Korrektur ist ungültig oder zu lang.'], Http::STATUS_UNPROCESSABLE_ENTITY);
+        }
+        try
+        {
+            $eintrag = $this->sprechstunden->appendEntryCorrection($uid, $id, $text);
+            return new JSONResponse(['eintrag' => $eintrag]);
+        }
+        catch (SprechstundenAccessDeniedException $e)
+        {
+            return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_FORBIDDEN);
+        }
+        catch (InvalidArgumentException $e)
+        {
+            return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_UNPROCESSABLE_ENTITY);
+        }
+    }
+
+    /** Ordnet einen Eintrag idempotent einer Fallakte zu. */
+    #[NoAdminRequired]
+    public function assignEntryToFall(int $id): JSONResponse
+    {
+        $uid = $this->currentUid();
+        if ($uid === null)
+        {
+            return new JSONResponse(['error' => 'Nicht angemeldet.'], Http::STATUS_UNAUTHORIZED);
+        }
+        $eintragId = $this->request->getParam('eintrag_id');
+        if (!is_numeric($eintragId))
+        {
+            return new JSONResponse(['error' => 'Die Eintrags-ID ist nicht zulässig.'], Http::STATUS_UNPROCESSABLE_ENTITY);
+        }
+        try
+        {
+            $fall = $this->sprechstunden->assignEntryToFall($uid, (int)$eintragId, $id);
+            return new JSONResponse(['fall' => $fall]);
+        }
+        catch (SprechstundenAccessDeniedException $e)
+        {
+            return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_FORBIDDEN);
+        }
+    }
+
+    /** Mit der Fallakte verknüpfte Einträge (lesend). */
+    #[NoAdminRequired]
+    #[NoCSRFRequired]
+    public function listFallEntries(int $id): JSONResponse
+    {
+        $uid = $this->currentUid();
+        if ($uid === null)
+        {
+            return new JSONResponse(['error' => 'Nicht angemeldet.'], Http::STATUS_UNAUTHORIZED);
+        }
+        try
+        {
+            return new JSONResponse([
+                'eintraege' => $this->sprechstunden->listFallEntries($uid, $id),
+                'verlauf' => $this->sprechstunden->listFallVerlauf($uid, $id),
+            ]);
+        }
+        catch (SprechstundenAccessDeniedException $e)
+        {
+            return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_FORBIDDEN);
+        }
+    }
+
     #[NoAdminRequired]
     public function addBearbeiter(int $id): JSONResponse
     {
@@ -441,7 +554,10 @@ final class ApiController extends Controller
         }
         try
         {
-            return new JSONResponse($this->sprechstunden->vorschlaege($uid));
+            $vorschlaege = $this->sprechstunden->vorschlaege($uid);
+            $used = array_merge($vorschlaege['tags'], $this->sprechstunden->listAllFallTags());
+            $vorschlaege['tags'] = $this->tagKonfig->vorschlaege($used);
+            return new JSONResponse($vorschlaege);
         }
         catch (SprechstundenAccessDeniedException $e)
         {

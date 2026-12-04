@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\BrSprechstundenbuch\Privacy;
 
+use DomainException;
 use InvalidArgumentException;
 use OCA\BrSprechstundenbuch\Repository\SprechstundenStore;
 use OCA\FlzDataProtection\PublicApi\V1\PersonalDataEntry;
@@ -28,6 +29,7 @@ final class BrSprechstundenbuchPersonalDataProvider implements PersonalDataProvi
 
     public function __construct(
         private SprechstundenStore $store,
+        private ?BrSprechstundenbuchProcessingMetadataProvider $processingMetadata = null,
     )
     {
     }
@@ -65,9 +67,9 @@ final class BrSprechstundenbuchPersonalDataProvider implements PersonalDataProvi
                 'sprechstunde:' . $spId,
                 'Sprechstunde vom ' . $this->date($row['sprechstunde_date'] ?? ''),
                 'Dokumentation der BR-Sprechstunde (Art. 6 Abs. 1 lit. c DSGVO, BetrVG)',
-                'BR-Sprechstundenbuch-Fachdaten des anfragenden Nutzers',
+                'Gremiendaten mit Erfassungsbezug zum anfragenden Nutzer',
                 ['Alle BR-Mitglieder (lesend)'],
-                'Löschung 1 Jahr nach Ende der BR-Amtszeit des erfassenden Mitglieds (täglicher Retention-Lauf).',
+                $this->retentionPolicy(),
                 'Keine Drittlandübermittlung vorgesehen.',
                 'Es findet keine automatisierte Entscheidung mit rechtlicher oder vergleichbar erheblicher Wirkung statt.',
                 'Freitextfelder der Einträge und Fälle werden wegen möglichen Drittpersonenbezugs nicht ausgegeben.',
@@ -84,6 +86,19 @@ final class BrSprechstundenbuchPersonalDataProvider implements PersonalDataProvi
             );
         }
         return new PersonalDataPage('partial', $items, $restrictions);
+    }
+
+    private function retentionPolicy(): string
+    {
+        $catalog = ($this->processingMetadata ?? new BrSprechstundenbuchProcessingMetadataProvider())->catalog()->toArray();
+        foreach ($catalog['processings'] as $processing)
+        {
+            if ($processing['processing_id'] === 'sprechstundenbuch_eintraege')
+            {
+                return $processing['retention']['duration_or_deadline'];
+            }
+        }
+        throw new DomainException('Die Aufbewahrungsbeschreibung ist nicht verfügbar.');
     }
 
     private function date(mixed $value): string

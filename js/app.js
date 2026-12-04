@@ -68,6 +68,33 @@ if (brsprechRoot) {
     if (typeof dialog.close === 'function') dialog.close()
     else dialog.removeAttribute('open')
   }
+  // Overlay öffnet in der Nähe seines Auslöser-Buttons (position: fixed aus dem Button-Rechteck, klappt bei Bedarf nach oben)
+  const DIALOG_IDS = ['brsprech-bearbeiter-dialog', 'brsprech-fall-dialog', 'brsprech-fall-wahl-dialog', 'brsprech-kalender-dialog', 'brsprech-anhang-dialog', 'brsprech-korrektur-dialog', 'brsprech-bereich-loeschen-dialog']
+  const schliesseAndereDialoge = except => {
+    if (!dialogsHost) return
+    for (const id of DIALOG_IDS) {
+      const d = dialogsHost.querySelector('#' + id)
+      if (d && d !== except && d.open) closeDialog(d)
+    }
+  }
+  const showDialogNear = (dialog, anchor) => {
+    if (!dialog) return
+    schliesseAndereDialoge(dialog)
+    showDialog(dialog)
+    if (!anchor || typeof anchor.getBoundingClientRect !== 'function') return
+    const rect = anchor.getBoundingClientRect()
+    const vw = window.innerWidth || 1024
+    const vh = window.innerHeight || 768
+    const dw = dialog.offsetWidth || 360
+    const dh = dialog.offsetHeight || 240
+    const left = Math.max(8, Math.min(rect.left, vw - dw - 8))
+    let top = rect.bottom + 4
+    if (top + dh > vh - 8) top = Math.max(8, rect.top - dh - 4)
+    dialog.style.position = 'fixed'
+    dialog.style.margin = '0'
+    dialog.style.left = `${Math.round(left)}px`
+    dialog.style.top = `${Math.round(top)}px`
+  }
 
   let bereichLabels = { post: 'Post', tel: 'Telefon', email: 'E-Mail', fax: 'Fax', kopano: 'Kopano', besuch: 'Besuch', todo: 'TODOs' }
   try { bereichLabels = Object.assign(bereichLabels, JSON.parse(brsprechRoot.getAttribute('data-bereich-labels') || '{}')) } catch (error) { /* Attribut ungültig ignorieren */ }
@@ -86,6 +113,14 @@ if (brsprechRoot) {
     return `${l10n.date(d, { day: '2-digit', month: '2-digit', year: 'numeric' })} ${l10n.time(d)}`
   }
   const anhangUrl = id => window.OC.generateUrl(`/apps/brsprechstundenbuch/api/anhaenge/${id}`)
+  // Anhang-Button pro Eintragszeile: Icon allein reicht nicht — die Anzahl (Badge) bzw. das Fehlen
+  // des Badges zeigt, ob bereits Anhänge vorhanden sind oder nur der Upload angeboten wird.
+  const anhangBtnHtml = entry => {
+    const anh = entry && Array.isArray(entry.anhaenge) ? entry.anhaenge : []
+    const n = anh.length
+    const label = n > 0 ? l10n.t('Anhänge: {anzahl} vorhanden', { anzahl: String(n) }) : l10n.t('Anhänge hinzufügen')
+    return `<button type="button" class="brsprech-anhang-btn${n > 0 ? ' brsprech-hat-anhaenge' : ''}" data-entry-id="${esc(entry ? entry.id : 'neu')}" title="${esc(label)}" aria-label="${esc(label)}">${anhangIconSvg}${n > 0 ? `<span class="brsprech-anhang-anzahl">${n}</span>` : ''}<span class="hidden-visually">${esc(label)}</span></button>`
+  }
 
   // Tabs: Sprechstunden / Einzelfälle / Einstellungen (ARIA-Tabellenmuster mit Pfeiltasten)
   const tabs = Array.from(document.querySelectorAll('#brsprech-tabs [role="tab"]'))
@@ -136,30 +171,38 @@ if (brsprechRoot) {
   let detailSp = null
   let detailEntries = []
 
+  const kalenderIconSvg = '<svg class="brsprech-kalender-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M5 1v2H3a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-2V1h-2v2H7V1H5zM3 7h10v6H3V7z"/></svg>'
+  // .icon-attachment existiert in NC 35 nicht — inline SVG (Paperclip), damit das Icon sichtbar ist
+  const anhangIconSvg = '<svg class="brsprech-anhang-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M16.5 6v11.5a4 4 0 0 1-8 0V5a2.5 2.5 0 0 1 5 0v10.5a1 1 0 0 1-2 0V6H10v9.5a2.5 2.5 0 0 0 5 0V5a4 4 0 0 0-8 0v12.5a5.5 5.5 0 0 0 11 0V6h-1.5z"/></svg>'
+  // Close-X als inline SVG: .icon-close malt in NC 35 bei 32px-Buttons das X doppelt (background-repeat)
+  const closeIconSvg = '<svg class="brsprech-close-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg>'
+
   const renderDetail = (sp, entries) => {
     detailSp = sp
     detailEntries = entries
     const canEdit = sp.can_edit === true
     const isErsteller = String(sp.member_uid) === currentUid
     const zeit = [sp.start_time, sp.end_time].filter(v => v !== null && v !== undefined && v !== '').join('–')
+    const abgeschlossen = (sp.status || 'offen') === 'abgeschlossen'
     const meta = [
       l10n.t('Anlass: {anlass}', { anlass: anlassLabel(sp.anlass || 'sonstiges') }),
       zeit ? l10n.t('Uhrzeit: {zeit}', { zeit }) : '',
       sp.vorbereitung ? l10n.t('Vorbereitung') : '',
       sp.nachbereitung ? l10n.t('Nachbereitung') : '',
       l10n.t('Bearbeiter: {bearbeiter}', { bearbeiter: (sp.bearbeiter || []).join(', ') || '—' }),
+      abgeschlossen && sp.abgeschlossen_am ? l10n.t('Abgeschlossen am {datum}', { datum: fmtDatum(sp.abgeschlossen_am) }) : '',
     ].filter(Boolean).join(' · ')
     const rows = entries.map(e => {
       const bet = (Array.isArray(e.beteiligte) ? e.beteiligte : []).map(b => `<span class="brsprech-badge">${esc(b)}</span>`).join(' ')
       const tags = (Array.isArray(e.tags) ? e.tags : []).map(tg => `<span class="brsprech-badge">${esc(tg)}</span>`).join(' ')
-      const anh = (Array.isArray(e.anhaenge) ? e.anhaenge : [])
-      const anhHtml = anh.length
-        ? anh.map(a => `<a class="brsprech-anhang-link" href="${esc(anhangUrl(a.id))}">${esc(a.file_name)}</a> (${esc(l10n.t('{size} KB', { size: String(Math.max(1, Math.round((a.size || 0) / 1024))) }))})`).join('<br>')
-        : '—'
+      const ergaenzungen = (Array.isArray(e.ergaenzungen) ? e.ergaenzungen : []).map(g => `<li>${esc(g.text || '')} <span class="brsprech-ergaenzung-meta">${esc(l10n.t('Korrektur von {autor} am {datum}', { autor: String(g.actor_uid || ''), datum: fmtDatum(String(g.created_at || '').slice(0, 10)) }))}</span></li>`).join('')
+      const ergHtml = ergaenzungen ? `<ul class="brsprech-ergaenzungen">${ergaenzungen}</ul>` : ''
       const pen = canEdit ? `<button type="button" class="brsprech-eintrag-bearbeiten" data-entry-id="${esc(e.id)}" aria-label="${esc(l10n.t('Eintrag bearbeiten'))}" title="${esc(l10n.t('Eintrag bearbeiten'))}"><span class="icon-rename" aria-hidden="true"></span><span class="hidden-visually">${esc(l10n.t('Eintrag bearbeiten'))}</span></button> ` : ''
-      const kalenderIconSvg = '<svg class="brsprech-kalender-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M5 1v2H3a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-2V1h-2v2H7V1H5zM3 7h10v6H3V7z"/></svg>'
-      const kalender = e.termin_start ? `<button type="button" class="brsprech-kalender-btn" data-entry-id="${esc(e.id)}" title="${esc(l10n.t('In Kalender eintragen'))}" aria-label="${esc(l10n.t('In Kalender eintragen'))}">${kalenderIconSvg}<span class="hidden-visually">${esc(l10n.t('In Kalender eintragen'))}</span></button>` : ''
-      return `<tr data-entry-id="${esc(e.id)}"><td>${esc(bereichLabel(e.bereich))}</td><td>${bet || esc(e.absender || '')}</td><td>${esc(e.kurzinhalt || '')}${e.wichtig ? ` <span class="brsprech-badge brsprech-badge-wichtig">${esc(l10n.t('Wichtig'))}</span>` : ''}</td><td>${tags}</td><td>${esc(e.aktion || '')}</td><td>${e.termin_start ? esc(`${fmtTermin(e.termin_start)}–${fmtTermin(e.termin_ende)}`) : '—'}</td><td>${anhHtml}</td><td>${pen}${kalender}</td></tr>`
+      const terminText = e.termin_start ? ` (${fmtTermin(e.termin_start)}–${fmtTermin(e.termin_ende)})` : ''
+      const kalender = `<button type="button" class="brsprech-kalender-btn" data-entry-id="${esc(e.id)}" title="${esc(l10n.t('Termin bearbeiten'))}${esc(terminText)}" aria-label="${esc(l10n.t('Termin bearbeiten'))}${esc(terminText)}">${kalenderIconSvg}<span class="hidden-visually">${esc(l10n.t('Termin bearbeiten'))}</span></button>`
+      const korrektur = `<button type="button" class="brsprech-korrektur-btn" data-entry-id="${esc(e.id)}" title="${esc(l10n.t('Korrektur hinzufügen'))}" aria-label="${esc(l10n.t('Korrektur hinzufügen'))}"><span class="icon-comment" aria-hidden="true"></span><span class="hidden-visually">${esc(l10n.t('Korrektur hinzufügen'))}</span></button> `
+      const fallaufnahme = `<button type="button" class="brsprech-fallaufnahme-btn" data-entry-id="${esc(e.id)}" title="${esc(l10n.t('Fallaufnahme'))}" aria-label="${esc(l10n.t('Fallaufnahme'))}"><span class="icon-folder" aria-hidden="true"></span><span class="hidden-visually">${esc(l10n.t('Fallaufnahme'))}</span></button>`
+      return `<tr data-entry-id="${esc(e.id)}" class="brsprech-zeile"><td>${esc(bereichLabel(e.bereich))}</td><td>${bet || esc(e.absender || '')}</td><td>${esc(e.kurzinhalt || '')}${e.wichtig ? ` <span class="brsprech-badge brsprech-badge-wichtig">${esc(l10n.t('Wichtig'))}</span>` : ''}${ergHtml}</td><td>${tags}</td><td>${esc(e.aktion || '')}</td><td>${kalender}</td><td>${anhangBtnHtml(e)}</td><td>${pen}${korrektur}${fallaufnahme}</td></tr>`
     }).join('')
     const bearbeiterListe = isErsteller && (sp.bearbeiter || []).length
       ? `<ul class="brsprech-bearbeiter-liste">${(sp.bearbeiter || []).map(b => `<li>${esc(b)} <button type="button" class="brsprech-bearbeiter-entfernen" data-uid="${esc(b)}">${esc(l10n.t('Entfernen'))}</button></li>`).join('')}</ul>`
@@ -170,7 +213,7 @@ if (brsprechRoot) {
       <h3>${esc(l10n.t('Sprechstunde {datum} - {mitglied}', { datum: fmtDatum(sp.sprechstunde_date), mitglied: sp.member_uid }))}${isErsteller ? ` <button type="button" class="brsprech-bearbeiter-plus" aria-label="${esc(l10n.t('Mitbearbeiter einladen'))}" title="${esc(l10n.t('Mitbearbeiter einladen'))}">+</button>` : ''}</h3>
       <p class="brsprech-meta">${esc(meta)}</p>
       ${bearbeiterListe}
-      ${canEdit ? `<p class="brsprech-toolbar"><button type="button" class="brsprech-ereignis-plus primary">+ ${esc(l10n.t('Ereignis'))}</button></p>` : ''}
+      ${canEdit ? `<p class="brsprech-toolbar"><button type="button" class="brsprech-ereignis-plus primary">+ ${esc(l10n.t('Ereignis'))}</button>${abgeschlossen ? '' : ` <button type="button" class="brsprech-abschluss-btn">${esc(l10n.t('Sprechstunde abschließen'))}</button>`}</p>` : ''}
       <datalist id="brsprech-aktion-datalist-inline">${AKTION_VORSCHLAEGE.map(a => `<option value="${esc(l10n.t(a))}"></option>`).join('')}</datalist>
       ${entries.length === 0 ? `<p>${esc(l10n.t('Noch keine Einträge in dieser Sprechstunde.'))}</p>` : ''}
       <div class="table-scroll"><table class="brsprech-eintraege-table"><thead><tr><th>${esc(l10n.t('Bereich'))}</th><th>${esc(l10n.t('Beteiligte'))}</th><th>${esc(l10n.t('Inhalt'))}</th><th>${esc(l10n.t('Tags'))}</th><th>${esc(l10n.t('Aktion'))}</th><th>${esc(l10n.t('Termin'))}</th><th>${esc(l10n.t('Anhänge'))}</th><th><span class="hidden-visually">${esc(l10n.t('Aktionen'))}</span></th></tr></thead><tbody>${rows}</tbody></table></div>
@@ -239,12 +282,31 @@ if (brsprechRoot) {
     ['uebergeben_an', 'Übergeben an', 'text', 255],
   ]
 
+  // Sektionen des Einzelfall-Formulars: Felder werden sinnvoll auf der Seite verteilt (Grid, Textareas volle Breite)
+  const FALL_SECTIONS = [
+    ['Einzelfall', ['thema']],
+    ['Kontakt', ['kontakt_name', 'kontakt_tel', 'kontakt_email', 'betriebszugehoerigkeit', 'buero']],
+    ['Einsatz', ['einsaetze', 'einsatzbegleitung']],
+    ['Verlauf und Notizen', ['notiz', 'information', 'bisherige_massnahmen', 'massnahmen', 'bookmarks']],
+    ['Weitergabe', ['weiterleiten_an', 'uebergeben_an']],
+  ]
+  // Gefüllte Felder werden als Text mit kleinem Edit-Icon gezeigt (versehentliche Änderungen vermeiden);
+  // erst der Klick auf das Icon schaltet das Feld editierbar. Leere Felder sind sofort editierbar.
+  const fallFieldHtml = name => {
+    const def = FALL_FIELDS.find(([n]) => n === name)
+    if (!def) return ''
+    const [, label, type, max] = def
+    const breit = type === 'textarea' ? ' brsprech-breit' : ''
+    const control = type === 'textarea'
+      ? `<textarea name="${esc(name)}" rows="3" maxlength="${max}"></textarea>`
+      : `<input type="${type}" name="${esc(name)}" maxlength="${max}">`
+    return `<label class="brsprech-fall-feld${breit}"><span class="brsprech-fall-label">${esc(l10n.t(label))}</span><span class="brsprech-fall-lesen" hidden><span class="brsprech-fall-wert"></span><button type="button" class="brsprech-fall-feld-edit icon-rename" data-field="${esc(name)}" title="${esc(l10n.t('Feld bearbeiten'))}" aria-label="${esc(l10n.t('Feld bearbeiten'))}"><span class="hidden-visually">${esc(l10n.t('Feld bearbeiten'))}</span></button></span>${control}</label>`
+  }
   const buildDialogs = () => {
     if (dialogsBuilt || !dialogsHost) return
     dialogsBuilt = true
-    const fallFieldsHtml = FALL_FIELDS.map(([name, label, type, max]) => type === 'textarea'
-      ? `<label>${esc(l10n.t(label))}<textarea name="${esc(name)}" rows="2" maxlength="${max}"></textarea></label>`
-      : `<label>${esc(l10n.t(label))}<input type="${type}" name="${esc(name)}" maxlength="${max}"></label>`).join('')
+    const fallSectionsHtml = FALL_SECTIONS.map(([titel, felder]) =>
+      `<section class="brsprech-fall-sec"><h4>${esc(l10n.t(titel))}</h4><div class="brsprech-fall-grid">${felder.map(fallFieldHtml).join('')}</div></section>`).join('')
     dialogsHost.innerHTML = `
     <dialog id="brsprech-bearbeiter-dialog" aria-labelledby="brsprech-bearbeiter-title">
       <form id="brsprech-bearbeiter-form" class="brsprech-bearbeiter-form" data-sp-id="">
@@ -255,13 +317,29 @@ if (brsprechRoot) {
         <button type="button" id="brsprech-bearbeiter-abbrechen">${esc(l10n.t('Abbrechen'))}</button></p>
       </form>
     </dialog>
-    <dialog id="brsprech-fall-dialog" aria-labelledby="brsprech-fall-title">
+    <dialog id="brsprech-fall-dialog" aria-labelledby="brsprech-fall-title" class="brsprech-fall-dialog">
       <form id="brsprech-fall-create">
-        <h3 id="brsprech-fall-title">${esc(l10n.t('+ Einzelfall anlegen'))}</h3>
-        <label>${esc(l10n.t('Sprechstunde'))}<select name="sprechstunden_id" id="brsprech-fall-sp" required></select></label>
-        <label>${esc(l10n.t('Verknüpfter Eintrag'))}<select name="eintrag_id" id="brsprech-fall-eintrag"><option value="">${esc(l10n.t('Kein Eintrag'))}</option></select></label>
-        ${fallFieldsHtml}
-        <p><button type="submit" class="primary">${esc(l10n.t('Fall speichern'))}</button>
+        <div class="brsprech-overlay-kopf">
+          <h3 id="brsprech-fall-title">${esc(l10n.t('+ Einzelfall anlegen'))}</h3>
+          <button type="button" id="brsprech-fall-close" class="brsprech-overlay-close" title="${esc(l10n.t('Schließen'))}" aria-label="${esc(l10n.t('Schließen'))}">${closeIconSvg}<span class="hidden-visually">${esc(l10n.t('Schließen'))}</span></button>
+        </div>
+        <input type="hidden" id="brsprech-fall-id" value="">
+        <section class="brsprech-fall-sec">
+          <h4>${esc(l10n.t('Verknüpfung'))}</h4>
+          <div class="brsprech-fall-grid">
+            <label>${esc(l10n.t('Sprechstunde'))}<select name="sprechstunden_id" id="brsprech-fall-sp" required></select></label>
+            <label>${esc(l10n.t('Verknüpfter Eintrag'))}<select name="eintrag_id" id="brsprech-fall-eintrag"><option value="">${esc(l10n.t('Kein Eintrag'))}</option></select></label>
+          </div>
+        </section>
+        ${fallSectionsHtml}
+        <section class="brsprech-fall-sec"><h4>${esc(l10n.t('Tags'))}</h4>${badgeInputHtml('brsprech-fall-tags', 'tags')}</section>
+        <section class="brsprech-fall-sec brsprech-fall-verlauf-sec">
+          <h4>${esc(l10n.t('Verknüpfte Sprechstundenbucheinträge'))}</h4>
+          <p class="brsprech-hinweis">${esc(l10n.t('Textinhalte aller verknüpften und ehemals verknüpften Einträge — chronologisch mit Datum.'))}</p>
+          <ul id="brsprech-fall-verlauf" class="brsprech-fall-verlauf"></ul>
+        </section>
+        <p class="brsprech-fall-aktionen"><button type="button" id="brsprech-fall-save">${esc(l10n.t('Speichern'))}</button>
+        <button type="submit" class="primary" id="brsprech-fall-submit">${esc(l10n.t('Fall speichern'))}</button>
         <button type="button" id="brsprech-fall-abbrechen">${esc(l10n.t('Abbrechen'))}</button></p>
       </form>
     </dialog>
@@ -300,9 +378,46 @@ if (brsprechRoot) {
         <p><button type="submit" class="primary">${esc(l10n.t('Bereich löschen'))}</button>
         <button type="button" id="brsprech-bereich-loeschen-abbrechen">${esc(l10n.t('Abbrechen'))}</button></p>
       </form>
+    </dialog>
+    <dialog id="brsprech-anhang-dialog" aria-labelledby="brsprech-anhang-title" class="brsprech-overlay-dialog">
+      <div class="brsprech-overlay-kopf">
+        <h3 id="brsprech-anhang-title">${esc(l10n.t('Anhänge'))}</h3>
+        <button type="button" id="brsprech-anhang-abbrechen" class="brsprech-overlay-close" title="${esc(l10n.t('Schließen'))}" aria-label="${esc(l10n.t('Schließen'))}">${closeIconSvg}<span class="hidden-visually">${esc(l10n.t('Schließen'))}</span></button>
+      </div>
+      <ul class="brsprech-anhang-liste" id="brsprech-anhang-liste"></ul>
+      <div class="brsprech-dropzone" tabindex="0" role="button" aria-label="${esc(l10n.t('Dateien hierher ziehen oder klicken zum Auswählen'))}">
+        <span class="icon-upload" aria-hidden="true"></span>
+        <span>${esc(l10n.t('Dateien hierher ziehen oder klicken zum Auswählen'))}</span>
+        <input type="file" id="brsprech-anhang-dateien" class="brsprech-anhang-dateien" multiple hidden>
+      </div>
+    </dialog>
+    <dialog id="brsprech-korrektur-dialog" aria-labelledby="brsprech-korrektur-title" class="brsprech-overlay-dialog">
+      <form id="brsprech-korrektur-form">
+        <h3 id="brsprech-korrektur-title">${esc(l10n.t('Korrektur hinzufügen'))}</h3>
+        <input type="hidden" id="brsprech-korrektur-entry-id" value="">
+        <label for="brsprech-korrektur-text">${esc(l10n.t('Korrektur hinzufügen'))}</label>
+        <textarea id="brsprech-korrektur-text" rows="3" maxlength="2000" required></textarea>
+        <p><button type="submit" class="primary">${esc(l10n.t('Speichern'))}</button>
+        <button type="button" id="brsprech-korrektur-abbrechen">${esc(l10n.t('Abbrechen'))}</button></p>
+      </form>
+    </dialog>
+    <dialog id="brsprech-fall-wahl-dialog" aria-labelledby="brsprech-fall-wahl-title" class="brsprech-overlay-dialog">
+      <div class="brsprech-overlay-kopf">
+        <h3 id="brsprech-fall-wahl-title">${esc(l10n.t('Fallaufnahme'))}</h3>
+        <button type="button" id="brsprech-fall-wahl-abbrechen" class="brsprech-overlay-close" title="${esc(l10n.t('Schließen'))}" aria-label="${esc(l10n.t('Schließen'))}">${closeIconSvg}<span class="hidden-visually">${esc(l10n.t('Schließen'))}</span></button>
+      </div>
+      <label for="brsprech-fall-suche">${esc(l10n.t('Bestehenden Einzelfall zuordnen'))}</label>
+      <div class="brsprech-fall-suche-wrap">
+        <input type="text" id="brsprech-fall-suche" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="brsprech-fall-suggest" placeholder="${esc(l10n.t('Einzelfall suchen …'))}" aria-label="${esc(l10n.t('Einzelfall suchen …'))}">
+        <ul class="brsprech-fall-suggest" id="brsprech-fall-suggest" role="listbox" hidden></ul>
+      </div>
+      <p class="brsprech-fall-wahl-fuss"><button type="button" id="brsprech-fall-neu-btn" class="primary">+ ${esc(l10n.t('Neuer Einzelfall'))}</button></p>
     </dialog>`
     wireDialogs()
     wireLoeschDialog()
+    wireAnhangOverlay()
+    wireKorrekturDialog()
+    wireFallWahl()
   }
 
   // Badge-Eingabefelder (Beteiligte / Tags): Badges im Eingabefeld, Vorschläge aus bekannten Werten
@@ -342,27 +457,34 @@ if (brsprechRoot) {
       if (input) input.value = ''
       if (suggest) suggest.hidden = true
     }
+    // Vorschläge als klickbare Badges; beim Klick/Fokus ins Feld alle, beim Tippen gefiltert
+    const renderSuggest = query => {
+      if (!suggest) return
+      const q = String(query || '').trim().toLowerCase()
+      const matches = (suggestions || []).filter(s => s.toLowerCase().includes(q) && !values.includes(s)).slice(0, 20)
+      suggest.innerHTML = ''
+      matches.forEach(match => {
+        const li = document.createElement('li')
+        const btn = document.createElement('button')
+        btn.type = 'button'
+        btn.className = 'brsprech-badge brsprech-badge-vorschlag'
+        btn.textContent = match
+        btn.addEventListener('click', () => add(match))
+        li.appendChild(btn)
+        suggest.appendChild(li)
+      })
+      suggest.hidden = matches.length === 0
+    }
     if (input) {
+      input.addEventListener('focus', () => renderSuggest(''))
+      input.addEventListener('click', () => renderSuggest(input.value))
       input.addEventListener('keydown', event => {
         if (event.key === 'Enter' || event.key === ',') { event.preventDefault(); add(input.value) }
         else if (event.key === 'Backspace' && input.value === '' && values.length > 0) { values.pop(); render() }
+        else if (event.key === 'Escape' && suggest) { suggest.hidden = true }
       })
-      input.addEventListener('input', () => {
-        if (!suggest) return
-        const query = input.value.trim().toLowerCase()
-        const matches = (suggestions || []).filter(s => s.toLowerCase().includes(query) && !values.includes(s)).slice(0, 8)
-        suggest.innerHTML = ''
-        matches.forEach(match => {
-          const li = document.createElement('li')
-          const btn = document.createElement('button')
-          btn.type = 'button'
-          btn.textContent = match
-          btn.addEventListener('click', () => add(match))
-          li.appendChild(btn)
-          suggest.appendChild(li)
-        })
-        suggest.hidden = matches.length === 0
-      })
+      input.addEventListener('input', () => renderSuggest(input.value))
+      input.addEventListener('blur', () => { window.setTimeout(() => { if (suggest) suggest.hidden = true }, 150) })
     }
     return { add, values: () => values.slice(), clear: () => { values.length = 0; render() } }
   }
@@ -386,12 +508,24 @@ if (brsprechRoot) {
     } catch (error) { /* Select bleibt mit leerer Option nutzbar */ }
   }
 
-  const openFallDialog = async preset => {
+  // Fall-Formular: preset.fall gesetzt = bestehender Fall (bearbeiten; Eintrag wurde beim Klick bereits direkt verknüpft,
+  // sein Text steht mit Datum im chronologischen Verlauf), sonst neuer Fall.
+  const oeffneFallFormular = async preset => {
     buildDialogs()
+    preset = preset || {}
     const dialog = dialogsHost.querySelector('#brsprech-fall-dialog')
+    const form = dialogsHost.querySelector('#brsprech-fall-create')
     const spSelect = dialogsHost.querySelector('#brsprech-fall-sp')
     const eintragSelect = dialogsHost.querySelector('#brsprech-fall-eintrag')
-    const notiz = dialogsHost.querySelector('[name="notiz"]')
+    const fallIdInput = dialogsHost.querySelector('#brsprech-fall-id')
+    const titleEl = dialogsHost.querySelector('#brsprech-fall-title')
+    const submitBtn = dialogsHost.querySelector('#brsprech-fall-submit')
+    const saveBtn = dialogsHost.querySelector('#brsprech-fall-save')
+    const fall = preset.fall || null
+    if (fallIdInput) fallIdInput.value = fall ? String(fall.id) : ''
+    if (saveBtn) saveBtn.hidden = !fall
+    if (titleEl) titleEl.textContent = fall ? l10n.t('Einzelfall bearbeiten') : l10n.t('+ Einzelfall anlegen')
+    if (submitBtn) submitBtn.textContent = fall ? l10n.t('Fall aktualisieren') : l10n.t('Fall speichern')
     if (spSelect) {
       try {
         const result = await getJson('/apps/brsprechstundenbuch/api/sprechstunden')
@@ -404,12 +538,165 @@ if (brsprechRoot) {
           spSelect.appendChild(option)
         })
       } catch (error) { /* Select bleibt leer */ }
-      if (preset && preset.spId) spSelect.value = preset.spId
+      spSelect.disabled = !!fall
+      if (fall && fall.sprechstunden_id) spSelect.value = String(fall.sprechstunden_id)
+      else if (preset.spId) spSelect.value = String(preset.spId)
       await loadFallEintraege(spSelect.value)
     }
-    if (eintragSelect && preset) eintragSelect.value = preset.entryId || ''
-    if (notiz && preset && preset.notiz) notiz.value = preset.notiz
-    showDialog(dialog)
+    if (eintragSelect) eintragSelect.value = preset.entryId || ''
+    FALL_FIELDS.forEach(([name]) => {
+      const el = form ? form.querySelector(`[name="${name}"]`) : null
+      if (!el) return
+      if (fall) el.value = fall[name] !== undefined && fall[name] !== null ? String(fall[name]) : ''
+      else if (preset[name] !== undefined) el.value = preset[name]
+    })
+    // Feld-Modi: gefüllt -> read-only Text mit Edit-Icon, leer -> direkt editierbar
+    FALL_FIELDS.forEach(([name]) => {
+      const el = form ? form.querySelector(`[name="${name}"]`) : null
+      const feld = el && typeof el.closest === 'function' ? el.closest('.brsprech-fall-feld') : null
+      const lesen = feld ? feld.querySelector('.brsprech-fall-lesen') : null
+      const wert = feld ? feld.querySelector('.brsprech-fall-wert') : null
+      if (!el || !feld || !lesen || !wert) return
+      const filled = String(el.value || '').trim() !== ''
+      wert.textContent = String(el.value || '')
+      lesen.hidden = !filled
+      el.hidden = filled
+    })
+    if (fallTagInput) {
+      fallTagInput.clear()
+      const tags = fall && Array.isArray(fall.tags) ? fall.tags : (Array.isArray(preset.tags) ? preset.tags : [])
+      tags.forEach(t => fallTagInput.add(t))
+    }
+    renderFallVerlauf(fall && Array.isArray(fall.eintrag_verlauf) ? fall.eintrag_verlauf : [])
+    showDialogNear(dialog, preset.anchor || null)
+  }
+
+  // Chronologischer Verlauf aller verknüpften und ehemals verknüpften Sprechstundenbucheinträge (read-only)
+  const renderFallVerlauf = verlauf => {
+    const ul = dialogsHost ? dialogsHost.querySelector('#brsprech-fall-verlauf') : null
+    if (!ul) return
+    const items = (Array.isArray(verlauf) ? verlauf : []).slice().sort((a, b) =>
+      String(a.datum || '').localeCompare(String(b.datum || '')) || String(a.verknuepft_am || '').localeCompare(String(b.verknuepft_am || '')))
+    ul.innerHTML = items.length
+      ? items.map(v => {
+          const meta = [v.bereich, v.aktion].filter(x => x !== undefined && x !== null && x !== '').join(' · ')
+          const removedTag = v.removed ? ` <span class="brsprech-verlauf-removed-tag">(${esc(l10n.t('ehemals verknüpft'))})</span>` : ''
+          return `<li class="${v.removed ? 'brsprech-verlauf-removed' : ''}"><strong>${esc(fmtDatum(v.datum || ''))}</strong>${meta ? ' · ' + esc(meta) : ''} — ${esc(v.kurzinhalt || '')}${removedTag}</li>`
+        }).join('')
+      : `<li class="brsprech-fall-leer">${esc(l10n.t('Noch keine Einträge verknüpft.'))}</li>`
+  }
+
+  // Wahl-Overlay der Fallaufnahme: bestehenden Fall per Suche-Dropdown zuordnen ODER neuen Einzelfall anlegen
+  let fallWahlCtx = null
+  // Tag-Badgefeld des Fall-Formulars (Vorschläge aus der Fall-Tagliste)
+  let fallTagInput = null
+  let fallWahlFaelle = []
+  const fallLabel = fall => `${fall.thema || fall.kontakt_name || ('#' + fall.id)} — ${fall.kontakt_name || ''} (${fmtDatum(fall.sprechstunde_date || '')})`.trim()
+  const FALL_VOLLTEXT_FELDER = ['thema', 'notiz', 'kontakt_name', 'kontakt_tel', 'kontakt_email', 'betriebszugehoerigkeit', 'einsaetze', 'buero', 'einsatzbegleitung', 'information', 'bisherige_massnahmen', 'bookmarks', 'massnahmen', 'weiterleiten_an', 'uebergeben_an']
+  const fallVolltext = f => FALL_VOLLTEXT_FELDER.map(k => f[k]).filter(v => v !== undefined && v !== null && v !== '').join(' ').toLowerCase()
+  // Suchreihenfolge: erst Name (kontakt_name), dann Tag, dann Volltext
+  const fallSuchScore = (f, q) => {
+    if (!q) return 0
+    if ((f.kontakt_name || '').toLowerCase().includes(q)) return 0
+    if ((Array.isArray(f.tags) ? f.tags : []).some(t => String(t).toLowerCase().includes(q))) return 1
+    if (fallVolltext(f).includes(q)) return 2
+    return -1
+  }
+  // Direkte Verknüpfung: Klick auf einen bestehenden Fall im Sprechstundenbuch verknüpft den Eintrag sofort serverseitig
+  const fallDirektVerknuepfen = async fall => {
+    if (!fallWahlCtx || !fallWahlCtx.entryId) return fall
+    const res = await postJson(`/apps/brsprechstundenbuch/api/faelle/${fall.id}/eintraege`, { eintrag_id: Number(fallWahlCtx.entryId) })
+    if (res.ok && res.body && res.body.fall) return res.body.fall
+    return fall
+  }
+  // Neuer Einzelfall: Klick legt den Fall direkt an (Eintrag verknüpft, Text landet im chronologischen Verlauf)
+  const fallDirektAnlegen = async thema => {
+    const ctx = fallWahlCtx || {}
+    if (ctx.entryId && ctx.spId) {
+      const res = await postJson(`/apps/brsprechstundenbuch/api/sprechstunden/${ctx.spId}/faelle`, { eintrag_id: Number(ctx.entryId), thema: thema || '' })
+      if (res.ok && res.body && res.body.fall) return res.body.fall
+      brsprechSetStatus((res.body && res.body.error) || l10n.t('Einzelfall konnte nicht gespeichert werden.'))
+    }
+    return null
+  }
+  const renderFallVorschlaege = query => {
+    const suggest = dialogsHost ? dialogsHost.querySelector('#brsprech-fall-suggest') : null
+    const suche = dialogsHost ? dialogsHost.querySelector('#brsprech-fall-suche') : null
+    if (!suggest) return
+    const raw = String(query || '').trim()
+    const q = raw.toLowerCase()
+    const matches = fallWahlFaelle
+      .map(f => ({ f, s: fallSuchScore(f, q) }))
+      .filter(x => x.s >= 0)
+      .sort((a, b) => a.s - b.s || fallLabel(a.f).localeCompare(fallLabel(b.f)))
+      .slice(0, 6)
+      .map(x => x.f)
+    const neuLabel = raw ? l10n.t('Neuer Einzelfall „{query}“ anlegen', { query: raw }) : l10n.t('Neuer Einzelfall anlegen')
+    const items = matches.map(f => `<li role="option"><button type="button" data-fall-id="${esc(f.id)}">${esc(fallLabel(f))}</button></li>`).join('')
+    const leer = (!matches.length && !q) ? `<li class="brsprech-fall-leer">${esc(l10n.t('Keine Einzelfälle vorhanden.'))}</li>` : ''
+    suggest.innerHTML = items + leer + `<li role="option" class="brsprech-fall-neu-item"><button type="button" data-fall-neu="1">+ ${esc(neuLabel)}</button></li>`
+    suggest.hidden = false
+    if (suche) suche.setAttribute('aria-expanded', 'true')
+    suggest.querySelectorAll('button[data-fall-id]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const fall = fallWahlFaelle.find(f => String(f.id) === String(btn.getAttribute('data-fall-id')))
+        closeDialog(dialogsHost.querySelector('#brsprech-fall-wahl-dialog'))
+        if (!fall) return
+        const fresh = await fallDirektVerknuepfen(fall)
+        oeffneFallFormular({ spId: fallWahlCtx ? fallWahlCtx.spId : (detailSp ? detailSp.id : null), entryId: fallWahlCtx ? fallWahlCtx.entryId : '', fall: fresh, anchor: dialogsHost.querySelector('#brsprech-fall-wahl-dialog') })
+      })
+    })
+    const neuVorschlag = suggest.querySelector('button[data-fall-neu]')
+    if (neuVorschlag) neuVorschlag.addEventListener('click', async () => {
+      closeDialog(dialogsHost.querySelector('#brsprech-fall-wahl-dialog'))
+      const created = await fallDirektAnlegen(raw)
+      oeffneFallFormular({ spId: fallWahlCtx ? fallWahlCtx.spId : (detailSp ? detailSp.id : null), entryId: fallWahlCtx ? fallWahlCtx.entryId : '', thema: raw, fall: created, anchor: dialogsHost.querySelector('#brsprech-fall-wahl-dialog') })
+    })
+  }
+  const openFallWahl = async (ctx, anchor) => {
+    buildDialogs()
+    fallWahlCtx = ctx || {}
+    const suche = dialogsHost.querySelector('#brsprech-fall-suche')
+    if (suche) suche.value = ''
+    try {
+      const result = await getJson('/apps/brsprechstundenbuch/api/faelle')
+      fallWahlFaelle = result.ok && result.body && Array.isArray(result.body.faelle) ? result.body.faelle : []
+    } catch (error) { fallWahlFaelle = [] }
+    renderFallVorschlaege('')
+    showDialogNear(dialogsHost.querySelector('#brsprech-fall-wahl-dialog'), anchor)
+    if (suche && typeof suche.focus === 'function') suche.focus()
+  }
+  const wireFallWahl = () => {
+    const dialog = dialogsHost ? dialogsHost.querySelector('#brsprech-fall-wahl-dialog') : null
+    const suche = dialogsHost ? dialogsHost.querySelector('#brsprech-fall-suche') : null
+    const neuBtn = dialogsHost ? dialogsHost.querySelector('#brsprech-fall-neu-btn') : null
+    if (!dialog) return
+    dialogsHost.querySelector('#brsprech-fall-wahl-abbrechen').addEventListener('click', () => closeDialog(dialog))
+    if (suche) {
+      suche.addEventListener('input', () => renderFallVorschlaege(suche.value))
+      suche.addEventListener('focus', () => renderFallVorschlaege(suche.value))
+      suche.addEventListener('keydown', event => {
+        const suggest = dialogsHost.querySelector('#brsprech-fall-suggest')
+        if (!suggest || suggest.hidden) return
+        const buttons = Array.from(suggest.querySelectorAll('button'))
+        if (!buttons.length) return
+        let idx = buttons.findIndex(b => b.classList.contains('active'))
+        if (event.key === 'ArrowDown') { event.preventDefault(); idx = (idx + 1) % buttons.length }
+        else if (event.key === 'ArrowUp') { event.preventDefault(); idx = idx <= 0 ? buttons.length - 1 : idx - 1 }
+        else if (event.key === 'Enter') { event.preventDefault(); buttons[idx >= 0 ? idx : 0].click(); return }
+        else if (event.key === 'Escape') { suggest.hidden = true; suche.setAttribute('aria-expanded', 'false'); return }
+        else return
+        buttons.forEach(b => b.classList.remove('active'))
+        buttons[idx].classList.add('active')
+        if (typeof buttons[idx].focus === 'function') buttons[idx].focus()
+      })
+    }
+    if (neuBtn) neuBtn.addEventListener('click', async () => {
+      closeDialog(dialog)
+      const raw = suche ? String(suche.value || '').trim() : ''
+      const created = await fallDirektAnlegen(raw)
+      oeffneFallFormular({ spId: fallWahlCtx ? fallWahlCtx.spId : (detailSp ? detailSp.id : null), entryId: fallWahlCtx ? fallWahlCtx.entryId : '', thema: raw, fall: created, anchor: dialog })
+    })
   }
 
   const updateKalenderFarbpunkt = () => {
@@ -491,22 +778,109 @@ if (brsprechRoot) {
     const fallSpSelect = dialogsHost.querySelector('#brsprech-fall-sp')
     if (fallForm) {
       dialogsHost.querySelector('#brsprech-fall-abbrechen').addEventListener('click', () => closeDialog(fallDialog))
+      const fallClose = dialogsHost.querySelector('#brsprech-fall-close')
+      if (fallClose) fallClose.addEventListener('click', () => closeDialog(fallDialog))
+      dialogsHost.querySelectorAll('#brsprech-fall-create .brsprech-fall-feld-edit').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const feld = typeof btn.closest === 'function' ? btn.closest('.brsprech-fall-feld') : null
+          if (!feld) return
+          const name = btn.getAttribute('data-field')
+          const el = name ? feld.querySelector(`[name="${name}"]`) : null
+          const lesen = feld.querySelector('.brsprech-fall-lesen')
+          if (lesen) lesen.hidden = true
+          if (el) { el.hidden = false; if (typeof el.focus === 'function') el.focus() }
+        })
+      })
+      // Payload aller Fall-Felder (unabhängig vom Read-only-/Sichtbarkeitszustand der Inputs)
+      const fallPayload = () => {
+        const payload = {}
+        FALL_FIELDS.forEach(([name]) => {
+          const el = fallForm.querySelector(`[name="${name}"]`)
+          payload[name] = el ? el.value : ''
+        })
+        payload.tags = fallTagInput ? fallTagInput.values() : []
+        return payload
+      }
+      // Feld nach dem Speichern wieder read-only anzeigen (gefüllt) bzw. editierbar lassen (leer)
+      const sperreFallFeld = (name, wert) => {
+        const el = fallForm.querySelector(`[name="${name}"]`)
+        const feld = el && typeof el.closest === 'function' ? el.closest('.brsprech-fall-feld') : null
+        if (!feld) return
+        const lesen = feld.querySelector('.brsprech-fall-lesen')
+        const wertEl = feld.querySelector('.brsprech-fall-wert')
+        const filled = String(wert || '').trim() !== ''
+        if (wertEl) wertEl.textContent = String(wert || '')
+        if (lesen) lesen.hidden = !filled
+        if (el) el.hidden = filled
+      }
+      // Bestehenden Fall serverseitig speichern (PUT), Felder danach wieder sperren; Formular bleibt offen
+      const speicherFallFelder = async () => {
+        const fallId = (dialogsHost.querySelector('#brsprech-fall-id') || { value: '' }).value
+        if (!fallId) return null
+        const res = await putJson(`/apps/brsprechstundenbuch/api/faelle/${fallId}`, fallPayload())
+        if (!res.ok) {
+          brsprechSetStatus((res.body && res.body.error) || l10n.t('Einzelfall konnte nicht gespeichert werden.'))
+          return null
+        }
+        const fall = res.body && res.body.fall ? res.body.fall : null
+        FALL_FIELDS.forEach(([name]) => {
+          const el = fallForm.querySelector(`[name="${name}"]`)
+          sperreFallFeld(name, el ? el.value : '')
+        })
+        if (fall && Array.isArray(fall.eintrag_verlauf)) renderFallVerlauf(fall.eintrag_verlauf)
+        brsprechSetStatus(l10n.t('Einzelfall gespeichert.'))
+        return fall
+      }
+      // Blur-Save: Verlässt ein entsperrtes Feld mit geändertem Wert, wird gespeichert
+      FALL_FIELDS.forEach(([name]) => {
+        const el = fallForm.querySelector(`[name="${name}"]`)
+        if (!el) return
+        el.addEventListener('blur', async () => {
+          const fallId = (dialogsHost.querySelector('#brsprech-fall-id') || { value: '' }).value
+          if (!fallId) return
+          const feld = typeof el.closest === 'function' ? el.closest('.brsprech-fall-feld') : null
+          const wertEl = feld ? feld.querySelector('.brsprech-fall-wert') : null
+          if (wertEl && String(el.value || '') === String(wertEl.textContent || '')) return
+          await speicherFallFelder()
+        })
+      })
+      // Zusätzlicher Speichern-Button: alle Felder speichern, ohne das Formular zu schließen
+      const fallSaveBtn = dialogsHost.querySelector('#brsprech-fall-save')
+      if (fallSaveBtn) fallSaveBtn.addEventListener('click', async () => { await speicherFallFelder() })
+      // Tag-Badgefeld des Fall-Formulars (Vorschläge: Fall-Tagliste + verwendete Fall-Tags)
+      fallTagInput = setupBadgeInput(dialogsHost.querySelector('#brsprech-fall-tags'), vorschlaege.tags || [])
       if (fallSpSelect) {
         fallSpSelect.addEventListener('change', () => { loadFallEintraege(fallSpSelect.value) })
       }
       fallForm.addEventListener('submit', async event => {
         event.preventDefault()
-        const field = name => {
-          const el = fallForm.querySelector(`[name="${name}"]`)
-          return el ? el.value : ''
-        }
         const eintragSelect = dialogsHost.querySelector('#brsprech-fall-eintrag')
         const eintragRaw = eintragSelect && eintragSelect.value ? eintragSelect.value : ''
-        const payload = { eintrag_id: eintragRaw === '' ? null : Number(eintragRaw) }
-        FALL_FIELDS.forEach(([name]) => { payload[name] = field(name) })
-        const spId = fallSpSelect ? fallSpSelect.value : ''
+        const eintragId = eintragRaw === '' ? null : Number(eintragRaw)
+        const payload = fallPayload()
+        const fallId = (dialogsHost.querySelector('#brsprech-fall-id') || { value: '' }).value
         try {
-          const result = await postJson(`/apps/brsprechstundenbuch/api/sprechstunden/${spId}/faelle`, payload)
+          if (fallId) {
+            // bestehender Fall: Felder aktualisieren, dann Eintrag zuordnen (idempotent)
+            const upd = await putJson(`/apps/brsprechstundenbuch/api/faelle/${fallId}`, payload)
+            if (!upd.ok) {
+              brsprechSetStatus(upd.body.error || l10n.t('Einzelfall konnte nicht gespeichert werden.'))
+              return
+            }
+            if (eintragId) {
+              const assign = await postJson(`/apps/brsprechstundenbuch/api/faelle/${fallId}/eintraege`, { eintrag_id: eintragId })
+              if (!assign.ok) {
+                brsprechSetStatus(assign.body.error || l10n.t('Eintrag konnte nicht zugeordnet werden.'))
+                return
+              }
+              brsprechSetStatus(l10n.t('Eintrag wurde dem Einzelfall zugeordnet.'))
+            }
+            if (detailSp) { window.location.href = `${appBase}?oeffnen=${detailSp.id}`; return }
+            window.location.reload()
+            return
+          }
+          const spId = fallSpSelect ? fallSpSelect.value : ''
+          const result = await postJson(`/apps/brsprechstundenbuch/api/sprechstunden/${spId}/faelle`, { ...payload, eintrag_id: eintragId })
           if (result.ok) { window.location.reload(); return }
           brsprechSetStatus(result.body.error || l10n.t('Einzelfall konnte nicht gespeichert werden.'))
         } catch (error) {
@@ -539,7 +913,20 @@ if (brsprechRoot) {
           description: dialogsHost.querySelector('#brsprech-kalender-description').value,
           calendar_uri: dialogsHost.querySelector('#brsprech-kalender-auswahl').value || '',
         }
+        if (kalenderNewRowCb) {
+          const cb = kalenderNewRowCb
+          kalenderNewRowCb = null
+          closeDialog(kalenderDialog)
+          cb(startIso, endeIso)
+          return
+        }
         try {
+          const terminSave = await putJson(`/apps/brsprechstundenbuch/api/eintraege/${entryId}`, { termin_start: startIso, termin_ende: endeIso })
+          if (!terminSave.ok) {
+            closeDialog(kalenderDialog)
+            brsprechSetStatus(terminSave.body.error || l10n.t('Termin konnte nicht gespeichert werden.'))
+            return
+          }
           const result = await postJson(`/apps/brsprechstundenbuch/api/eintraege/${entryId}/kalendertermin`, payload)
           closeDialog(kalenderDialog)
           if (result.ok) { window.location.reload(); return }
@@ -555,6 +942,12 @@ if (brsprechRoot) {
   // ---- Inline-Edit einer Eintrags-Zeile direkt in der Ereignistabelle ----
   // entry === null bedeutet: neue Zeile (Speichern legt den Eintrag per POST an)
   let inlineEditId = null
+  // Kontext der aktuell offenen Edit-Zeile (Upload aus dem Anhang-Overlay bei noch nicht gespeicherter neuer Zeile)
+  let aktiverEdit = null
+  // Callback der neuen (noch nicht gespeicherten) Edit-Zeile: Overlay trägt nur den Termin lokal ein
+  let kalenderNewRowCb = null
+  // Inline-Edit: eine einzige Zeile pro Eintrag — Edit-Felder in den vorhandenen Spalten,
+  // Anhänge/Upload laufen nur noch über das Anhang-Overlay am Anhang-Button.
   const editZeilenHtml = entry => {
     const id = entry ? entry.id : 'neu'
     const betId = `brsprech-edit-beteiligte-${id}`
@@ -562,75 +955,44 @@ if (brsprechRoot) {
     return `
       <td><select class="brsprech-edit-bereich" aria-label="${esc(l10n.t('Bereich'))}">${aktiveBereiche.map(b => `<option value="${esc(b)}">${esc(bereichLabel(b))}</option>`).join('')}</select></td>
       <td>${badgeInputHtml(betId, 'beteiligte')}</td>
-      <td><textarea class="brsprech-edit-kurzinhalt" rows="2" maxlength="2000" aria-label="${esc(l10n.t('Inhalt'))}"></textarea><br><label><input type="checkbox" class="brsprech-edit-wichtig"> ${esc(l10n.t('Wichtig'))}</label> <button type="button" class="brsprech-edit-zu-fallaufnahme" title="${esc(l10n.t('Als Fallaufnahme öffnen'))}" aria-label="${esc(l10n.t('Als Fallaufnahme öffnen'))}">&rarr; ${esc(l10n.t('Fallaufnahme'))}</button></td>
+      <td><div class="brsprech-edit-inhalt"><textarea class="brsprech-edit-kurzinhalt" rows="1" maxlength="2000" aria-label="${esc(l10n.t('Inhalt'))}"></textarea><label><input type="checkbox" class="brsprech-edit-wichtig"> ${esc(l10n.t('Wichtig'))}</label><button type="button" class="brsprech-edit-zu-fallaufnahme" title="${esc(l10n.t('Als Fallaufnahme öffnen'))}" aria-label="${esc(l10n.t('Als Fallaufnahme öffnen'))}">&rarr; ${esc(l10n.t('Fallaufnahme'))}</button></div></td>
       <td>${badgeInputHtml(tagId, 'tags')}</td>
       <td><input type="text" class="brsprech-edit-aktion" maxlength="255" list="brsprech-aktion-datalist-inline" autocomplete="off" aria-label="${esc(l10n.t('Aktion'))}"></td>
-      <td><div class="brsprech-edit-termin"><label>${esc(l10n.t('Datum'))}<input type="date" class="brsprech-edit-termin-datum"></label><label>${esc(l10n.t('Beginn'))}<input type="time" class="brsprech-edit-termin-start"></label><label>${esc(l10n.t('Ende'))}<input type="time" class="brsprech-edit-termin-ende"></label></div></td>
-      <td><ul class="brsprech-edit-anhaenge"></ul><label>${esc(l10n.t('Dateien auswählen'))}<input type="file" class="brsprech-edit-dateien" multiple></label></td>
+      <td><button type="button" class="brsprech-kalender-btn" data-entry-id="${esc(id)}" title="${esc(l10n.t('Termin bearbeiten'))}" aria-label="${esc(l10n.t('Termin bearbeiten'))}">${kalenderIconSvg}<span class="hidden-visually">${esc(l10n.t('Termin bearbeiten'))}</span></button></td>
+      <td>${anhangBtnHtml(entry)}</td>
       <td><button type="button" class="brsprech-edit-save icon-checkmark" title="${esc(l10n.t('Änderung speichern'))}" aria-label="${esc(l10n.t('Änderung speichern'))}"><span class="hidden-visually">${esc(l10n.t('Änderung speichern'))}</span></button>
       <button type="button" class="brsprech-edit-cancel icon-close" title="${esc(l10n.t('Abbrechen'))}" aria-label="${esc(l10n.t('Abbrechen'))}"><span class="hidden-visually">${esc(l10n.t('Abbrechen'))}</span></button></td>`
   }
 
   const verdrahteEditZeile = (tr, entry) => {
+    const q = sel => tr.querySelector(sel)
     const id = entry ? entry.id : 'neu'
     const betId = `brsprech-edit-beteiligte-${id}`
     const tagId = `brsprech-edit-tags-${id}`
-    const anh = entry && Array.isArray(entry.anhaenge) ? entry.anhaenge : []
-    const anhHtml = anh.length
-      ? anh.map(a => `<li><a class="brsprech-anhang-link" href="${esc(anhangUrl(a.id))}">${esc(a.file_name)}</a> (${esc(l10n.t('{size} KB', { size: String(Math.max(1, Math.round((a.size || 0) / 1024))) }))}) <button type="button" class="brsprech-edit-anhang-loeschen" data-anhang-id="${esc(a.id)}" title="${esc(l10n.t('Anhang entfernen'))}" aria-label="${esc(l10n.t('Anhang entfernen'))}">${esc(l10n.t('Anhang entfernen'))}</button></li>`).join('')
-      : `<li>${esc(l10n.t('Keine Anhänge vorhanden.'))}</li>`
-    const bereichSelect = tr.querySelector('.brsprech-edit-bereich')
+    const bereichSelect = q('.brsprech-edit-bereich')
     if (bereichSelect) bereichSelect.value = (entry && entry.bereich) || (aktiveBereiche[0] || '')
-    const kurzInput = tr.querySelector('.brsprech-edit-kurzinhalt')
+    const kurzInput = q('.brsprech-edit-kurzinhalt')
     if (kurzInput) kurzInput.value = (entry && entry.kurzinhalt) || ''
-    const aktionInput = tr.querySelector('.brsprech-edit-aktion')
+    const aktionInput = q('.brsprech-edit-aktion')
     if (aktionInput) aktionInput.value = (entry && entry.aktion) || ''
-    const wichtigInput = tr.querySelector('.brsprech-edit-wichtig')
+    const wichtigInput = q('.brsprech-edit-wichtig')
     if (wichtigInput) wichtigInput.checked = !!(entry && entry.wichtig)
-    const tDatum = tr.querySelector('.brsprech-edit-termin-datum')
-    if (tDatum) tDatum.value = entry && entry.termin_start ? isoToLocalDatum(entry.termin_start) : ''
-    const tStart = tr.querySelector('.brsprech-edit-termin-start')
-    if (tStart) tStart.value = entry && entry.termin_start ? isoToLocalZeit(entry.termin_start) : ''
-    const tEnde = tr.querySelector('.brsprech-edit-termin-ende')
-    if (tEnde) tEnde.value = entry && entry.termin_ende ? isoToLocalZeit(entry.termin_ende) : ''
-    const betInput = setupBadgeInput(tr.querySelector('#' + betId), vorschlaege.beteiligte || [])
-    const tagInput = setupBadgeInput(tr.querySelector('#' + tagId), vorschlaege.tags || [])
+    // Termin wird nur über das Kalender-Overlay gesetzt (neue Zeile: lokal bis zum Autosave)
+    let terminOverride = null
+    const betInput = setupBadgeInput(q('#' + betId), vorschlaege.beteiligte || [])
+    const tagInput = setupBadgeInput(q('#' + tagId), vorschlaege.tags || [])
     ;(entry && Array.isArray(entry.beteiligte) ? entry.beteiligte : []).forEach(v => betInput.add(v))
     ;(entry && Array.isArray(entry.tags) ? entry.tags : []).forEach(v => tagInput.add(v))
-    const anhList = tr.querySelector('.brsprech-edit-anhaenge')
-    if (anhList) {
-      anhList.innerHTML = anhHtml
-      if (entry) {
-        anhList.querySelectorAll('.brsprech-edit-anhang-loeschen').forEach(button => {
-          button.addEventListener('click', async () => {
-            const anhangId = button.getAttribute('data-anhang-id')
-            try {
-              const response = await fetch(window.OC.generateUrl(`/apps/brsprechstundenbuch/api/anhaenge/${anhangId}`), {
-                method: 'DELETE',
-                headers: { 'requesttoken': window.OC.requestToken },
-              })
-              if (response.ok) {
-                const current = detailEntries.find(e => String(e.id) === String(entry.id))
-                if (current) current.anhaenge = (Array.isArray(current.anhaenge) ? current.anhaenge : []).filter(a => String(a.id) !== String(anhangId))
-                starteInlineEdit(entry.id)
-                return
-              }
-              const body = await response.json().catch(() => ({}))
-              brsprechSetStatus(body.error || l10n.t('Dokument konnte nicht entfernt werden.'))
-            } catch (error) {
-              brsprechSetStatus(l10n.t('Dokument konnte nicht entfernt werden.'))
-            }
-          })
-        })
-      }
-    }
-    const fallBtn = tr.querySelector('.brsprech-edit-zu-fallaufnahme')
+    // Anhang-Button der Edit-Zeile: Overlay mit Anhänge-Liste + Dropzone (Upload mehrerer Dateien)
+    const anhBtn = q('.brsprech-anhang-btn')
+    if (anhBtn) anhBtn.addEventListener('click', () => openAnhangOverlay(entry, anhBtn))
+    const fallBtn = q('.brsprech-edit-zu-fallaufnahme')
     if (fallBtn) fallBtn.addEventListener('click', () => {
-      const kurz = tr.querySelector('.brsprech-edit-kurzinhalt')
-      openFallDialog({ spId: detailSp.id, entryId: entry ? String(entry.id) : '', notiz: kurz ? kurz.value : '' })
+      const kurz = q('.brsprech-edit-kurzinhalt')
+      openFallWahl({ spId: detailSp ? detailSp.id : null, entryId: entry ? String(entry.id) : '', kurzinhalt: kurz ? kurz.value : '' }, fallBtn)
     })
-    const val = sel => { const el = tr.querySelector(sel); return el ? el.value : '' }
-    const chk = sel => { const el = tr.querySelector(sel); return el ? !!el.checked : false }
+    const val = sel => { const el = q(sel); return el ? el.value : '' }
+    const chk = sel => { const el = q(sel); return el ? !!el.checked : false }
     const payloadBauen = () => ({
       bereich: val('.brsprech-edit-bereich'),
       beteiligte: betInput.values(),
@@ -638,23 +1000,9 @@ if (brsprechRoot) {
       aktion: val('.brsprech-edit-aktion'),
       tags: tagInput.values(),
       wichtig: chk('.brsprech-edit-wichtig'),
-      termin_start: datumZeitToIso(val('.brsprech-edit-termin-datum'), val('.brsprech-edit-termin-start')),
-      termin_ende: datumZeitToIso(val('.brsprech-edit-termin-datum'), val('.brsprech-edit-termin-ende')),
+      termin_start: entry ? (entry.termin_start || '') : (terminOverride ? terminOverride.start : ''),
+      termin_ende: entry ? (entry.termin_ende || '') : (terminOverride ? terminOverride.ende : ''),
     })
-    const dateienHochladen = async savedId => {
-      const fileInput = tr.querySelector('.brsprech-edit-dateien')
-      if (!savedId || !fileInput || !fileInput.files || fileInput.files.length === 0) return true
-      for (const file of Array.from(fileInput.files)) {
-        const formData = new FormData()
-        formData.append('file', file)
-        const upload = await sendForm(`/apps/brsprechstundenbuch/api/eintraege/${savedId}/anhaenge`, formData)
-        if (!upload.ok) {
-          brsprechSetStatus(upload.body.error || l10n.t('Dokument konnte nicht hochgeladen werden.'))
-          return false
-        }
-      }
-      return true
-    }
     // Autosave für neue Zeilen: Sobald ein Feld der Zeile Inhalt hat, wird (debounced) gespeichert
     let autoSavedId = null
     let autoSaveTimer = null
@@ -663,9 +1011,7 @@ if (brsprechRoot) {
       if (val('.brsprech-edit-aktion').trim() !== '') return true
       if (betInput.values().length > 0 || tagInput.values().length > 0) return true
       if (chk('.brsprech-edit-wichtig')) return true
-      if (val('.brsprech-edit-termin-datum') !== '' || val('.brsprech-edit-termin-start') !== '' || val('.brsprech-edit-termin-ende') !== '') return true
-      const fileInput = tr.querySelector('.brsprech-edit-dateien')
-      if (fileInput && fileInput.files && fileInput.files.length > 0) return true
+      if (terminOverride) return true
       if (val('.brsprech-edit-bereich') !== (aktiveBereiche[0] || '')) return true
       return false
     }
@@ -688,7 +1034,6 @@ if (brsprechRoot) {
         }
         const local = detailEntries.find(e => String(e.id) === String(autoSavedId))
         if (local) Object.assign(local, payload)
-        if (!(await dateienHochladen(autoSavedId))) return
         tr.classList.add('brsprech-autosaved')
         brsprechSetStatus(l10n.t('Eintrag gespeichert.'))
       } catch (error) {
@@ -699,13 +1044,22 @@ if (brsprechRoot) {
       if (autoSaveTimer) window.clearTimeout(autoSaveTimer)
       autoSaveTimer = window.setTimeout(autosave, 700)
     }
+    // Kontext der offenen Edit-Zeile: Uploads aus dem Anhang-Overlay einer noch nicht gespeicherten
+    // neuen Zeile lösen zuerst den Autosave aus und laden dann auf die serverseitige ID hoch.
+    aktiverEdit = { entry, autosave, getId: () => (entry ? entry.id : autoSavedId) }
     if (!entry) {
-      // Event-Delegation auf der Zeile: input/change/keydown bubbeln (auch von Badge-Feldern und Datei-Input)
       tr.addEventListener('input', scheduleAutosave)
       tr.addEventListener('change', scheduleAutosave)
       tr.addEventListener('keydown', scheduleAutosave)
     }
-    const saveBtn = tr.querySelector('.brsprech-edit-save')
+    const kalBtn = q('.brsprech-kalender-btn')
+    if (kalBtn) kalBtn.addEventListener('click', () => {
+      openKalenderOverlay(entry ? String(entry.id) : '', entry, entry ? null : (start, ende) => {
+        terminOverride = { start, ende }
+        scheduleAutosave()
+      }, kalBtn)
+    })
+    const saveBtn = q('.brsprech-edit-save')
     if (saveBtn) saveBtn.addEventListener('click', async () => {
       if (!entry && !hatInhalt()) {
         brsprechSetStatus(l10n.t('Zeile ist leer — nichts zu speichern.'))
@@ -721,17 +1075,17 @@ if (brsprechRoot) {
           brsprechSetStatus(result.body.error || l10n.t('Eintrag konnte nicht gespeichert werden.'))
           return
         }
-        const savedId = effectiveId || (result.body.eintrag ? result.body.eintrag.id : null)
-        if (!entry && savedId) autoSavedId = savedId
-        if (!(await dateienHochladen(savedId))) return
+        if (!entry && result.body.eintrag) autoSavedId = result.body.eintrag.id
+        aktiverEdit = null
         inlineEditId = null
         window.location.href = `${appBase}?oeffnen=${detailSp.id}`
       } catch (error) {
         brsprechSetStatus(l10n.t('Eintrag konnte nicht gespeichert werden.'))
       }
     })
-    const cancelBtn = tr.querySelector('.brsprech-edit-cancel')
+    const cancelBtn = q('.brsprech-edit-cancel')
     if (cancelBtn) cancelBtn.addEventListener('click', () => {
+      aktiverEdit = null
       inlineEditId = null
       renderDetail(detailSp, detailEntries)
     })
@@ -745,11 +1099,12 @@ if (brsprechRoot) {
     inlineEditId = entry.id
     const tr = detailHost.querySelector(`tr[data-entry-id="${esc(entry.id)}"]`)
     if (!tr) { inlineEditId = null; return }
+    tr.classList.add('brsprech-edit-zeile')
     tr.innerHTML = editZeilenHtml(entry)
     verdrahteEditZeile(tr, entry)
   }
 
-  // +Ereignis: hängt eine neue leere Zeile im Edit-Modus an die Ereignistabelle an
+  // +Ereignis: hängt eine neue leere einzeilige Edit-Zeile an die Ereignistabelle an
   const starteNeueZeile = () => {
     if (!detailHost || !detailSp) return
     if (inlineEditId !== null) renderDetail(detailSp, detailEntries)
@@ -758,11 +1113,195 @@ if (brsprechRoot) {
     if (!tbody) { inlineEditId = null; return }
     const tr = document.createElement('tr')
     tr.setAttribute('data-entry-id', 'neu')
+    tr.classList.add('brsprech-edit-zeile')
     tbody.appendChild(tr)
     tr.innerHTML = editZeilenHtml(null)
     verdrahteEditZeile(tr, null)
   }
 
+  // Kalender-Overlay (Nextcloud-Calendar-Optik) für einen Eintrag oder eine neue Edit-Zeile
+  const openKalenderOverlay = async (entryId, entry, newRowCb, anchor) => {
+    buildDialogs()
+    kalenderNewRowCb = newRowCb || null
+    const entryIdInput = dialogsHost.querySelector('#brsprech-kalender-entry-id')
+    if (entryIdInput) entryIdInput.value = entryId || ''
+    dialogsHost.querySelector('#brsprech-kalender-summary').value = entry && entry.kurzinhalt ? entry.kurzinhalt : ''
+    dialogsHost.querySelector('#brsprech-kalender-datum').value = entry && entry.termin_start ? isoToLocalDatum(entry.termin_start) : ''
+    dialogsHost.querySelector('#brsprech-kalender-beginn').value = entry && entry.termin_start ? isoToLocalZeit(entry.termin_start) : ''
+    dialogsHost.querySelector('#brsprech-kalender-ende-datum').value = entry && entry.termin_ende ? isoToLocalDatum(entry.termin_ende) : (entry && entry.termin_start ? isoToLocalDatum(entry.termin_start) : '')
+    dialogsHost.querySelector('#brsprech-kalender-ende').value = entry && entry.termin_ende ? isoToLocalZeit(entry.termin_ende) : ''
+    dialogsHost.querySelector('#brsprech-kalender-description').value = ''
+    await ladeKalenderAuswahl()
+    showDialogNear(dialogsHost.querySelector('#brsprech-kalender-dialog'), anchor)
+  }
+
+  // ---- Anhang-Overlay: Liste vorhandener Anhänge + Dropzone für Mehrfach-Upload (Drag'n'Drop) ----
+  let anhangCtx = null
+  const anhangCtxEntry = () => {
+    if (!anhangCtx) return null
+    if (anhangCtx.entry) return anhangCtx.entry
+    const id = aktiverEdit ? aktiverEdit.getId() : null
+    return id ? detailEntries.find(e => String(e.id) === String(id)) || null : null
+  }
+  const anhangListeRendern = () => {
+    const liste = dialogsHost ? dialogsHost.querySelector('#brsprech-anhang-liste') : null
+    if (!liste || !anhangCtx) return
+    const entry = anhangCtxEntry()
+    const anh = entry && Array.isArray(entry.anhaenge) ? entry.anhaenge : []
+    const canDelete = !!(detailSp && detailSp.can_edit === true && entry)
+    liste.innerHTML = anh.length
+      ? anh.map(a => `<li><a class="brsprech-anhang-link" href="${esc(anhangUrl(a.id))}">${esc(a.file_name)}</a> (${esc(l10n.t('{size} KB', { size: String(Math.max(1, Math.round((a.size || 0) / 1024))) }))})${canDelete ? ` <button type="button" class="brsprech-anhang-loeschen" data-anhang-id="${esc(a.id)}" title="${esc(l10n.t('Anhang entfernen'))}" aria-label="${esc(l10n.t('Anhang entfernen'))}">${esc(l10n.t('Anhang entfernen'))}</button>` : ''}</li>`).join('')
+      : `<li>${esc(l10n.t('Keine Anhänge vorhanden.'))}</li>`
+    liste.querySelectorAll('.brsprech-anhang-loeschen').forEach(button => {
+      button.addEventListener('click', async () => {
+        const anhangId = button.getAttribute('data-anhang-id')
+        try {
+          const response = await fetch(window.OC.generateUrl(`/apps/brsprechstundenbuch/api/anhaenge/${anhangId}`), {
+            method: 'DELETE',
+            headers: { 'requesttoken': window.OC.requestToken },
+          })
+          if (response.ok) {
+            const entry = anhangCtxEntry()
+            if (entry) entry.anhaenge = (Array.isArray(entry.anhaenge) ? entry.anhaenge : []).filter(a => String(a.id) !== String(anhangId))
+            anhangListeRendern()
+            anhangIconAktualisieren()
+            return
+          }
+          const body = await response.json().catch(() => ({}))
+          brsprechSetStatus(body.error || l10n.t('Dokument konnte nicht entfernt werden.'))
+        } catch (error) {
+          brsprechSetStatus(l10n.t('Dokument konnte nicht entfernt werden.'))
+        }
+      })
+    })
+  }
+  // Icon-Zustand der Zeile: Badge + Klasse zeigen, ob Anhänge vorhanden sind oder nur Upload angeboten wird
+  const anhangIconAktualisieren = () => {
+    if (!anhangCtx || !anhangCtx.anchor) return
+    const entry = anhangCtxEntry()
+    const anh = entry && Array.isArray(entry.anhaenge) ? entry.anhaenge : []
+    const btn = anhangCtx.anchor
+    const n = anh.length
+    if (n > 0) {
+      btn.classList.add('brsprech-hat-anhaenge')
+      let badge = btn.querySelector('.brsprech-anhang-anzahl')
+      if (!badge) {
+        badge = document.createElement('span')
+        badge.className = 'brsprech-anhang-anzahl'
+        btn.appendChild(badge)
+      }
+      badge.textContent = String(n)
+      const label = l10n.t('Anhänge: {anzahl} vorhanden', { anzahl: String(n) })
+      btn.setAttribute('title', label)
+      btn.setAttribute('aria-label', label)
+    } else {
+      btn.classList.remove('brsprech-hat-anhaenge')
+      const badge = btn.querySelector('.brsprech-anhang-anzahl')
+      if (badge) badge.remove()
+      const label = l10n.t('Anhänge hinzufügen')
+      btn.setAttribute('title', label)
+      btn.setAttribute('aria-label', label)
+    }
+  }
+  const dateienVerarbeiten = async files => {
+    if (!anhangCtx || !files || files.length === 0) return
+    let entry = anhangCtxEntry()
+    if (!entry && aktiverEdit) {
+      // Neue, noch nicht gespeicherte Zeile: erst Autosave (legt den Eintrag an), dann Upload
+      await aktiverEdit.autosave()
+      entry = anhangCtxEntry()
+    }
+    if (!entry) {
+      brsprechSetStatus(l10n.t('Eintrag konnte nicht gespeichert werden.'))
+      return
+    }
+    let hochgeladen = 0
+    for (const file of Array.from(files)) {
+      const formData = new FormData()
+      formData.append('file', file)
+      const upload = await sendForm(`/apps/brsprechstundenbuch/api/eintraege/${entry.id}/anhaenge`, formData)
+      if (!upload.ok) {
+        brsprechSetStatus(upload.body.error || l10n.t('Dokument konnte nicht hochgeladen werden.'))
+        continue
+      }
+      if (upload.body && upload.body.anhang) {
+        if (Array.isArray(entry.anhaenge)) entry.anhaenge.push(upload.body.anhang)
+        else entry.anhaenge = [upload.body.anhang]
+      }
+      hochgeladen++
+    }
+    if (hochgeladen > 0) {
+      anhangListeRendern()
+      anhangIconAktualisieren()
+      brsprechSetStatus(l10n.t('Anhang wurde hochgeladen.'))
+    }
+  }
+  const openAnhangOverlay = (entry, anchor) => {
+    buildDialogs()
+    anhangCtx = { entry: entry || null, anchor: anchor || null }
+    anhangListeRendern()
+    // Ohne Schreibrecht (z. B. nach Abschluss): Anhänge nur ansehen, kein Upload/Löschen anbieten
+    const dropzone = dialogsHost.querySelector('.brsprech-dropzone')
+    if (dropzone) dropzone.hidden = !(detailSp && detailSp.can_edit === true)
+    showDialogNear(dialogsHost.querySelector('#brsprech-anhang-dialog'), anchor)
+  }
+  const wireAnhangOverlay = () => {
+    const dialog = dialogsHost ? dialogsHost.querySelector('#brsprech-anhang-dialog') : null
+    const dropzone = dialogsHost ? dialogsHost.querySelector('.brsprech-dropzone') : null
+    const dateien = dialogsHost ? dialogsHost.querySelector('#brsprech-anhang-dateien') : null
+    if (!dialog || !dropzone || !dateien) return
+    dialogsHost.querySelector('#brsprech-anhang-abbrechen').addEventListener('click', () => closeDialog(dialog))
+    dropzone.addEventListener('click', () => dateien.click())
+    dropzone.addEventListener('keydown', event => {
+      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); dateien.click() }
+    })
+    dropzone.addEventListener('dragover', event => { event.preventDefault(); dropzone.classList.add('brsprech-dragover') })
+    dropzone.addEventListener('dragleave', event => { event.preventDefault(); dropzone.classList.remove('brsprech-dragover') })
+    dropzone.addEventListener('drop', event => {
+      event.preventDefault()
+      dropzone.classList.remove('brsprech-dragover')
+      dateienVerarbeiten(event.dataTransfer ? event.dataTransfer.files : null)
+    })
+    dateien.addEventListener('change', () => {
+      dateienVerarbeiten(dateien.files)
+      dateien.value = ''
+    })
+  }
+
+  // ---- Korrektur-Overlay (append-only, auch nach Abschluss der Sprechstunde) ----
+  const openKorrekturOverlay = (entryId, anchor) => {
+    buildDialogs()
+    const input = dialogsHost.querySelector('#brsprech-korrektur-entry-id')
+    if (input) input.value = entryId || ''
+    const text = dialogsHost.querySelector('#brsprech-korrektur-text')
+    if (text) text.value = ''
+    showDialogNear(dialogsHost.querySelector('#brsprech-korrektur-dialog'), anchor)
+  }
+  const wireKorrekturDialog = () => {
+    const dialog = dialogsHost ? dialogsHost.querySelector('#brsprech-korrektur-dialog') : null
+    const form = dialogsHost ? dialogsHost.querySelector('#brsprech-korrektur-form') : null
+    if (!dialog || !form) return
+    dialogsHost.querySelector('#brsprech-korrektur-abbrechen').addEventListener('click', () => closeDialog(dialog))
+    form.addEventListener('submit', async event => {
+      event.preventDefault()
+      const entryId = dialogsHost.querySelector('#brsprech-korrektur-entry-id').value
+      const text = dialogsHost.querySelector('#brsprech-korrektur-text').value
+      try {
+        const result = await postJson(`/apps/brsprechstundenbuch/api/eintraege/${entryId}/korrektur`, { text })
+        closeDialog(dialog)
+        if (result.ok) {
+          if (detailSp) { window.location.href = `${appBase}?oeffnen=${detailSp.id}`; return }
+          brsprechSetStatus(l10n.t('Korrektur wurde angehängt.'))
+          return
+        }
+        brsprechSetStatus(result.body.error || l10n.t('Korrektur konnte nicht gespeichert werden.'))
+      } catch (error) {
+        brsprechSetStatus(l10n.t('Korrektur konnte nicht gespeichert werden.'))
+      }
+    })
+  }
+
+  // ---- Fall-Verknüpfungs-Overlay: Eintrag einem bestehenden Einzelfall zuordnen ----
   // ---- Handler in der Detailansicht ----
   const wireDetail = () => {
     if (!detailHost) return
@@ -811,18 +1350,53 @@ if (brsprechRoot) {
       })
     })
     detailHost.querySelectorAll('.brsprech-kalender-btn').forEach(button => {
-      button.addEventListener('click', async () => {
-        buildDialogs()
+      button.addEventListener('click', () => {
         const entry = detailEntries.find(e => String(e.id) === String(button.getAttribute('data-entry-id')))
-        dialogsHost.querySelector('#brsprech-kalender-entry-id').value = button.getAttribute('data-entry-id') || ''
-        dialogsHost.querySelector('#brsprech-kalender-summary').value = entry && entry.kurzinhalt ? entry.kurzinhalt : ''
-        dialogsHost.querySelector('#brsprech-kalender-datum').value = entry && entry.termin_start ? isoToLocalDatum(entry.termin_start) : ''
-        dialogsHost.querySelector('#brsprech-kalender-beginn').value = entry && entry.termin_start ? isoToLocalZeit(entry.termin_start) : ''
-        dialogsHost.querySelector('#brsprech-kalender-ende-datum').value = entry && entry.termin_ende ? isoToLocalDatum(entry.termin_ende) : (entry && entry.termin_start ? isoToLocalDatum(entry.termin_start) : '')
-        dialogsHost.querySelector('#brsprech-kalender-ende').value = entry && entry.termin_ende ? isoToLocalZeit(entry.termin_ende) : ''
-        dialogsHost.querySelector('#brsprech-kalender-description').value = ''
-        await ladeKalenderAuswahl()
-        showDialog(dialogsHost.querySelector('#brsprech-kalender-dialog'))
+        openKalenderOverlay(button.getAttribute('data-entry-id') || '', entry, null, button)
+      })
+    })
+    detailHost.querySelectorAll('.brsprech-anhang-btn').forEach(button => {
+      button.addEventListener('click', () => {
+        const entry = detailEntries.find(e => String(e.id) === String(button.getAttribute('data-entry-id')))
+        openAnhangOverlay(entry, button)
+      })
+    })
+    detailHost.querySelectorAll('.brsprech-korrektur-btn').forEach(button => {
+      button.addEventListener('click', () => {
+        openKorrekturOverlay(button.getAttribute('data-entry-id') || '', button)
+      })
+    })
+    detailHost.querySelectorAll('.brsprech-fallaufnahme-btn').forEach(button => {
+      button.addEventListener('click', () => {
+        const entry = detailEntries.find(e => String(e.id) === String(button.getAttribute('data-entry-id')))
+        openFallWahl({ spId, entryId: button.getAttribute('data-entry-id') || '', kurzinhalt: entry ? (entry.kurzinhalt || '') : '' }, button)
+      })
+    })
+    detailHost.querySelectorAll('.brsprech-abschluss-btn').forEach(button => {
+      const label = button.textContent
+      button.addEventListener('click', async () => {
+        if (!spId) return
+        if (button.dataset.armed !== '1') {
+          button.dataset.armed = '1'
+          button.textContent = l10n.t('Wirklich abschließen?')
+          window.setTimeout(() => { button.dataset.armed = '0'; button.textContent = label }, 5000)
+          return
+        }
+        button.dataset.armed = '0'
+        button.textContent = label
+        const heute = new Date()
+        const abgeschlossenAm = `${heute.getFullYear()}-${pad2(heute.getMonth() + 1)}-${pad2(heute.getDate())}`
+        try {
+          const result = await postJson(`/apps/brsprechstundenbuch/api/sprechstunden/${spId}/abschluss`, { abgeschlossen_am: abgeschlossenAm })
+          if (result.ok) {
+            brsprechSetStatus(l10n.t('Sprechstunde wurde abgeschlossen.'))
+            window.location.href = `${appBase}?oeffnen=${spId}`
+            return
+          }
+          brsprechSetStatus(result.body.error || l10n.t('Sprechstunde konnte nicht abgeschlossen werden.'))
+        } catch (error) {
+          brsprechSetStatus(l10n.t('Sprechstunde konnte nicht abgeschlossen werden.'))
+        }
       })
     })
     detailHost.querySelectorAll('.brsprech-loeschen').forEach(button => {
@@ -850,7 +1424,7 @@ if (brsprechRoot) {
 
   // ---- Statische Bereiche: Fall-Neuer-Button, Fall-Status, Einstellungen ----
   const fallNeuButton = document.getElementById('brsprech-fall-neu')
-  if (fallNeuButton) fallNeuButton.addEventListener('click', () => { openFallDialog({}) })
+  if (fallNeuButton) fallNeuButton.addEventListener('click', () => { oeffneFallFormular({}) })
 
   document.querySelectorAll('.brsprech-fall-status').forEach(select => {
     select.addEventListener('change', async () => {
@@ -1024,4 +1598,29 @@ if (brsprechRoot) {
       }
     })
   }
+
+  // ---- Einstellungen: gemeinsamer Tag-Pool (Vorschläge erscheinen als Badges in allen Tagfeldern) ----
+  let tagPoolCfg = []
+  try { tagPoolCfg = JSON.parse(brsprechRoot.getAttribute('data-tag-pool') || '[]') } catch (error) { /* Attribut ungültig ignorieren */ }
+  const tagsStatusEl = document.getElementById('brsprech-tags-status')
+  const mkTagEditor = (hostId, werte) => {
+    const host = document.getElementById(hostId)
+    if (!host) return null
+    host.innerHTML = badgeInputHtml(hostId + '-feld', 'tags')
+    const editor = setupBadgeInput(host.querySelector('.brsprech-badge-input'), [])
+    ;(Array.isArray(werte) ? werte : []).forEach(v => editor.add(v))
+    return editor
+  }
+  const poolTagEditor = mkTagEditor('brsprech-tags-pool', tagPoolCfg)
+  const tagsSpeichernBtn = document.getElementById('brsprech-tags-speichern')
+  if (tagsSpeichernBtn) tagsSpeichernBtn.addEventListener('click', async () => {
+    const tags = poolTagEditor ? poolTagEditor.values() : []
+    try {
+      const result = await postJson('/apps/brsprechstundenbuch/api/admin/tags', { tags })
+      if (result.ok) { window.location.href = appBase; return }
+      if (tagsStatusEl) tagsStatusEl.textContent = (result.body && result.body.error) || l10n.t('Tag-Pool konnte nicht gespeichert werden.')
+    } catch (error) {
+      if (tagsStatusEl) tagsStatusEl.textContent = l10n.t('Tag-Pool konnte nicht gespeichert werden.')
+    }
+  })
 }

@@ -1,0 +1,4 @@
+id	kategorie	zielgruppe	datei	beschreibung	synthetische_daten
+hauptansicht	hauptansicht	nutzer	screenshots/hauptansicht.png	Sprechstundenübersicht mit zwei synthetischen Demo-Terminen (Datum, Anlass, BR-Mitglied, Bearbeiter, Einträge, Öffnen) und „Ich habe jetzt Sprechstunde“	ja
+bedienung	bedienung	nutzer	screenshots/bedienung.png	Detailansicht einer synthetischen Demo-Sprechstunde mit zwei Demo-Einträgen (Bereich, Beteiligte, Inhalt, Tags, Aktion, Kalender-Icon, Anhang), Bearbeiter-Verwaltung und Lösch-Button	ja
+admin	admin	admin	screenshots/admin.png	Native Adminseite „Gremiengruppe“ mit konfigurierter Demo-Gruppe, Hinweis „Aufbewahrung angehalten“ und Wiederaufnahme-Schaltfläche	ja

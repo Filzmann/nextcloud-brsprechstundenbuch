@@ -16,4 +16,7 @@ interface AnhangStorage
     public function get(string $path): ?string;
 
     public function delete(string $path): void;
+
+    /** Entfernt ausschließlich die app-eigene Ablage eines Eintrags, inklusive Uploadfragmenten. */
+    public function deleteForEntry(int $entryId): void;
 }

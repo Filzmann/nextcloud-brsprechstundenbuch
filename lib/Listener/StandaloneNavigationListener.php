@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\BrSprechstundenbuch\Listener;
 
+use OCA\BrSprechstundenbuch\Service\SuiteMenuGateway;
 use OCP\App\IAppManager;
 use OCP\EventDispatcher\Event;
 use OCP\EventDispatcher\IEventListener;
@@ -12,23 +13,21 @@ use OCP\INavigationManager;
 use OCP\IURLGenerator;
 use OCP\IUserSession;
 use OCP\Navigation\Events\LoadAdditionalEntriesEvent;
-use OCP\Server;
-use Throwable;
 
 /**
  * Standalone-Menüeintrag ohne LocalBase (neue Apps dürfen LocalBase nicht nutzen):
  * bewusst lokaler, OCP-only Listener. Registriert den lokalisierten Namen nur,
- * solange OrgSuite für das Konto nicht aktiv ist oder (aktiv) das Suite-Menü
- * explizit deaktiviert wurde (menu_enabled === false).
- * Mit aktiver OrgSuite und aktiviertem Suite-Menü ist eine Aufnahme in den
- * BR-Suite-Bereich eine eigene, gesondert beauftragte Cross-App-Änderung.
- * Navigation erteilt keine Rechte.
+ * wenn OrgSuite für das Konto nicht aktiv ist oder der öffentliche
+ * SuiteMenuCapability-Vertrag (orgsuite, Simon 2026-12-01) ein deaktiviertes
+ * Suite-Menü (menu_enabled === false) oder eine menu_apps-Liste der BR-Suite
+ * ohne die eigene App-ID meldet. Navigation erteilt keine Rechte.
  *
  * @template-implements IEventListener<LoadAdditionalEntriesEvent>
  */
 final class StandaloneNavigationListener implements IEventListener {
     public const ORDER = 89;
     private const SUITE_APP_ID = 'orgsuite';
+    private const APP_ID = 'brsprechstundenbuch';
 
     public function __construct(
         private IUserSession $userSession,
@@ -36,6 +35,7 @@ final class StandaloneNavigationListener implements IEventListener {
         private INavigationManager $navigation,
         private IURLGenerator $url,
         private IL10N $l10n,
+        private SuiteMenuGateway $suiteMenu,
     ) {}
 
     public function handle(Event $event): void {
@@ -54,27 +54,25 @@ final class StandaloneNavigationListener implements IEventListener {
             return;
         }
 
-        // OrgSuite IS enabled for this user
-        // Check the SuiteMenuCapability: if menu_enabled === false, show our own entry
-        // If capability is missing or throws, default to current behavior (no entry)
-        try {
-            /** @var \OC\CapabilitiesManager $manager */
-            $manager = Server::get('\OC\CapabilitiesManager');
-            $capabilities = $manager->getCapabilities();
-            
-            // Defensively check for the orgsuite capability and menu_enabled flag
-            if (isset($capabilities['orgsuite']['menu_enabled']) 
-                && $capabilities['orgsuite']['menu_enabled'] === false) {
+        // OrgSuite IS enabled for this user: read the PUBLIC SuiteMenuCapability
+        // contract via SuiteMenuGateway. A missing or broken capability
+        // (old orgsuite version) keeps the default below (no own entry).
+        $menu = $this->suiteMenu->suiteMenu();
+        if ($menu !== null) {
+            if ($menu['menu_enabled'] === false) {
                 $this->registerStandaloneEntry();
                 return;
             }
-        } catch (Throwable) {
-            // Capability access failed (old orgsuite version, missing class, etc.)
-            // Default to current behavior: don't show our own entry
+            // menu_apps fallback: suite menu enabled but our own app id missing
+            // from the published BR targets (e.g. catalog not yet updated) —
+            // register our own entry so the app does not silently disappear.
+            if ($menu['menu_apps_br'] !== null && !in_array(self::APP_ID, $menu['menu_apps_br'], true)) {
+                $this->registerStandaloneEntry();
+                return;
+            }
         }
 
-        // Default: orgsuite is enabled and (capability missing or menu_enabled !== false)
-        // Don't show our own entry, orgsuite handles navigation
+        // Default: orgsuite is enabled and handles navigation itself
     }
 
     private function registerStandaloneEntry(): void {

@@ -36,6 +36,33 @@ final class AnhangService
     public function addAnhang(string $memberUid, int $eintragId, string $fileName, string $mimeType, string $content): array
     {
         $entry = $this->assertCanEditEntry($memberUid, $eintragId);
+        $createdPath = null;
+        return $this->store->withSprechstundeLock((int)$entry['sprechstunden_id'], function () use ($memberUid, $eintragId, $fileName, $mimeType, $content, &$createdPath): array
+        {
+            return $this->addLocked($memberUid, $eintragId, $fileName, $mimeType, $content, $createdPath);
+        }, function () use (&$createdPath): void
+        {
+            if ($createdPath === null)
+            {
+                return;
+            }
+            // Die Sperre bleibt bis nach der Dateikompensation bestehen: eine
+            // zurückgerollte ID darf erst danach erneut verwendet werden.
+            try
+            {
+                $this->storage->delete($createdPath);
+            }
+            catch (\Throwable $cleanupError)
+            {
+                throw new RuntimeException('Der Anhang konnte nach einem Speicherfehler nicht bereinigt werden.', 0, $cleanupError);
+            }
+        });
+    }
+
+    /** @return array<string, mixed> */
+    private function addLocked(string $memberUid, int $eintragId, string $fileName, string $mimeType, string $content, ?string &$createdPath): array
+    {
+        $this->assertCanEditEntry($memberUid, $eintragId);
         $name = self::sanitizeFileName($fileName);
         $size = strlen($content);
         if ($size === 0)
@@ -62,6 +89,7 @@ final class AnhangService
             'created_at' => new DateTimeImmutable('now', new DateTimeZone('UTC')),
         ]);
         $path = self::storagePath($eintragId, (int)$meta['id'], $name);
+        $createdPath = $path;
         try
         {
             $this->storage->put($path, $content);
@@ -113,10 +141,19 @@ final class AnhangService
         {
             throw new SprechstundenAccessDeniedException('Nur der Ersteller oder eingeladene Bearbeiter dürfen diese Sprechstunde bearbeiten.');
         }
-        $this->assertCanEditEntry($memberUid, (int)$meta['eintrag_id']);
-        $path = self::storagePath((int)$meta['eintrag_id'], $anhangId, (string)$meta['file_name']);
-        $this->storage->delete($path);
-        $this->store->deleteAnhang($anhangId);
+        $entry = $this->assertCanEditEntry($memberUid, (int)$meta['eintrag_id']);
+        $this->store->withSprechstundeLock((int)$entry['sprechstunden_id'], function () use ($memberUid, $anhangId): void
+        {
+            $meta = $this->store->getAnhangById($anhangId);
+            if ($meta === null)
+            {
+                throw new SprechstundenAccessDeniedException('Nur der Ersteller oder eingeladene Bearbeiter dürfen diese Sprechstunde bearbeiten.');
+            }
+            $this->assertCanEditEntry($memberUid, (int)$meta['eintrag_id']);
+            $path = self::storagePath((int)$meta['eintrag_id'], $anhangId, (string)$meta['file_name']);
+            $this->storage->delete($path);
+            $this->store->deleteAnhang($anhangId);
+        });
     }
 
     /** @return array<string, mixed> */

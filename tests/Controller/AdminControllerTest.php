@@ -61,6 +61,7 @@ namespace {
     require_once dirname(__DIR__) . '/bootstrap.php';
 
     use OCA\BrSprechstundenbuch\Controller\AdminController;
+    use OCA\BrSprechstundenbuch\Service\TagKonfigurationService;
     use OCA\BrSprechstundenbuch\Service\BereichsKonfigurationService;
     use OCA\BrSprechstundenbuch\Service\SprechstundenService;
     use OCA\BrSprechstundenbuch\Tests\Support\FakeAppConfig;
@@ -96,7 +97,7 @@ namespace {
         };
     };
     $controllerWith = static function (?string $uid, array $admins, array $params, FakeAppConfig $config, ?InMemorySprechstundenStore $store = null) use ($requestWith, $userWith, $groupsWith): AdminController {
-        return new AdminController($requestWith($params), $userWith($uid), $groupsWith($admins), new BereichsKonfigurationService($config, $store ?? new InMemorySprechstundenStore()));
+        return new AdminController($requestWith($params), $userWith($uid), $groupsWith($admins), new BereichsKonfigurationService($config, $store ?? new InMemorySprechstundenStore()), new TagKonfigurationService($config));
     };
 
     // Positiv: Admin liest und setzt Bereiche
@@ -226,6 +227,48 @@ namespace {
     $faxLeftF = array_filter($storeF->entries[1], static fn(array $e): bool => $e['bereich'] === 'fax');
     if (count($faxLeftF) !== 1) {
         throw new RuntimeException('Behalten darf Einträge nicht verändern.');
+    }
+
+    // Gemeinsamer Tag-Pool: Admin liest Defaults, speichert eigene Pool-Liste (Roundtrip über AppConfig)
+    $configT = new FakeAppConfig();
+    $tagsList = $controllerWith('admin', ['admin'], [], $configT)->listTags();
+    if ($tagsList->getStatus() !== 200 || $tagsList->getData()['tag_pool'] !== ['DPA', 'Einzelfall', 'ToDo'])
+    {
+        throw new RuntimeException('Tag-Pool-Default muss DPA/Einzelfall/ToDo liefern: ' . json_encode($tagsList->getData()));
+    }
+    $tagsSet = $controllerWith('admin', ['admin'], ['tags' => ['A', 'B']], $configT)->setTags();
+    if ($tagsSet->getStatus() !== 200 || $tagsSet->getData()['tag_pool'] !== ['A', 'B'])
+    {
+        throw new RuntimeException('setTags muss den gespeicherten Pool liefern: ' . json_encode($tagsSet->getData()));
+    }
+    $tagsList2 = $controllerWith('admin', ['admin'], [], $configT)->listTags()->getData();
+    if ($tagsList2['tag_pool'] !== ['A', 'B'])
+    {
+        throw new RuntimeException('Gespeicherter Tag-Pool muss persistiert sein: ' . json_encode($tagsList2));
+    }
+
+    // Tag-Pool negativ: Nicht-Admin 403 ohne Schreibwirkung, anonym 401, fehlender tags-Param 422
+    $configN = new FakeAppConfig();
+    $nonAdminT = $controllerWith('bob', ['admin'], ['tags' => ['X']], $configN);
+    if ($nonAdminT->setTags()->getStatus() !== Http::STATUS_FORBIDDEN)
+    {
+        throw new RuntimeException('Nicht-Admin muss beim Pool-Setzen 403 erhalten.');
+    }
+    if ($nonAdminT->listTags()->getStatus() !== Http::STATUS_FORBIDDEN)
+    {
+        throw new RuntimeException('Nicht-Admin darf den Tag-Pool nicht lesen.');
+    }
+    if ($configN->values !== [])
+    {
+        throw new RuntimeException('Verweigertes Pool-Setzen hat AppConfig verändert.');
+    }
+    if ($controllerWith(null, ['admin'], ['tags' => ['X']], new FakeAppConfig())->setTags()->getStatus() !== Http::STATUS_UNAUTHORIZED)
+    {
+        throw new RuntimeException('Anonymes Pool-Setzen muss 401 liefern.');
+    }
+    if ($controllerWith('admin', ['admin'], [], $configT)->setTags()->getStatus() !== Http::STATUS_UNPROCESSABLE_ENTITY)
+    {
+        throw new RuntimeException('setTags ohne tags-Param muss 422 liefern.');
     }
 
     echo "AdminControllerTest: OK\n";

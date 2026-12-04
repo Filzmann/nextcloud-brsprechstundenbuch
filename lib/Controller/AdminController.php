@@ -9,6 +9,7 @@ use OCA\BrSprechstundenbuch\AppInfo\Application;
 use OCA\BrSprechstundenbuch\Service\BereichLoeschungErforderlichException;
 use OCA\BrSprechstundenbuch\Service\BereichsKonfigurationService;
 use OCA\BrSprechstundenbuch\Service\SprechstundenService;
+use OCA\BrSprechstundenbuch\Service\TagKonfigurationService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
@@ -29,6 +30,7 @@ final class AdminController extends Controller
         private IUserSession $userSession,
         private IGroupManager $groupManager,
         private BereichsKonfigurationService $bereiche,
+        private TagKonfigurationService $tagKonfig,
     )
     {
         parent::__construct(Application::APP_ID, $request);
@@ -80,6 +82,40 @@ final class AdminController extends Controller
             return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_UNPROCESSABLE_ENTITY);
         }
         return new JSONResponse($this->bereichePayload($result['umgebucht']));
+    }
+
+    #[NoCSRFRequired]
+    public function listTags(): JSONResponse
+    {
+        $denied = $this->denyNonAdmin();
+        if ($denied !== null)
+        {
+            return $denied;
+        }
+        return new JSONResponse(['tag_pool' => $this->tagKonfig->pool()]);
+    }
+
+    public function setTags(): JSONResponse
+    {
+        $denied = $this->denyNonAdmin();
+        if ($denied !== null)
+        {
+            return $denied;
+        }
+        $tags = $this->request->getParam('tags');
+        if (!is_array($tags))
+        {
+            return new JSONResponse(['error' => 'Der Tag-Pool fehlt oder ist ungültig.'], Http::STATUS_UNPROCESSABLE_ENTITY);
+        }
+        try
+        {
+            $result = $this->tagKonfig->speichernPool($tags);
+        }
+        catch (InvalidArgumentException $e)
+        {
+            return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_UNPROCESSABLE_ENTITY);
+        }
+        return new JSONResponse(['tag_pool' => $result]);
     }
 
     /**

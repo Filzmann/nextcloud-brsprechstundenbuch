@@ -45,7 +45,10 @@ Der weitere fachliche Zielzustand ist in `README.md` und `ROADMAP.md` beschriebe
 - **Kalender**: Enthält ein Eintrag einen Termin, wird er per Overflow-Formular
   als VEVENT (RFC 5545, UTC, Escaping/Faltung) über die öffentliche OCP-Calendar-API
   (`IManager::getCalendarsForPrincipal` + `ICreateFromString::createFromString`)
-  in den persönlichen Kalender des ausführenden Nutzers eingetragen; die
+  in den ausdrücklich gewählten beschreibbaren Kalender des ausführenden Nutzers
+  eingetragen (ohne Auswahl: persönlicher Kalender, sonst erster beschreibbarer
+  Kalender). Ein fehlendes oder schreibgeschütztes Ziel wird abgewiesen, ohne auf
+  einen anderen Kalender auszuweichen; die
   Event-UID wird am Eintrag vermerkt (`kalender_event_uid`).
 - **Wichtige** Einträge sind markierbar.
 - Aus einem Eintrag kann **explizit** ein **Einzelfall** entstehen (niemals
@@ -59,16 +62,54 @@ Der weitere fachliche Zielzustand ist in `README.md` und `ROADMAP.md` beschriebe
 
 ## Runtime- und Navigationsvertrag
 
-- Kategorie B (eigenständige Nextcloud-Laufzeit-App) mit begründeter Abhängigkeit
-  zu einer anderen Nextcloud-App (ADR 0001): BR-Rollen werden read-only über den
-  öffentlichen V1-Vertrag von `flz_permission_matrix` (`BrRoleSnapshotService`)
-  aufgelöst, fail-closed ohne Provider; Privacy-Provider registrieren sich über
-  die Event-Verträge von `flz_data_protection`. Keine LocalBase-Abhängigkeit,
-  keine gebundelte Bibliothek.
-- Bewusst lokaler, OCP-only `StandaloneNavigationListener`
+- Kategorie B (eigenständige Nextcloud-Laufzeit-App, ADR 0001), ohne verpflichtende
+  Matrix- oder Suite-App. Die app-eigene AppConfig `membership_config` enthält
+  die ausdrücklich gewählte native Nextcloud-Gruppe und den Retention-Pausenstatus.
+  `MembershipSettings`, `BrRoleGateway` und `SprechstundenAccessService` verwenden
+  dieselbe Quelle. Keine automatische Gruppenerstellung, kein Default, keine
+  Übernahme aus fremder AppConfig. Die native Administration unter „Sprechstunden“
+  ist vor der ersten Gruppenwahl erreichbar; `POST /admin/mitgliedschaft` prüft
+  native Administration und bleibt CSRF-geschützt. Technische Administration
+  erteilt keinen Fachzugriff.
+- Fehlende oder beschädigte Gruppenwahl sperrt den Fachzugriff. Statusabfragen
+  schreiben keine gecachten Werte zurück. Auch ein früher gespeichertes `ready`
+  aktiviert keine automatische Austrittslöschung. `resume()` lehnt jeden Versuch
+  ohne Schreiben ab. Der verbliebene `RetentionService` ist für bereits
+  registrierte Altjobs wirkungslos: Er ändert weder Amtszeitmarker noch
+  Sprechstunden, Einträge, Anhänge oder Einzelfälle. Neue Installationen
+  registrieren keinen täglichen Retentionjob.
+- Entscheidung Simon, 02.12.2026: Private Retention persönlicher Nextcloud-Ordner,
+  Kalender und Notizen gehört nicht in die App. Dafür sind weder Karenzzeit noch
+  Frist, Rollenmodell oder Löschintegration vorgesehen. Die Kalenderübertragung
+  bleibt eine ausdrücklich ausgelöste Fachfunktion und begründet keine
+  Löschautorität über Kalender oder persönliche Dateien.
+- Offen bleiben zweckbezogene Lebenszyklus-, Einschränkungs- und Löschregeln
+  der Gremiendaten. Sie werden nicht aus Mitgliedschaftsverlust abgeleitet.
+  Bestandsaufnahme: [Retentionsscope](retention-scope-2026-12-02.md).
+- Explizite Gruppenwahl verwendet weiterhin `MembershipLock`, den exklusiven
+  öffentlichen `ILockingProvider`-Lock und danach eine AppConfig-Cache-Leerung.
+  Ein wirkungsloser Provider verweigert diese Konfigurationsaktion. Die Sperre
+  allein stellt keine verteilte Transaktion mit dem nativen Gruppenbackend her.
+  Lesende `state()`-Aufrufe verändern keine persistierte Gruppenwahl, damit ein
+  alter Request keine neuere Adminänderung überschreibt. Das Entwicklungsprodukt
+  benötigt bewusste app-lokale Erstkonfiguration; vorhandene Daten-UIDs und Marker
+  werden weder migriert noch automatisch umgedeutet.
+- Privacy- und PermissionProvider registrieren sich über die optionalen öffentlichen
+  Events von `flz_data_protection` und `flz_permission_matrix`. Deren Fehlen ändert
+  keine Fachrechte; es wird kein Fremdprovider für Rollen benötigt.
+- Bewusst lokaler `StandaloneNavigationListener`
   (LoadAdditionalEntriesEvent, Order 89) registriert den Menüeintrag
-  „BR-Sprechstundenbuch“, solange OrgSuite nicht aktiv ist; keine statische
-  `<navigations>`-Deklaration in `info.xml`. Navigation erteilt keine Rechte.
+  „BR-Sprechstundenbuch“, wenn OrgSuite nicht aktiv ist oder der öffentliche
+  `SuiteMenuCapability`-Vertrag (orgsuite, verbindliche Fallback-Regel Simon
+  2026-12-01) `menu_enabled === false` oder `menu_apps.br` ohne die eigene
+  App-ID meldet; keine statische `<navigations>`-Deklaration in `info.xml`.
+  Gelesen wird die Capability ausschließlich über `SuiteMenuGateway` als
+  optionaler Consumer der öffentlichen Vertragsklasse
+  `OCA\OrgSuite\Capability\SuiteMenuCapability` (`OCP\Capabilities\ICapability`)
+  per `class_exists` + try/catch; private Nextcloud-APIs (z. B. der private
+  CapabilitiesManager) werden nicht verwendet. Fehlende oder fehlerhafte
+  Capability (alte OrgSuite) ist ein gültiger Standalone-Zustand und lässt den
+  eigenen Eintrag weg. Navigation erteilt keine Rechte.
 - Controller bleiben dünn: `PageController::index` liefert ein `TemplateResponse`
   mit allen Sprechstunden (absteigend), Bearbeiterlisten, `can_edit` je Eintrag
   des Nutzers und Slot-Vorgaben für heute; `ApiController` mappt Fachfehler auf
@@ -79,6 +120,25 @@ Der weitere fachliche Zielzustand ist in `README.md` und `ROADMAP.md` beschriebe
   AppData-Ablage (`AnhangStorage`/`AppDataAnhangStorage`, Pfade nur aus numerischen
   IDs + sanitiztem Namen); Kalender-Events über `CalendarGateway` (OCP Calendar
   Public API, persönlicher Kalender des Nutzers).
+- `AnhangLifecycleService` koordiniert ausdrücklich erlaubte manuelle Gesamtlöschung:
+  Die eigene Ablage jedes Eintrags wird einschließlich unindizierter
+  Uploadfragmente entfernt, bevor die DB-Kaskade die letzten Metadaten löscht.
+  Dateiablage und Datenbank bilden keine gemeinsame atomare Transaktion.
+  Bei Fehlern bleiben Metadaten für einen
+  wiederholbaren Löschversuch erhalten; bereits entfernte Dateien dürfen beim
+  Retry fehlen. Ablagefehler werden ausschließlich bei `NotFoundException`
+  als bereits fehlend behandelt; andere Fehler werden weitergegeben.
+  Uploads, Einzelanhang- und Gesamtlöschung sowie schreibende Eintrags-,
+  Einzelfall-, Einladungs- und Kalenderpfade teilen dieselbe DB-Zeilensperre
+  auf der Sprechstunde. Existenz und Schreibrecht werden nach dem Sperrerwerb
+  erneut geprüft. Bei Uploadfehlern läuft die Dateikompensation vor dem
+  Rollback und der Sperrfreigabe, damit eine danach erneut vergebene
+  Anhang-ID nicht von einer verspäteten Bereinigung betroffen ist. Eine
+  fehlgeschlagene Bereinigung wird als eigener Fehler sichtbar. Unklarer
+  Commit-Ausgang, physische Dateibereinigung und verschachtelte Transaktionen
+  benötigen einen echten DB-/AppData-Integrationsnachweis; eine verteilte
+  Atomaritätsgarantie wird nicht behauptet. Adapter-/Service-Tests belegen
+  Reihenfolge, kontrollierte Interleavings, Fehler und Retry.
 - Bereichskonfiguration (Admin, Einstellungen-Tab): AppConfig `bereichs_config`
   (JSON: `bereiche[{key,label}]` + `archivierte_labels`), Legacy-Key
   `active_bereiche` wird synchron gepflegt; CRUD inkl. Lösch-Verfahren
@@ -106,26 +166,29 @@ Der weitere fachliche Zielzustand ist in `README.md` und `ROADMAP.md` beschriebe
   kanonische Metadatenquelle für die Verarbeitungen
   (`sprechstundenbuch_eintraege`, `einzelfaelle`). Er enthält keine
   personenbezogenen Laufzeitdaten. Rechtsgrundlage (Art. 6 Abs. 1 lit. c DSGVO,
-  BetrVG) und Retention (Amtszeitende + 1 Jahr) sind am 28.11.2026 entschieden.
-  Der tägliche `RetentionJob` verwendet den Verlust der BR-Mitgliedschaft als
-  Trigger; bei unklarem Rollenprovider löscht er nichts. Individuelle
-  Einschränkungs-/Löschanträge und Backup/Restore bleiben ausdrücklich
-  `PRIVACY-DECISION-REQUIRED`.
+  BetrVG) wurde am 28.11.2026 entschieden. Der bisherige Retentionsscope ist
+  seit 02.12.2026 fachlich ersetzt: Gremiendaten bleiben beim Gremium. Private Retention persönlicher
+  Nextcloud-Daten gehört nicht zum Appumfang. Neue Installationen registrieren
+  keinen Retentionjob; bereits vorhandene Altjobs bleiben wirkungslos. Individuelle
+  Einschränkungs-/Löschanträge und Backup/Restore richten sich nach den im
+  Processing-Katalog festgehaltenen Entscheidungen; der Katalog ist ihre Quelle.
 - `PersonalDataProvider` und `PermissionProvider` registrieren sich über die
   öffentlichen flz_data_protection-V1-/flz_permission_matrix-V1-Verträge.
   Die Auskunft umfasst eigene Sprechstunden-Metadaten mit Anzahlen; Freitext und
   Dokumentinhalte fehlen wegen möglichen Drittpersonenbezugs, der Status ist
   deshalb `partial`. Die Rechteprojektion beschreibt Lesen für alle BR-Mitglieder,
-  Schreiben für Ersteller/eingeladene Bearbeiter, Ersteller-only-Einladungen und
-  die technische Bereichskonfiguration. Lokale Provider- und Negativtests prüfen
+  Schreiben für Ersteller, Ersteller-only-Einladungen und die technische Bereichs-
+  und Gruppenkonfiguration. Objektbezogene Bearbeitereinladungen sind im aktuellen
+  V1-Bedingungsmodell nicht darstellbar; die Rechteprojektion bleibt deshalb
+  ausdrücklich partial. Die fachliche App prüft Einladungen unverändert serverseitig. Lokale Provider- und Negativtests prüfen
   diese Grenzen; die Auskunft behauptet keine vollständige Inhaltsabdeckung.
 - Es gibt keine SQL-, Reflection-, Datei-, AppConfig- oder Migrator-Fallbacks für
-  fehlende Provider; ein fehlender Provider ist ein gültiger Standalone-Zustand
-  und erteilt keine Rechte.
+  fehlende Provider; ein fehlender optionaler Consumer ist ein gültiger
+  Standalone-Zustand. Rechte stammen ausschließlich aus der app-eigenen Gruppenwahl.
 
 ## Cross-App-Grenzen
 
 - Keine direkten Zugriffe auf Tabellen, Controller, interne Klassen, Assets oder
-  Dateipfade anderer Apps. BR-Rollen ausschließlich über `flz_permission_matrix`
-  PublicApi V1. Aufnahme in den OrgSuite-BR-Bereich ist eine gesondert beauftragte
+  Dateipfade anderer Apps. Native Mitgliedschaft wird app-lokal aufgelöst;
+  die Berechtigungsmatrix kann ausschließlich die öffentliche Rechteprojektion konsumieren. Aufnahme in den OrgSuite-BR-Bereich ist eine gesondert beauftragte
   Cross-App-Änderung in orgsuite.

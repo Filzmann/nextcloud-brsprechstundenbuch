@@ -12,8 +12,58 @@ final class InMemorySprechstundenStore implements SprechstundenStore {
     public array $rows = [];
     private int $nextId = 1;
 
+    /** @var null|callable Testet Änderungen zwischen Vorprüfung und Sperrerwerb. */
+    public $beforeLock = null;
+    /** @var null|callable Simuliert einen nächsten Schreiber nach Sperrfreigabe. */
+    public $afterRollback = null;
+    public bool $failCommit = false;
+    public bool $failDelete = false;
+
+    public function withSprechstundeLock(int $id, callable $operation, ?callable $onFailure = null): mixed
+    {
+        if ($this->beforeLock !== null)
+        {
+            $before = $this->beforeLock;
+            $this->beforeLock = null;
+            $before($id);
+        }
+        $state = [$this->rows, $this->entries, $this->editors, $this->faelle, $this->anhaenge, $this->nextAnhangId];
+        try
+        {
+            $result = $operation();
+            if ($this->failCommit)
+            {
+                throw new \RuntimeException('Synthetic commit failure.');
+            }
+            return $result;
+        }
+        catch (\Throwable $error)
+        {
+            try
+            {
+                if ($onFailure !== null)
+                {
+                    $onFailure();
+                }
+            }
+            finally
+            {
+                [$this->rows, $this->entries, $this->editors, $this->faelle, $this->anhaenge, $this->nextAnhangId] = $state;
+            }
+            if ($this->afterRollback !== null)
+            {
+                $after = $this->afterRollback;
+                $this->afterRollback = null;
+                $after();
+            }
+            throw $error;
+        }
+    }
+
     public function insert(array $row): array {
         $row['id'] = $this->nextId++;
+        $row['status'] = $row['status'] ?? 'offen';
+        $row['abgeschlossen_am'] = $row['abgeschlossen_am'] ?? null;
         $this->rows[$row['id']] = $row;
         return $row;
     }
@@ -86,6 +136,7 @@ final class InMemorySprechstundenStore implements SprechstundenStore {
     public function insertEntry(int $sprechstundenId, array $entry): array {
         $entry['id'] = $this->nextEntryId++;
         $entry['sprechstunden_id'] = $sprechstundenId;
+        $entry['ergaenzungen'] = $entry['ergaenzungen'] ?? [];
         $this->entries[$sprechstundenId][] = $entry;
         return $entry;
     }
@@ -119,6 +170,19 @@ final class InMemorySprechstundenStore implements SprechstundenStore {
                 foreach ((array)($entry['tags'] ?? []) as $tag) {
                     if (is_string($tag) && $tag !== '') $values[$tag] = true;
                 }
+            }
+        }
+        $list = array_keys($values);
+        sort($list, SORT_STRING | SORT_FLAG_CASE);
+        return $list;
+    }
+
+    /** @return list<string> */
+    public function listAllFallTags(): array {
+        $values = [];
+        foreach ($this->faelle as $fall) {
+            foreach ((array)($fall['tags'] ?? []) as $tag) {
+                if (is_string($tag) && $tag !== '') $values[$tag] = true;
             }
         }
         $list = array_keys($values);
@@ -229,6 +293,10 @@ final class InMemorySprechstundenStore implements SprechstundenStore {
     public function insertFall(int $sprechstundenId, array $fall): array {
         $fall['id'] = $this->nextFallId++;
         $fall['sprechstunden_id'] = $sprechstundenId;
+        $fall['tags'] = $fall['tags'] ?? [];
+        $fall['statusverlauf'] = $fall['statusverlauf'] ?? [];
+        $fall['eintrag_ids'] = $fall['eintrag_ids'] ?? [];
+        $fall['eintrag_verlauf'] = $fall['eintrag_verlauf'] ?? [];
         $this->faelle[$fall['id']] = $fall;
         return $fall;
     }
@@ -295,8 +363,87 @@ final class InMemorySprechstundenStore implements SprechstundenStore {
         return count($spIds);
     }
 
+    public function detachFaelleFromSprechstunde(int $sprechstundenId): int
+    {
+        $entryIds = [];
+        $byId = [];
+        foreach ($this->entries[$sprechstundenId] ?? [] as $entry)
+        {
+            $entryIds[] = (int)$entry['id'];
+            $byId[(int)$entry['id']] = $entry;
+        }
+        $spDatum = (string)($this->rows[$sprechstundenId]['sprechstunde_date'] ?? '');
+        $affected = 0;
+        foreach ($this->faelle as $id => $fall)
+        {
+            if ((int)$fall['sprechstunden_id'] === $sprechstundenId)
+            {
+                $this->faelle[$id]['sprechstunden_id'] = null;
+                $this->faelle[$id]['eintrag_id'] = null;
+                $affected++;
+            }
+            $ids = array_map('intval', $fall['eintrag_ids'] ?? []);
+            $kept = array_values(array_filter($ids, static fn (int $eid): bool => !in_array($eid, $entryIds, true)));
+            if ($kept !== $ids)
+            {
+                $this->faelle[$id]['eintrag_ids'] = $kept;
+                // Ehemals verknüpften Einträgen bleibt der Text im chronologischen Verlauf erhalten (removed=true)
+                $verlauf = is_array($fall['eintrag_verlauf'] ?? null) ? $fall['eintrag_verlauf'] : [];
+                foreach ($verlauf as $i => $v)
+                {
+                    if (isset($v['eintrag_id']) && in_array((int)$v['eintrag_id'], $entryIds, true))
+                    {
+                        $verlauf[$i]['removed'] = true;
+                    }
+                }
+                foreach ($entryIds as $eid)
+                {
+                    $found = false;
+                    foreach ($verlauf as $v)
+                    {
+                        if (isset($v['eintrag_id']) && (int)$v['eintrag_id'] === $eid)
+                        {
+                            $found = true;
+                            break;
+                        }
+                    }
+                    if (!$found && isset($byId[$eid]))
+                    {
+                        $entry = $byId[$eid];
+                        $verlauf[] = [
+                            'eintrag_id' => $eid,
+                            'sprechstunden_id' => $sprechstundenId,
+                            'bereich' => (string)($entry['bereich'] ?? ''),
+                            'aktion' => (string)($entry['aktion'] ?? ''),
+                            'kurzinhalt' => (string)($entry['kurzinhalt'] ?? ''),
+                            'datum' => $spDatum,
+                            'removed' => true,
+                        ];
+                    }
+                }
+                $this->faelle[$id]['eintrag_verlauf'] = $verlauf;
+            }
+        }
+        return $affected;
+    }
+
+    public function closeSprechstunde(int $sprechstundenId, string $abgeschlossenAm): ?array
+    {
+        if (!isset($this->rows[$sprechstundenId]))
+        {
+            return null;
+        }
+        $this->rows[$sprechstundenId]['status'] = 'abgeschlossen';
+        $this->rows[$sprechstundenId]['abgeschlossen_am'] = $abgeschlossenAm;
+        return $this->rows[$sprechstundenId];
+    }
+
     public function deleteSprechstunde(int $id): bool
     {
+        if ($this->failDelete)
+        {
+            throw new \RuntimeException('Synthetic delete failure.');
+        }
         if (!isset($this->rows[$id])) return false;
         unset($this->rows[$id]);
         foreach ($this->listAnhangIdsForSprechstunde($id) as $anhangId)
@@ -310,5 +457,78 @@ final class InMemorySprechstundenStore implements SprechstundenStore {
             if ((int)$fall['sprechstunden_id'] === $id) unset($this->faelle[$i]);
         }
         return true;
+    }
+
+    public function pseudonymizePersonalReferences(callable $pseudonym): array
+    {
+        $counts = ['brsprech_sp' => 0, 'brsprech_sp_editoren' => 0, 'brsprech_eintraege' => 0, 'brsprech_anhaenge' => 0, 'brsprech_faelle' => 0];
+        foreach ($this->rows as $id => $row)
+        {
+            $new = $pseudonym((string)($row['member_uid'] ?? ''));
+            if ($new !== ($row['member_uid'] ?? ''))
+            {
+                $this->rows[$id]['member_uid'] = $new;
+                $counts['brsprech_sp']++;
+            }
+        }
+        foreach ($this->editors as $spId => $list)
+        {
+            foreach ($list as $i => $row)
+            {
+                foreach (['member_uid', 'invited_by'] as $column)
+                {
+                    $old = (string)($row[$column] ?? '');
+                    $new = $pseudonym($old);
+                    if ($new !== $old)
+                    {
+                        $this->editors[$spId][$i][$column] = $new;
+                        $counts['brsprech_sp_editoren']++;
+                    }
+                }
+            }
+        }
+        foreach ($this->entries as $spId => $list)
+        {
+            foreach ($list as $i => $entry)
+            {
+                $old = (string)($entry['absender'] ?? '');
+                $new = $pseudonym($old);
+                if ($new !== $old)
+                {
+                    $this->entries[$spId][$i]['absender'] = $new;
+                    $counts['brsprech_eintraege']++;
+                }
+                $beteiligte = array_map(static fn ($value) => is_string($value) && $value !== '' ? $pseudonym($value) : $value, (array)($entry['beteiligte'] ?? []));
+                if ($beteiligte !== (array)($entry['beteiligte'] ?? []))
+                {
+                    $this->entries[$spId][$i]['beteiligte'] = $beteiligte;
+                    $counts['brsprech_eintraege']++;
+                }
+            }
+        }
+        foreach ($this->anhaenge as $id => $anhang)
+        {
+            $old = (string)($anhang['uploaded_by'] ?? '');
+            $new = $pseudonym($old);
+            if ($new !== $old)
+            {
+                $this->anhaenge[$id]['uploaded_by'] = $new;
+                $counts['brsprech_anhaenge']++;
+            }
+        }
+        foreach ($this->faelle as $id => $fall)
+        {
+            foreach (['kontakt_name', 'kontakt_tel', 'kontakt_email', 'weiterleiten_an', 'uebergeben_an'] as $column)
+            {
+                $old = (string)($fall[$column] ?? '');
+                $new = $pseudonym($old);
+                if ($new !== $old)
+                {
+                    $this->faelle[$id][$column] = $new;
+                    $counts['brsprech_faelle']++;
+                }
+            }
+        }
+        return $counts;
     }
 }

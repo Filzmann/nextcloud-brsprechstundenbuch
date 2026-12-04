@@ -14,10 +14,41 @@ final class DbSprechstundenStore implements SprechstundenStore
 {
     private const TABLE = 'brsprech_sp';
 
-    private const SP_COLUMNS = ['id', 'member_uid', 'sprechstunde_date', 'anlass', 'start_time', 'end_time', 'vorbereitung', 'nachbereitung', 'created_at'];
+    private const SP_COLUMNS = ['id', 'member_uid', 'sprechstunde_date', 'anlass', 'start_time', 'end_time', 'vorbereitung', 'nachbereitung', 'status', 'abgeschlossen_am', 'created_at'];
 
     public function __construct(private IDBConnection $db)
     {
+    }
+
+    public function withSprechstundeLock(int $id, callable $operation, ?callable $onFailure = null): mixed
+    {
+        $this->db->beginTransaction();
+        try
+        {
+            $qb = $this->db->getQueryBuilder();
+            $qb->update(self::TABLE)
+                ->set('id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT))
+                ->where($qb->expr()->eq('id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)))
+                ->executeStatement();
+            $result = $operation();
+            $this->db->commit();
+            return $result;
+        }
+        catch (\Throwable $error)
+        {
+            try
+            {
+                if ($onFailure !== null)
+                {
+                    $onFailure();
+                }
+            }
+            finally
+            {
+                $this->db->rollBack();
+            }
+            throw $error;
+        }
     }
 
     public function insert(array $row): array
@@ -157,7 +188,7 @@ final class DbSprechstundenStore implements SprechstundenStore
 
     private const TABLE_ENTRIES = 'brsprech_eintraege';
 
-    private const ENTRY_COLUMNS = ['id', 'sprechstunden_id', 'bereich', 'absender', 'beteiligte', 'tags', 'kurzinhalt', 'aktion', 'digital', 'wichtig', 'termin_start', 'termin_ende', 'kalender_event_uid', 'created_at'];
+    private const ENTRY_COLUMNS = ['id', 'sprechstunden_id', 'bereich', 'absender', 'beteiligte', 'tags', 'kurzinhalt', 'aktion', 'digital', 'wichtig', 'termin_start', 'termin_ende', 'kalender_event_uid', 'ergaenzungen', 'created_at'];
 
     public function insertEntry(int $sprechstundenId, array $entry): array
     {
@@ -207,21 +238,27 @@ final class DbSprechstundenStore implements SprechstundenStore
     /** @return list<string> */
     public function listAllTags(): array
     {
-        return $this->distinctJsonValues('tags');
+        return $this->distinctJsonValues(self::TABLE_ENTRIES, 'tags');
+    }
+
+    /** @return list<string> */
+    public function listAllFallTags(): array
+    {
+        return $this->distinctJsonValues(self::TABLE_FAELLE, 'tags');
     }
 
     /** @return list<string> */
     public function listAllBeteiligte(): array
     {
-        return $this->distinctJsonValues('beteiligte');
+        return $this->distinctJsonValues(self::TABLE_ENTRIES, 'beteiligte');
     }
 
     /** @return list<string> */
-    private function distinctJsonValues(string $column): array
+    private function distinctJsonValues(string $table, string $column): array
     {
         $qb = $this->db->getQueryBuilder();
         $rows = $qb->select($column)
-            ->from(self::TABLE_ENTRIES)
+            ->from($table)
             ->where($qb->expr()->isNotNull($column))
             ->executeQuery()
             ->fetchAllAssociative();
@@ -359,7 +396,7 @@ final class DbSprechstundenStore implements SprechstundenStore
 
     private const TABLE_FAELLE = 'brsprech_faelle';
 
-    private const FALL_COLUMNS = ['id', 'sprechstunden_id', 'eintrag_id', 'status', 'kontakt_name', 'kontakt_tel', 'kontakt_email', 'betriebszugehoerigkeit', 'einsaetze', 'buero', 'einsatzbegleitung', 'thema', 'notiz', 'information', 'bisherige_massnahmen', 'bookmarks', 'massnahmen', 'weiterleiten_an', 'uebergeben_an', 'created_at', 'updated_at'];
+    private const FALL_COLUMNS = ['id', 'sprechstunden_id', 'eintrag_id', 'status', 'tags', 'statusverlauf', 'eintrag_ids', 'eintrag_verlauf', 'kontakt_name', 'kontakt_tel', 'kontakt_email', 'betriebszugehoerigkeit', 'einsaetze', 'buero', 'einsatzbegleitung', 'thema', 'notiz', 'information', 'bisherige_massnahmen', 'bookmarks', 'massnahmen', 'weiterleiten_an', 'uebergeben_an', 'created_at', 'updated_at'];
 
     public function insertFall(int $sprechstundenId, array $fall): array
     {
@@ -417,9 +454,8 @@ final class DbSprechstundenStore implements SprechstundenStore
         $qb = $this->db->getQueryBuilder();
         $rows = $qb->select(...[...array_map(static fn (string $column): string => 'f.' . $column, self::FALL_COLUMNS), 's.sprechstunde_date'])
             ->from(self::TABLE_FAELLE, 'f')
-            ->innerJoin('f', self::TABLE, 's', $qb->expr()->eq('f.sprechstunden_id', 's.id'))
-            ->orderBy('s.sprechstunde_date', 'DESC')
-            ->addOrderBy('f.id', 'DESC')
+            ->leftJoin('f', self::TABLE, 's', $qb->expr()->eq('f.sprechstunden_id', 's.id'))
+            ->orderBy('f.id', 'DESC')
             ->executeQuery()
             ->fetchAllAssociative();
         return array_map(fn(array $row): array => $this->normalizeFall($row), $rows);
@@ -509,6 +545,110 @@ final class DbSprechstundenStore implements SprechstundenStore
         }
     }
 
+    public function detachFaelleFromSprechstunde(int $sprechstundenId): int
+    {
+        $entries = $this->listEntriesForSprechstunde($sprechstundenId);
+        $entryIds = array_map(static fn (array $entry): int => (int)$entry['id'], $entries);
+        $sp = $this->getById($sprechstundenId);
+        $spDatum = is_array($sp) ? (string)($sp['sprechstunde_date'] ?? '') : '';
+        $qb = $this->db->getQueryBuilder();
+        $affected = $qb->update(self::TABLE_FAELLE)
+            ->set('sprechstunden_id', $qb->createNamedParameter(null, IQueryBuilder::PARAM_INT))
+            ->set('eintrag_id', $qb->createNamedParameter(null, IQueryBuilder::PARAM_INT))
+            ->where($qb->expr()->eq('sprechstunden_id', $qb->createNamedParameter($sprechstundenId, IQueryBuilder::PARAM_INT)))
+            ->executeStatement();
+        if ($entryIds !== [])
+        {
+            $select = $this->db->getQueryBuilder();
+            $rows = $select->select('id', 'eintrag_ids', 'eintrag_verlauf')
+                ->from(self::TABLE_FAELLE)
+                ->where($select->expr()->isNotNull('eintrag_ids'))
+                ->executeQuery()
+                ->fetchAllAssociative();
+            foreach ($rows as $row)
+            {
+                $ids = json_decode((string)$row['eintrag_ids'], true);
+                if (!is_array($ids))
+                {
+                    continue;
+                }
+                $kept = array_values(array_filter(array_map('intval', $ids), static fn (int $id): bool => !in_array($id, $entryIds, true)));
+                if ($kept !== array_map('intval', $ids))
+                {
+                    // Ehemals verknüpften Einträgen bleibt der Text im chronologischen Verlauf erhalten (removed=true)
+                    $verlauf = json_decode((string)$row['eintrag_verlauf'], true);
+                    if (!is_array($verlauf))
+                    {
+                        $verlauf = [];
+                    }
+                    $byId = [];
+                    foreach ($entries as $entry)
+                    {
+                        $byId[(int)$entry['id']] = $entry;
+                    }
+                    foreach ($verlauf as $i => $v)
+                    {
+                        if (isset($v['eintrag_id']) && in_array((int)$v['eintrag_id'], $entryIds, true))
+                        {
+                            $verlauf[$i]['removed'] = true;
+                            if (isset($byId[(int)$v['eintrag_id']]))
+                            {
+                                $entry = $byId[(int)$v['eintrag_id']];
+                                $verlauf[$i]['kurzinhalt'] = (string)($entry['kurzinhalt'] ?? '');
+                                $verlauf[$i]['bereich'] = (string)($entry['bereich'] ?? '');
+                                $verlauf[$i]['aktion'] = (string)($entry['aktion'] ?? '');
+                                $verlauf[$i]['datum'] = $spDatum !== '' ? $spDatum : substr((string)($entry['created_at'] ?? ''), 0, 10);
+                            }
+                        }
+                    }
+                    foreach ($entryIds as $eid)
+                    {
+                        $found = false;
+                        foreach ($verlauf as $v)
+                        {
+                            if (isset($v['eintrag_id']) && (int)$v['eintrag_id'] === $eid)
+                            {
+                                $found = true;
+                                break;
+                            }
+                        }
+                        if (!$found && isset($byId[$eid]))
+                        {
+                            $entry = $byId[$eid];
+                            $verlauf[] = [
+                                'eintrag_id' => $eid,
+                                'sprechstunden_id' => $sprechstundenId,
+                                'bereich' => (string)($entry['bereich'] ?? ''),
+                                'aktion' => (string)($entry['aktion'] ?? ''),
+                                'kurzinhalt' => (string)($entry['kurzinhalt'] ?? ''),
+                                'datum' => $spDatum !== '' ? $spDatum : substr((string)($entry['created_at'] ?? ''), 0, 10),
+                                'removed' => true,
+                            ];
+                        }
+                    }
+                    $upd = $this->db->getQueryBuilder();
+                    $upd->update(self::TABLE_FAELLE)
+                        ->set('eintrag_ids', $upd->createNamedParameter(json_encode($kept, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)))
+                        ->set('eintrag_verlauf', $upd->createNamedParameter(json_encode($verlauf, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)))
+                        ->where($upd->expr()->eq('id', $upd->createNamedParameter((int)$row['id'], IQueryBuilder::PARAM_INT)))
+                        ->executeStatement();
+                }
+            }
+        }
+        return $affected;
+    }
+
+    public function closeSprechstunde(int $sprechstundenId, string $abgeschlossenAm): ?array
+    {
+        $qb = $this->db->getQueryBuilder();
+        $qb->update(self::TABLE)
+            ->set('status', $qb->createNamedParameter('abgeschlossen'))
+            ->set('abgeschlossen_am', $qb->createNamedParameter($abgeschlossenAm))
+            ->where($qb->expr()->eq('id', $qb->createNamedParameter($sprechstundenId, IQueryBuilder::PARAM_INT)))
+            ->executeStatement();
+        return $this->getById($sprechstundenId);
+    }
+
     /** @param array<string, mixed> $row @return array<string, mixed> */
     private function normalizeFall(array $row): array
     {
@@ -517,6 +657,18 @@ final class DbSprechstundenStore implements SprechstundenStore
             if (isset($row[$key]) && $row[$key] !== null)
             {
                 $row[$key] = (int)$row[$key];
+            }
+        }
+        foreach (['tags', 'statusverlauf', 'eintrag_ids', 'eintrag_verlauf'] as $key)
+        {
+            if (isset($row[$key]) && is_string($row[$key]))
+            {
+                $decoded = json_decode($row[$key], true);
+                $row[$key] = is_array($decoded) ? array_values($decoded) : [];
+            }
+            elseif (!isset($row[$key]) || $row[$key] === null)
+            {
+                $row[$key] = [];
             }
         }
         foreach (['created_at', 'updated_at'] as $key)
@@ -548,6 +700,15 @@ final class DbSprechstundenStore implements SprechstundenStore
                 $row[$key] = [];
             }
         }
+        if (isset($row['ergaenzungen']) && is_string($row['ergaenzungen']))
+        {
+            $decoded = json_decode($row['ergaenzungen'], true);
+            $row['ergaenzungen'] = is_array($decoded) ? array_values($decoded) : [];
+        }
+        elseif (!isset($row['ergaenzungen']))
+        {
+            $row['ergaenzungen'] = [];
+        }
         foreach (['termin_start', 'termin_ende', 'created_at'] as $key)
         {
             if (isset($row[$key]) && $row[$key] instanceof DateTimeInterface)
@@ -577,11 +738,84 @@ final class DbSprechstundenStore implements SprechstundenStore
         $row['id'] = (int)$row['id'];
         $row['vorbereitung'] = (bool)($row['vorbereitung'] ?? false);
         $row['nachbereitung'] = (bool)($row['nachbereitung'] ?? false);
+        $row['status'] = (string)($row['status'] ?? 'offen');
         if ($row['created_at'] instanceof DateTimeInterface)
         {
             $row['created_at'] = $row['created_at']->setTimezone(new DateTimeZone('UTC'))->format(DATE_ATOM);
         }
         return $row;
+    }
+
+    /**
+     * Persönliche Referenzen je Tabelle. "beteiligte" ist eine JSON-Liste und wird
+     * elementweise pseudonymisiert. Dateinamen bleiben erhalten, weil der AppData-
+     * Ablagepfad eines Anhangs vom Dateinamen abhängt.
+     * @var array<string, array<string, bool>> table => column => isJsonList
+     */
+    private const PERSONAL_REFERENCE_COLUMNS = [
+        self::TABLE => ['member_uid' => false],
+        self::TABLE_EDITOREN => ['member_uid' => false, 'invited_by' => false],
+        self::TABLE_ENTRIES => ['absender' => false, 'beteiligte' => true],
+        self::TABLE_ANHAENGE => ['uploaded_by' => false],
+        self::TABLE_FAELLE => ['kontakt_name' => false, 'kontakt_tel' => false, 'kontakt_email' => false, 'weiterleiten_an' => false, 'uebergeben_an' => false],
+    ];
+
+    public function pseudonymizePersonalReferences(callable $pseudonym): array
+    {
+        $counts = [];
+        foreach (self::PERSONAL_REFERENCE_COLUMNS as $table => $columns)
+        {
+            $total = 0;
+            foreach ($columns as $column => $isJsonList)
+            {
+                $total += $this->pseudonymizeColumn($table, $column, $isJsonList, $pseudonym);
+            }
+            $counts[$table] = $total;
+        }
+        return $counts;
+    }
+
+    private function pseudonymizeColumn(string $table, string $column, bool $isJsonList, callable $pseudonym): int
+    {
+        $qb = $this->db->getQueryBuilder();
+        $rows = $qb->select($column)
+            ->from($table)
+            ->where($qb->expr()->neq($column, $qb->createNamedParameter('', IQueryBuilder::PARAM_STR)))
+            ->groupBy($column)
+            ->executeQuery()
+            ->fetchAllAssociative();
+        $changed = 0;
+        foreach ($rows as $row)
+        {
+            $old = (string)$row[$column];
+            if ($isJsonList)
+            {
+                $decoded = json_decode($old, true);
+                if (!is_array($decoded))
+                {
+                    continue;
+                }
+                $newValues = array_map(static function (mixed $value) use ($pseudonym): mixed
+                {
+                    return is_string($value) && $value !== '' ? $pseudonym($value) : $value;
+                }, $decoded);
+                $new = json_encode($newValues, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            }
+            else
+            {
+                $new = $pseudonym($old);
+            }
+            if ($new === $old)
+            {
+                continue;
+            }
+            $upd = $this->db->getQueryBuilder();
+            $changed += $upd->update($table)
+                ->set($column, $upd->createNamedParameter($new, IQueryBuilder::PARAM_STR))
+                ->where($upd->expr()->eq($column, $upd->createNamedParameter($old, IQueryBuilder::PARAM_STR)))
+                ->executeStatement();
+        }
+        return $changed;
     }
 
     private function dbValue(string $key, mixed $value): mixed

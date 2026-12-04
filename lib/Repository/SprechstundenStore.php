@@ -8,6 +8,12 @@ use DateTimeImmutable;
 
 interface SprechstundenStore
 {
+    /**
+     * Führt eine Mutation unter exklusiver Sprechstunden-Zeilensperre aus.
+     * Optionale Dateikompensation läuft bei Fehler vor Rollback und Sperrfreigabe.
+     */
+    public function withSprechstundeLock(int $id, callable $operation, ?callable $onFailure = null): mixed;
+
     /** @param array<string, mixed> $row @return array<string, mixed> */
     public function insert(array $row): array;
 
@@ -53,6 +59,9 @@ interface SprechstundenStore
     /** @return list<string> alle bekannten Tags über alle Einträge (Vorschläge) */
     public function listAllTags(): array;
 
+    /** @return list<string> alle bekannten Tags über alle Fallakten (Vorschläge) */
+    public function listAllFallTags(): array;
+
     /** @return list<string> alle bekannten Beteiligten über alle Einträge (Vorschläge) */
     public function listAllBeteiligte(): array;
 
@@ -96,4 +105,24 @@ interface SprechstundenStore
 
     /** Löscht eine Sprechstunde samt Einträgen und Fällen; @return bool true bei Erfolg */
     public function deleteSprechstunde(int $id): bool;
+
+    /**
+     * Entkoppelt Fallakten von einer Sprechstunde, bevor diese gelöscht wird:
+     * sprechstunden_id/eintrag_id werden NULL, verknüpfte eintrag_ids der
+     * gelöschten Einträge werden entfernt. @return int Anzahl entkoppelter Fälle
+     */
+    public function detachFaelleFromSprechstunde(int $sprechstundenId): int;
+
+    /** Setzt den Abschlussstatus einer Sprechstunde; @return array<string, mixed>|null die aktualisierte Sprechstunde */
+    public function closeSprechstunde(int $sprechstundenId, string $abgeschlossenAm): ?array;
+
+    /**
+     * Ersetzt alle persönlichen Referenzen (Mitglieds-UIDs, Absender, Kontaktdaten)
+     * deterministisch durch Pseudonyme. Bereits pseudonymisierte Werte bleiben durch
+     * das Pseudonym-Callback unverändert (idempotent). Fachliche Freitextfelder und
+     * Dateinamen bleiben als Gremiumdatensatz erhalten.
+     * @param callable(string): string $pseudonym
+     * @return array<string, int> Anzahl geänderter Zeilen je Tabelle
+     */
+    public function pseudonymizePersonalReferences(callable $pseudonym): array;
 }

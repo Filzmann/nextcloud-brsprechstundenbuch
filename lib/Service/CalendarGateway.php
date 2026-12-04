@@ -133,9 +133,13 @@ class CalendarGateway
             {
                 continue;
             }
-            if ($wantedUri !== null && $wantedUri !== '' && $calendar->getUri() === $wantedUri)
+            if ($wantedUri !== null && $wantedUri !== '')
             {
-                return $calendar;
+                if ($calendar->getUri() === $wantedUri)
+                {
+                    return $calendar;
+                }
+                continue;
             }
             if ($calendar->getUri() === 'personal')
             {

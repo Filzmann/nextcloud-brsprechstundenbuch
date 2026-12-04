@@ -8,7 +8,7 @@ use OCA\BrSprechstundenbuch\AppInfo\Application;
 use OCP\Files\AppData\IAppDataFactory;
 use OCP\Files\SimpleFS\ISimpleFolder;
 use RuntimeException;
-use Throwable;
+use OCP\Files\NotFoundException;
 
 /** Anhang-Ablage in der Nextcloud-AppData der App (native Dateiablage, kein Fremdzugriff). */
 final class AppDataAnhangStorage implements AnhangStorage
@@ -55,6 +55,19 @@ final class AppDataAnhangStorage implements AnhangStorage
         }
     }
 
+    public function deleteForEntry(int $entryId): void
+    {
+        if ($entryId < 1)
+        {
+            throw new RuntimeException('Ungültiger Ablagepfad.');
+        }
+        $folder = $this->folder(['anhaenge', (string)$entryId], false);
+        if ($folder !== null)
+        {
+            $folder->delete();
+        }
+    }
+
     /** @return list<string> */
     private function segments(string $path): array
     {
@@ -85,7 +98,7 @@ final class AppDataAnhangStorage implements AnhangStorage
             {
                 $folder = $folder === null ? $root->getFolder($segment) : $folder->getFolder($segment);
             }
-            catch (Throwable)
+            catch (NotFoundException)
             {
                 if (!$create)
                 {

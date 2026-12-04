@@ -9,15 +9,35 @@ diese Datei, `.agents/skills/work-in-nextcloud-app/SKILL.md`, bei
 Verhaltensänderungen zusätzlich `.agents/skills/test-driven-change/SKILL.md`,
 und `git status --short` vollständig zu lesen.
 
-Architekturwahl (ADR 0001): eigenständige Nextcloud-Laufzeit-App (Kategorie B)
-mit begründeter Abhängigkeit zu einer anderen Nextcloud-App — BR-Rollen werden
-read-only über den öffentlichen V1-Vertrag von `flz_permission_matrix`
-(`BrRoleSnapshotService`, fail-closed ohne Provider) aufgelöst, Privacy-Provider
-über die Event-Verträge von `flz_data_protection`. Es gibt keine
-LocalBase-Abhängigkeit und keine gebundelte Bibliothek. Fehlende, deaktivierte
-oder inkompatible Provider bleiben sichtbar und erteilen keine Rechte. Direkte
-Fremdtabellen-, private AppConfig-, interne Klassen-, Controller-, Asset- oder
-Dateipfadzugriffe anderer Apps sind verboten.
+Architekturwahl (ADR 0001): eigenständige Nextcloud-Laufzeit-App (Kategorie B).
+Die technische Nextcloud-Administration wählt ausdrücklich eine vorhandene native
+Gremiengruppe in der app-eigenen Administration. Ohne gültige Gruppenwahl bleiben
+Fachzugriff und Retention gesperrt; native Administration allein erteilt keine
+Fachrechte. Die Berechtigungsmatrix ist ausschließlich optionaler Consumer des
+öffentlichen PermissionProvider-Vertrags und niemals Rollenquelle oder
+Installationsvoraussetzung. Privacy-Provider verwenden die optionalen
+Event-Verträge von `flz_data_protection`. Keine LocalBase-Abhängigkeit, keine
+gebundelte Bibliothek und keine Zugriffe auf interne Fremdapp-Daten.
+
+Die Gremiengruppe steuert ausschließlich Fachrechte. Entscheidung Simon,
+02.12.2026: Sprechstunden, Einträge, Anhänge und insbesondere laufende Einzelfälle
+sind Daten des Gremiums. Ausscheiden oder Wiedereintritt der erfassenden Person
+lösen weder Löschung noch Änderung vorhandener Amtszeitmarker aus. Der frühere
+UID-weite Retentionpfad ist vollständig gesperrt; `resume()` bleibt ohne
+Schreibzugriff abgelehnt. Alte/gecachte `ready`-Konfigurationen ändern daran nichts.
+
+Private Retention persönlicher Nextcloud-Ordner, Kalender und Notizen gehört
+nach ausdrücklicher Entscheidung Simon vom 02.12.2026 nicht in diese App.
+Dafür werden weder Rollen, Fristen, Karenzzeiten noch Lese-/Löschverfahren
+implementiert. Offen bleiben ausschließlich zweckbezogene Lebenszyklus-,
+Einschränkungs- und Löschregeln der app-eigenen Gremiendaten. Der Bestand und die
+Scopeabgrenzung stehen in `docs/retention-scope-2026-12-02.md`.
+
+Lesende Konfigurationsabfragen schreiben keine gecachten Werte zurück. Explizite
+Gruppenwahl nutzt `MembershipLock` mit Cache-Leerung und verweigert einen
+wirkungslosen Lockprovider. Die App registriert keine globalen Gruppenlösch-Hooks.
+Fachzugriff und ausdrücklich erlaubte manuelle Löschung bleiben von der gesperrten
+automatischen Retention getrennt.
 
 ## Fach- und Sicherheitsvertrag
 
@@ -30,12 +50,14 @@ Dateipfadzugriffe anderer Apps sind verboten.
 - Sprechstundenberichte dienen ausschließlich den Protokollen der folgenden
   BR-Sitzung.
 - Controller bleiben dünn. Autorisierung erfolgt serverseitig vor jedem Lesen
-  und Schreiben (BR-Mitgliedschaft fail-closed über flz_permission_matrix V1).
+  und Schreiben (Mitgliedschaft in der app-lokal gewählten nativen Gruppe).
   Schreibende Requests bleiben CSRF-geschützt; Navigation erteilt keine Rechte.
 - Rechtsgrundlage entschieden (28.11.2026): Art. 6 Abs. 1 lit. c DSGVO (BetrVG);
-  Retention: Löschung 1 Jahr nach Amtszeitende. Betroffenenrechte und Backup
-  bleiben `PRIVACY-DECISION-REQUIRED`. PersonalDataProvider und PermissionProvider
-  werden mit der ersten persistierenden Fachfunktion vollständig mitgeführt.
+  Retention: Die frühere UID-weite Austrittslöschung ist durch die Entscheidung
+  vom 02.12.2026 aufgehoben; die zweckbezogene Aufbewahrung der Gremiendaten ist noch zu klären. Betroffenenrechte und Backup
+  entschieden (01.12.2026, Simon): Art. 15 über PersonalDataProvider (partial),
+  ausdrückliche manuelle Löschung und Plattform-Backup. Private Retention gehört nicht zum Appumfang. PersonalDataProvider und PermissionProvider werden mit der ersten
+  persistierenden Fachfunktion vollständig mitgeführt.
 
 ## Tests und Abschluss
 
@@ -53,6 +75,19 @@ Schnelle PHP-Suite: `php tests/run.php`. JavaScript-Suite: `node tests/run-js.mj
 - `AGENTS.md`: verbindliche Arbeits-, Sicherheits-, Architektur- und Prüfregeln.
 
 <!-- APP-AGENTS-GOVERNANCE:START -->
+## Bedienungsbeständigkeit
+
+„Was funktioniert, darf bleiben“ (verbindlich ab 2026-12-04): Bewährte
+Navigation, Bezeichnungen, Position und Reihenfolge häufig benutzter
+Bedienelemente, Symbole, semantische Farben, Standardwerte und Interaktionen
+bleiben erhalten; sichtbare Änderungen brauchen einen konkreten Nutzen und
+erfolgen als kleinste wirksame Änderung. Die vollständige Regel steht im
+lokalen Skill `work-in-nextcloud-app` (Abschnitt „UI and accessibility
+contract“). Das Release-Gate „Bedienungsregression“ ist in
+`docs/manual-acceptance.md` verankert; wesentliche geplante Änderungen am
+erlernten Bedienablauf benötigen vor regulärer Umsetzung bzw. Veröffentlichung
+die explizite Freigabe durch Simon.
+
 ## Parent-Governance-Vertrag: 2
 
 - Die für dieses Subrepository anwendbaren Regeln des Parent-Workspaces sind

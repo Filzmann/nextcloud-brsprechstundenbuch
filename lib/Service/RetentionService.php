@@ -11,68 +11,99 @@ use OCP\IAppConfig;
 use Psr\Log\LoggerInterface;
 
 /**
- * Retention (fachliche Entscheidung Simon, 28.11.2026): Löschung 1 Jahr nach
- * Ende der BR-Amtszeit. Das Amtszeitende wird als Ende der Mitgliedschaft in
- * der BR-Mitgliedergruppe erkannt und als Marker in der AppConfig abgelegt;
- * nach Ablauf von 1 Jahr werden alle Sprechstunden samt Einträgen und Fällen
- * des Mitglieds gelöscht. Bei unklarem Provider-Stand ('unknown') wird nie
- * gelöscht (fail-safe).
+ * Gremiendaten bleiben beim Gremium, auch wenn ein erfassendes Mitglied ausscheidet.
+ * Der frühere UID-weite Löschpfad ist gesperrt. Persönliche Nextcloud-Ablagen,
+ * Kalender und Notizen gehören nicht zum Aufbewahrungsumfang dieser App.
+ *
+ * Konfigurierbare Gremiendaten-Retention (Entscheidung Simon, 03.12.2026): Frist ab
+ * Gremiumsende (Standard ein Jahr), danach automatische Pseudonymisierung persönlicher
+ * Referenzen; unbegrenzte Speicherung ist zulässig. Jeder Lauf wird als Audit in der
+ * AppConfig protokolliert (retention_last_run).
  */
 final class RetentionService
 {
+    // Frühere Marker bleiben für die Bestandsklärung unverändert erhalten.
     public const MARKER_PREFIX = 'amtszeit_ende_';
     public const RETENTION_SECONDS = 365 * 86400;
+    public const AUDIT_KEY = 'retention_last_run';
+
+    public const STATUS_UNBEGRENZT = 'unbegrenzt';
+    public const STATUS_NICHT_KONFIGURIERT = 'nicht-konfiguriert';
+    public const STATUS_FRIST_LAEUFT = 'frist-laeuft';
+    public const STATUS_PSEUDONYMISIERT = 'pseudonymisiert';
+    public const STATUS_GEHALTEN = 'gehalten';
 
     public function __construct(
         private SprechstundenAccessService $access,
         private SprechstundenStore $store,
         private IAppConfig $config,
+        private MembershipLock $lock,
         private ITimeFactory $time,
         private LoggerInterface $logger,
+        private AnhangLifecycleService $anhaenge,
+        private GremiendatenRetentionSettings $retentionSettings,
     )
     {
     }
 
-    /** @return array{marked: list<string>, deleted: list<string>} */
+    /**
+     * @return array{status: string, frist_ende: ?string, pseudonymisiert: int, gehalten: int, details: array<string, int>}
+     */
     public function run(): array
     {
-        $now = $this->time->getTime();
-        $marked = [];
-        $deleted = [];
-        foreach ($this->store->listMemberUids() as $uid)
+        $state = $this->retentionSettings->read();
+        $nowDate = gmdate('Y-m-d', $this->time->getTime());
+        $result = ['status' => '', 'frist_ende' => null, 'pseudonymisiert' => 0, 'gehalten' => 0, 'details' => []];
+
+        if ($state['mode'] === GremiendatenRetentionSettings::MODE_UNBEGRENZT)
         {
-            $state = $this->access->membershipState($uid);
-            if ($state === 'unknown')
+            $result['status'] = self::STATUS_UNBEGRENZT;
+            $this->logger->info('Gremiendaten-Retention: unbegrenzte Speicherung konfiguriert, keine Aktion.', ['mode' => $state['mode']]);
+        }
+        else
+        {
+            $deadline = $this->retentionSettings->deadline();
+            if ($deadline === null)
             {
-                continue;
+                $result['status'] = self::STATUS_NICHT_KONFIGURIERT;
+                $this->logger->info('Gremiendaten-Retention: kein Gremiumsende konfiguriert, keine Aktion.', ['mode' => $state['mode']]);
             }
-            $key = self::MARKER_PREFIX . $uid;
-            if ($state === 'member')
+            else
             {
-                if ($this->config->getValueString(Application::APP_ID, $key, '') !== '')
+                $result['frist_ende'] = $deadline;
+                if ($nowDate < $deadline)
                 {
-                    $this->config->deleteKey(Application::APP_ID, $key);
+                    $result['status'] = self::STATUS_FRIST_LAEUFT;
+                    $this->logger->info('Gremiendaten-Retention: Frist läuft bis ' . $deadline . ', keine Aktion.', ['frist_ende' => $deadline]);
                 }
-                continue;
-            }
-            $marker = $this->config->getValueString(Application::APP_ID, $key, '');
-            if ($marker === '' || !ctype_digit($marker))
-            {
-                $this->config->setValueString(Application::APP_ID, $key, (string)$now);
-                $marked[] = $uid;
-                continue;
-            }
-            if ($now >= (int)$marker + self::RETENTION_SECONDS)
-            {
-                $count = $this->store->deleteForMember($uid);
-                $this->config->deleteKey(Application::APP_ID, $key);
-                $deleted[] = $uid;
-                $this->logger->info('Retention: Daten eines ehemaligen BR-Mitglieds nach Amtszeitende + 1 Jahr gelöscht.', [
-                    'app' => Application::APP_ID,
-                    'sprechstunden' => $count,
-                ]);
+                elseif ($state['pseudonymisieren'])
+                {
+                    $counts = $this->store->pseudonymizePersonalReferences([$this->retentionSettings, 'pseudonymFor']);
+                    $result['status'] = self::STATUS_PSEUDONYMISIERT;
+                    $result['details'] = $counts;
+                    $result['pseudonymisiert'] = array_sum($counts);
+                    $this->logger->info('Gremiendaten-Retention: Frist abgelaufen, persönliche Referenzen pseudonymisiert.', ['frist_ende' => $deadline, 'pseudonymisiert' => $result['pseudonymisiert'], 'details' => $counts]);
+                }
+                else
+                {
+                    $result['status'] = self::STATUS_GEHALTEN;
+                    $result['gehalten'] = count($this->store->listAll());
+                    $this->logger->info('Gremiendaten-Retention: Frist abgelaufen, Pseudonymisierung deaktiviert; Gremiendaten werden gehalten.', ['frist_ende' => $deadline, 'gehalten' => $result['gehalten']]);
+                }
             }
         }
-        return ['marked' => $marked, 'deleted' => $deleted];
+
+        $audit = [
+            'at' => gmdate('c', $this->time->getTime()),
+            'mode' => $state['mode'],
+            'gremiumsende' => $state['gremiumsende'],
+            'pseudonymisieren' => $state['pseudonymisieren'],
+            'status' => $result['status'],
+            'frist_ende' => $result['frist_ende'],
+            'pseudonymisiert' => $result['pseudonymisiert'],
+            'gehalten' => $result['gehalten'],
+        ];
+        $this->config->setValueString(Application::APP_ID, self::AUDIT_KEY, json_encode($audit, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+        return $result;
     }
 }

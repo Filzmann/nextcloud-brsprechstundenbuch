@@ -1,5 +1,25 @@
 # Roadmap
 
+## Lebenszyklus der Gremiendaten (Entscheidung Simon, 02.12.2026)
+
+- Gremiendaten einschließlich laufender Einzelfälle bei Austritt/Wiedereintritt
+  erhalten. Der überholte UID-weite Retentionpfad und sein Wiederaufnahmeendpoint
+  bleiben wirkungslos.
+- Zweckbezogene Gremiendaten-Regel: entschieden und umgesetzt am 03.12.2026
+  (Simon) — admin-konfigurierbar (Frist ab Gremiumsende, Default 1 Jahr;
+  unbegrenzte Speicherung zulässig; automatische Pseudonymisierung nach
+  Fristablauf durch täglichen RetentionJob). Erhalten beim Ausscheiden
+  bedeutet keine unbegrenzte Aufbewahrung.
+- Die bestehende manuelle Gesamtlöschung gegen Gremienownership und verknüpfte
+  laufende Fälle prüfen. Daraus entstehen keine erweiterten Löschrechte.
+
+Private Retention persönlicher Nextcloud-Ordner, Kalender und Notizen ist
+kein Appumfang und kein Storeblocker dieser App. Die zuvor diskutierte Karenz
+wird hier nicht implementiert. Bestandsaufnahme:
+[Retentionsscope](docs/retention-scope-2026-12-02.md).
+Historische Zwei-Läufe-/DDEV-Nachweise betreffen einen fachlich aufgehobenen
+UID-weiten Löschpfad und geben keine aktuelle Austrittslöschung frei.
+
 Fachbeschreibung vom 28.11.2026 (Simon): BR-Sprechstundenbuch mit konfigurierbaren
 Bereichen (Post, Telefon, E-Mail, Fax, Kopano, Besuch, TODOs), Absender/Beteiligten,
 Kurzinhalt, Aktion/Ablage (digital/analog), Wichtig-Markierung, Einzelfällen
@@ -9,11 +29,10 @@ Fachliche Entscheidungen vom 28.11.2026 (Simon):
 
 - **Rechtsgrundlage**: Art. 6 Abs. 1 lit. c DSGVO (rechtliche Verpflichtung aus
   BetrVG/Mitbestimmung) für Einträge und Einzelfälle — im Katalog eingetragen.
-- **Retention**: umgesetzt (v0.1.0-dev.6) — täglicher `RetentionJob` löscht 1 Jahr
-  nach Amtszeitende (Ende der BR-Mitgliedschaft) alle Daten des Mitglieds; bei
-  unklarem Provider-Stand wird nie gelöscht (fail-safe).
+- **Retention (ersetzt 02.12.2026)**: Die damalige UID-weite Frist von einem Jahr
+  nach Amtszeitende gilt nicht für Gremiendaten. Eine zweckbezogene Gremiendaten-Policy ist oben als offene Storeaufgabe geführt.
 - **Löschrecht**: zusätzlich manuelles Löschen — das BR-Mitglied kann eine eigene
-  Sprechstunde samt Einträgen und Fällen jederzeit vor Ablauf der Retention-Frist
+  Sprechstunde samt Einträgen und Fällen ausdrücklich manuell
   löschen (umgesetzt v0.1.0-dev.9, `DELETE /api/sprechstunden/{id}`, CSRF,
   Eigentümerprüfung serverseitig).
 - **Sichtbarkeit**: Alle BR-Mitglieder sehen alle Sprechstunden, Einträge, Anhänge
@@ -44,7 +63,7 @@ Fachliche Entscheidungen vom 28.11.2026 (Simon):
   Admin-Konfiguration der Bereiche folgt.
 - **Sprechstundenbericht**: vorausgefüllte (Sub-)TOPs unter „Bericht aus den
   Sprechstunden“ in brtop — Sitzung nach der Sprechstunde (Cross-App-Vertrag folgt).
-- **Store**: vorerst kein App-Store-Release; erst wenn sich die App bewährt hat.
+- **Store (Entscheidung 01.12.2026)**: als erste BR-App für den Store vorbereiten. Jede App bleibt eigenständig; die Berechtigungsmatrix ist ausschließlich optional. Gemeinsamer Einstieg perspektivisch über die Gremien-Suite.
 
 Noch offen vor weiterer fachlicher Umsetzung:
 
@@ -55,13 +74,14 @@ Noch offen vor weiterer fachlicher Umsetzung:
 - **Konfigurierbare Bereiche**: umgesetzt (v0.1.0-dev.5) — Admin-Setting in eigener
   Admin-Section, Default alle 7; Deaktivierungsfolge: neue Einträge des Bereichs
   werden mit 422 abgelehnt, bestehende Einträge bleiben sichtbar.
-- **Berechtigungsvertrag**: umgesetzt — BR-Mitgliedschaft fail-closed über
-  `flz_permission_matrix` V1, Trennung eigene vs. fremde Sprechstunden, eigener
-  `PermissionProvider` mit Negativtests.
-- **Datenschutz**: Rechtsgrundlage und Retention entschieden und umgesetzt (siehe
-  oben); `PersonalDataProvider` (partial, Freitext ausgeschlossen) und
-  `PermissionProvider` (fail-closed) sind umgesetzt. Betroffenenrechte
-  (Einschränkung/Löschung) und Backup bleiben `PRIVACY-DECISION-REQUIRED`.
+- **Berechtigungsvertrag**: app-lokal gewählte native Nextcloud-Gremiengruppe, ohne Matrixpflicht. Fehlende Gruppe sperrt Zugriff; die frühere automatische Austrittslöschung ist aufgehoben. Eigener optionaler `PermissionProvider` meldet die nicht darstellbare Bearbeitereinladung als partial.
+- **Datenschutz**: Öffentliche Provider bleiben partial; die zweckbezogene Aufbewahrung der
+  Gremiendaten ist am 03.12.2026 entschieden und umgesetzt (Simon): admin-konfigurierbar,
+  Default Frist ein Jahr ab Gremiumsende, unbegrenzte Speicherung zulässig, automatische
+  Pseudonymisierung nach Fristablauf — `PRIVACY-DECISION-REQUIRED` ist geschlossen
+  (Policy `gremiendaten_retention_konfigurierbar`, Aktion `anonymize`; Details in
+  `docs/retention-scope-2026-12-02.md` Addendum und CHANGELOG 0.1.0). Plattform-Backup bleibt zuständig; historische
+  Löschfreigaben sind nach Restore vor Nutzung neu zu prüfen.
 - **Einzelfall-Vorlage**: umgesetzt in `brsprech_faelle` — Felder aus der Vorlage
   (Notiz, Name/Kontakt/Tel./E-Mail, Status, Betriebszugehörigkeit, Einsätze, Büro,
   Einsatzbegleitung, Thema/Fragestellung, Information, bisherige Maßnahmen,
@@ -73,7 +93,6 @@ Noch offen vor weiterer fachlicher Umsetzung:
   hängt den TOP „Bericht aus den Sprechstunden“ mit Sub-TOP je Sprechstunde an.
 - **OrgSuite-BR-Menü**: umgesetzt (orgsuite PR #14) — brsprechstundenbuch ist im
   BR-Menü als „Sprechstunden“ (Route `brsprechstundenbuch.page.index`) eingetragen.
-- **Store-/Releaseweg**: vorerst kein Store-Release (Entscheidung 28.11.2026),
-  nur wenn sich die App bewährt.
+- **Store-/Releaseweg**: Rebrand und technische Identität, reale Installations-/Kompatibilitäts- und Anhang-Parallelitätsnachweise vor Release abschließen. Erledigt: Gremien-Suite-Navigation über öffentlichen `SuiteMenuCapability`-Vertrag (inkl. `menu_apps`-Fallback, ohne private API); die damalige UID-weite Retentions-Synchronisierung ist fachlich aufgehoben; echte Handbuch-Screenshots mit synthetischen Demo-Daten (DDEV 01.12.2026); API-Abnahme SB-06..SB-30 in DDEV (Ergebnisse in `docs/manual-acceptance.md`). Erledigt zusätzlich (DDEV 01.12.2026): L10N-Abnahme de/en gegen laufende Instanz, SB-29 echter DB-/AppData-Parallelitätslauf (DELETE || Upload/Eintrag → 403 nach Sperrerwerb, keine Orphans), Fresh-Reinstall (Tabellen gedroppt, app:enable → 5 Tabellen + 5 Migrationen neu, API 201, CSS/JS über HTTPS mit korrektem Content-Type). Store-Release-Gates geprüft 03.12.2026 (alle grün, Details in `docs/store-readiness.md`): Metadaten/Lizenz/L10N vollständig, Handbuch V1 mit echten Screenshots, Store-Kandidaten-Gate exit 0 (`dist/brsprechstundenbuch-store-0.1.0.tar.gz`), PHP/JS-Tests grün, DDEV-Runtime NC 35.0.3 (Seite 200, Assets mit Content-Type). Rebrand/technische Identität ist store-konform (App-ID `brsprechstundenbuch`, Repo public). Erledigt 03.12.2026: Versionsentscheidung erstes Release `0.1.0` (direkt, ohne RC) und PRIVACY-DECISION-REQUIRED Gremiendaten (konfigurierbare Retention mit Pseudonymisierung). Erledigt 04.12.2026: Zertifikats-PR #1541 gemerged, App im Store registriert, signiertes Release v0.1.0 hochgeladen (HTTP 201, Store-Seite listet 0.1.0). Damit ist die App Production (ADR 0005).
 - **L10N (ZM-06)**: manuelle Browserabnahme in beiden Locales (de, en); jeder neue
   sichtbare Text landet vorab markiert in `l10n/en.*`/`l10n/en_GB.*` (Rohtext-Gate).

@@ -28,57 +28,65 @@ final class KalenderTerminService
     /** @param array<string, mixed> $data summary?, description?, start?, ende? @return array{event: array<string, mixed>, eintrag: array<string, mixed>} */
     public function createFromEntry(string $memberUid, int $eintragId, array $data): array
     {
-        $entry = $this->store->getEntryById($eintragId);
-        if ($entry === null)
+        $existing = $this->store->getEntryById($eintragId);
+        if ($existing === null)
         {
             throw new SprechstundenAccessDeniedException('Nur der Ersteller oder eingeladene Bearbeiter dürfen diese Sprechstunde bearbeiten.');
         }
-        $this->sprechstunden->assertCanEdit($memberUid, (int)$entry['sprechstunden_id']);
-
-        $summary = trim((string)($data['summary'] ?? ''));
-        if ($summary === '')
+        return $this->store->withSprechstundeLock((int)$existing['sprechstunden_id'], function () use ($memberUid, $eintragId, $data): array
         {
-            $summary = trim((string)($entry['kurzinhalt'] ?? ''));
-        }
-        if ($summary === '')
-        {
-            $summary = 'Sprechstunden-Termin';
-        }
-        if (strlen($summary) > self::MAX_SUMMARY)
-        {
-            throw new InvalidArgumentException('Der Betreff ist zu lang.');
-        }
-        $description = (string)($data['description'] ?? '');
-        if (strlen($description) > self::MAX_DESCRIPTION)
-        {
-            throw new InvalidArgumentException('Die Beschreibung ist zu lang.');
-        }
-        $start = SprechstundenService::normalizeDateTime($data['start'] ?? null)
-            ?? SprechstundenService::normalizeDateTime($entry['termin_start'] ?? null);
-        if ($start === null)
-        {
-            throw new InvalidArgumentException('Zum Kalendertermin muss ein Start angegeben werden.');
-        }
-        $ende = SprechstundenService::normalizeDateTime($data['ende'] ?? null)
-            ?? SprechstundenService::normalizeDateTime($entry['termin_ende'] ?? null)
-            ?? $start->modify('+1 hour');
-        if ($ende <= $start)
-        {
-            throw new InvalidArgumentException('Das Termin-Ende muss nach dem Termin-Start liegen.');
-        }
-        $calendarUri = trim((string)($data['calendar_uri'] ?? ''));
-        $calendarUri = $calendarUri === '' ? null : $calendarUri;
-        if ($calendarUri !== null)
-        {
-            $writable = array_column($this->calendar->listWritableCalendars($memberUid), 'uri');
-            if (!in_array($calendarUri, $writable, true))
+            $entry = $this->store->getEntryById($eintragId);
+            if ($entry === null)
             {
-                throw new InvalidArgumentException('Der gewählte Kalender ist nicht verfügbar oder nicht beschreibbar.');
+                throw new SprechstundenAccessDeniedException('Nur der Ersteller oder eingeladene Bearbeiter dürfen diese Sprechstunde bearbeiten.');
             }
-        }
-        $event = $this->calendar->createEvent($memberUid, $summary, $description, $start, $ende, $calendarUri);
-        $updated = $this->store->setEntryKalenderEventUid($eintragId, $event['event_uid']);
-        return ['event' => $event, 'eintrag' => $updated ?? $entry];
+            $this->sprechstunden->assertCanEdit($memberUid, (int)$entry['sprechstunden_id']);
+
+            $summary = trim((string)($data['summary'] ?? ''));
+            if ($summary === '')
+            {
+                $summary = trim((string)($entry['kurzinhalt'] ?? ''));
+            }
+            if ($summary === '')
+            {
+                $summary = 'Sprechstunden-Termin';
+            }
+            if (strlen($summary) > self::MAX_SUMMARY)
+            {
+                throw new InvalidArgumentException('Der Betreff ist zu lang.');
+            }
+            $description = (string)($data['description'] ?? '');
+            if (strlen($description) > self::MAX_DESCRIPTION)
+            {
+                throw new InvalidArgumentException('Die Beschreibung ist zu lang.');
+            }
+            $start = SprechstundenService::normalizeDateTime($data['start'] ?? null)
+                ?? SprechstundenService::normalizeDateTime($entry['termin_start'] ?? null);
+            if ($start === null)
+            {
+                throw new InvalidArgumentException('Zum Kalendertermin muss ein Start angegeben werden.');
+            }
+            $ende = SprechstundenService::normalizeDateTime($data['ende'] ?? null)
+                ?? SprechstundenService::normalizeDateTime($entry['termin_ende'] ?? null)
+                ?? $start->modify('+1 hour');
+            if ($ende <= $start)
+            {
+                throw new InvalidArgumentException('Das Termin-Ende muss nach dem Termin-Start liegen.');
+            }
+            $calendarUri = trim((string)($data['calendar_uri'] ?? ''));
+            $calendarUri = $calendarUri === '' ? null : $calendarUri;
+            if ($calendarUri !== null)
+            {
+                $writable = array_column($this->calendar->listWritableCalendars($memberUid), 'uri');
+                if (!in_array($calendarUri, $writable, true))
+                {
+                    throw new InvalidArgumentException('Der gewählte Kalender ist nicht verfügbar oder nicht beschreibbar.');
+                }
+            }
+            $event = $this->calendar->createEvent($memberUid, $summary, $description, $start, $ende, $calendarUri);
+            $updated = $this->store->setEntryKalenderEventUid($eintragId, $event['event_uid']);
+            return ['event' => $event, 'eintrag' => $updated ?? $entry];
+        });
     }
 
     /**

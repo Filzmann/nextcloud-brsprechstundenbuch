@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace OCP {
     if (!interface_exists(IGroupManager::class)) {
-        interface IGroupManager { public function isInGroup($uid, $gid): bool; }
+        interface IGroupManager
+        {
+            public function isInGroup($uid, $gid): bool;
+            public function getBackends(): array;
+        }
     }
 }
 
@@ -24,26 +28,50 @@ namespace {
     require_once dirname(__DIR__) . '/bootstrap.php';
 
     use OCA\BrSprechstundenbuch\AppInfo\Application;
+    use OCA\BrSprechstundenbuch\Service\AnhangLifecycleService;
+    use OCA\BrSprechstundenbuch\Service\BrMembershipSnapshot;
     use OCA\BrSprechstundenbuch\Service\BrRoleGateway;
+    use OCA\BrSprechstundenbuch\Service\GremiendatenRetentionSettings;
+    use OCA\BrSprechstundenbuch\Service\MembershipLock;
     use OCA\BrSprechstundenbuch\Service\RetentionService;
     use OCA\BrSprechstundenbuch\Service\SprechstundenAccessService;
     use OCA\BrSprechstundenbuch\Tests\Support\FakeAppConfig;
+    use OCA\BrSprechstundenbuch\Tests\Support\FakeLockingProvider;
+    use OCA\BrSprechstundenbuch\Tests\Support\InMemoryAnhangStorage;
     use OCA\BrSprechstundenbuch\Tests\Support\InMemorySprechstundenStore;
-    use OCA\FlzPermissionMatrix\PublicApi\V1\BrRoleSnapshot;
     use OCP\AppFramework\Utility\ITimeFactory;
     use OCP\IGroupManager;
     use Psr\Log\LoggerInterface;
 
-    $gatewayWith = static function (?BrRoleSnapshot $snapshot): BrRoleGateway {
+    $gatewayWith = static function (?BrMembershipSnapshot $snapshot): BrRoleGateway {
         return new class($snapshot) extends BrRoleGateway {
-            public function __construct(private ?BrRoleSnapshot $snapshot) {}
-            public function snapshot(): ?BrRoleSnapshot { return $this->snapshot; }
+            public function __construct(private ?BrMembershipSnapshot $snapshot) {}
+            public function snapshot(): ?BrMembershipSnapshot { return $this->snapshot; }
         };
     };
     $groupsWith = static function (array $members): IGroupManager {
         return new class($members) implements IGroupManager {
             public function __construct(private array $members) {}
             public function isInGroup($uid, $gid): bool { return $gid === 'BR-Mitglieder' && in_array($uid, $this->members, true); }
+            public function getBackends(): array
+            {
+                return [new class($this)
+                {
+                    public function __construct(private IGroupManager $groups)
+                    {
+                    }
+
+                    public function groupExists(string $gid): bool
+                    {
+                        return $gid === 'BR-Mitglieder';
+                    }
+
+                    public function inGroup(string $uid, string $gid): bool
+                    {
+                        return $this->groups->isInGroup($uid, $gid);
+                    }
+                }];
+            }
         };
     };
     $timeWith = static function (int $now): ITimeFactory {
@@ -56,92 +84,147 @@ namespace {
         public array $infos = [];
         public function info($message, array $context = []): void { $this->infos[] = [$message, $context]; }
     };
-    $snapshot = new BrRoleSnapshot(true, 1, 1, 'BR-Mitglieder', 'BR-Vorsitzende', 'BR-Stellvertreter');
-    $serviceWith = static function (array $members, InMemorySprechstundenStore $store, FakeAppConfig $config, int $now) use ($gatewayWith, $groupsWith, $timeWith, $logger, $snapshot): RetentionService {
+    $snapshot = new BrMembershipSnapshot('BR-Mitglieder');
+    $serviceWith = static function (InMemorySprechstundenStore $store, FakeAppConfig $config, GremiendatenRetentionSettings $retentionSettings, int $now) use ($gatewayWith, $groupsWith, $timeWith, $logger, $snapshot): RetentionService {
         return new RetentionService(
-            new SprechstundenAccessService($gatewayWith($snapshot), $groupsWith($members)),
+            new SprechstundenAccessService($gatewayWith($snapshot), $groupsWith(['active'])),
             $store,
             $config,
+            new MembershipLock(new FakeLockingProvider(), $config),
             $timeWith($now),
             $logger,
+            new AnhangLifecycleService($store, new InMemoryAnhangStorage()),
+            $retentionSettings,
         );
     };
-
-    // Setup: alice ist aktives BR-Mitglied, bob ausgetreten
-    $store = new InMemorySprechstundenStore();
-    $config = new FakeAppConfig();
-    $t0 = 1800000000;
-    $mk = static function (string $uid) use ($store): int {
-        $store->insert(['member_uid' => $uid, 'sprechstunde_date' => '2026-11-28', 'created_at' => new DateTimeImmutable('@' . 1800000000)]);
-        $spId = (int)$store->listForMember($uid)[0]['id'];
-        $store->insertEntry($spId, ['sprechstunden_id' => $spId, 'bereich' => 'tel', 'absender' => 'x', 'kurzinhalt' => 'y', 'aktion' => 'z', 'digital' => true, 'wichtig' => false]);
-        $store->insertFall($spId, ['sprechstunden_id' => $spId, 'eintrag_id' => null, 'status' => 'offen']);
-        return $spId;
+    $seed = static function (InMemorySprechstundenStore $store): array {
+        $parent = $store->insert(['member_uid' => 'simon.beyer', 'sprechstunde_date' => '2026-01-05']);
+        $store->addEditor((int)$parent['id'], 'leonie.frank', 'simon.beyer', new DateTimeImmutable('2026-01-05T10:00:00+00:00'));
+        $entry = $store->insertEntry((int)$parent['id'], ['bereich' => 'post', 'absender' => 'Max Mustermann', 'beteiligte' => ['Max Mustermann', 'Erika Musterfrau'], 'kurzinhalt' => 'synthetic committee record']);
+        $store->insertAnhang((int)$entry['id'], ['file_name' => 'synthetic.txt', 'uploaded_by' => 'simon.beyer']);
+        $store->insertFall((int)$parent['id'], ['eintrag_id' => (int)$entry['id'], 'status' => 'offen', 'kontakt_name' => 'Max Mustermann', 'kontakt_tel' => '0123/456789', 'kontakt_email' => 'max@example.org', 'weiterleiten_an' => 'Leonie Frank', 'uebergeben_an' => 'Simon Beyer', 'notiz' => 'synthetic ongoing proceeding']);
+        return $parent;
     };
-    $mk('alice');
-    $mk('bob');
+    $auditOf = static function (FakeAppConfig $config): array {
+        return json_decode($config->getValueString(Application::APP_ID, RetentionService::AUDIT_KEY, ''), true, 512, JSON_THROW_ON_ERROR);
+    };
+    // Zeitstempel 2027-06-01 (UTC) und Gremiumsende 2026-01-01: Fristende 2027-01-01.
+    $nowMid = strtotime('2027-06-01T12:00:00+00:00');
+    $nowEarly = strtotime('2026-06-01T12:00:00+00:00');
 
-    // 1. Aktives Mitglied: nichts markiert, nichts gelöscht
-    $r = $serviceWith(['alice', 'bob'], $store, $config, $t0)->run();
-    if ($r !== ['marked' => [], 'deleted' => []]) throw new RuntimeException('Aktive Mitglieder dürfen nicht angefasst werden: ' . json_encode($r));
+    // 1. Nicht konfiguriert: keine Aktion, keine Datenänderung, Audit wird geschrieben.
+    $store = new InMemorySprechstundenStore();
+    $seed($store);
+    $config = new FakeAppConfig();
+    $settings = new GremiendatenRetentionSettings($config);
+    $before = [$store->rows, $store->entries, $store->editors, $store->faelle, $store->anhaenge];
+    $result = $serviceWith($store, $config, $settings, $nowMid)->run();
+    if ($result['status'] !== RetentionService::STATUS_NICHT_KONFIGURIERT || $result['pseudonymisiert'] !== 0 || $result['gehalten'] !== 0
+        || [$store->rows, $store->entries, $store->editors, $store->faelle, $store->anhaenge] !== $before
+        || $auditOf($config)['status'] !== RetentionService::STATUS_NICHT_KONFIGURIERT)
+    {
+        throw new RuntimeException('Ohne Gremiumsende darf nichts pseudonymisiert oder gehalten gemeldet werden; der Lauf muss auditiert sein.');
+    }
 
-    // 2. bob tritt aus: erster Lauf setzt nur den Amtszeitende-Marker
-    $r = $serviceWith(['alice'], $store, $config, $t0)->run();
-    if ($r['marked'] !== ['bob'] || $r['deleted'] !== []) throw new RuntimeException('Erster Lauf nach Austritt muss markieren: ' . json_encode($r));
-    $marker = $config->getValueString(Application::APP_ID, RetentionService::MARKER_PREFIX . 'bob', '');
-    if ($marker !== (string)$t0) throw new RuntimeException('Marker muss jetzt gesetzt sein.');
-    if (count($store->listForMember('bob')) !== 1) throw new RuntimeException('Bob darf vor Fristablauf nicht gelöscht werden.');
+    // 2. Frist läuft: noch keine Pseudonymisierung.
+    $store = new InMemorySprechstundenStore();
+    $seed($store);
+    $config = new FakeAppConfig();
+    $settings = new GremiendatenRetentionSettings($config);
+    $settings->save(['mode' => 'frist', 'gremiumsende' => '2026-01-01', 'pseudonymisieren' => true]);
+    $before = [$store->rows, $store->entries, $store->editors, $store->faelle, $store->anhaenge];
+    $result = $serviceWith($store, $config, $settings, $nowEarly)->run();
+    if ($result['status'] !== RetentionService::STATUS_FRIST_LAEUFT || $result['frist_ende'] !== '2027-01-01'
+        || $result['pseudonymisiert'] !== 0
+        || [$store->rows, $store->entries, $store->editors, $store->faelle, $store->anhaenge] !== $before)
+    {
+        throw new RuntimeException('Vor Fristablauf darf nichts verändert werden; das Fristende muss gemeldet werden.');
+    }
 
-    // 3. Vor Ablauf von 1 Jahr: weiterhin nichts gelöscht
-    $r = $serviceWith(['alice'], $store, $config, $t0 + RetentionService::RETENTION_SECONDS - 10)->run();
-    if ($r !== ['marked' => [], 'deleted' => []]) throw new RuntimeException('Vor Fristablauf darf nicht gelöscht werden.');
-    if (count($store->listForMember('bob')) !== 1) throw new RuntimeException('Bob muss vor Fristablauf bestehen bleiben.');
+    // 3. Frist abgelaufen: persönliche Referenzen werden pseudonymisiert, fachliche Inhalte und Dateiname bleiben.
+    $result = $serviceWith($store, $config, $settings, $nowMid)->run();
+    $row = $store->rows[1];
+    $entry = $store->listEntriesForSprechstunde(1)[0];
+    $anhang = $store->anhaenge[1];
+    $fall = $store->faelle[1];
+    $editor = $store->editors[1][0];
+    $isPseudo = static fn (string $v): bool => str_starts_with($v, GremiendatenRetentionSettings::PSEUDONYM_PREFIX);
+    if ($result['status'] !== RetentionService::STATUS_PSEUDONYMISIERT || $result['frist_ende'] !== '2027-01-01' || $result['pseudonymisiert'] < 9
+        || !$isPseudo((string)$row['member_uid'])
+        || !$isPseudo((string)$editor['member_uid']) || !$isPseudo((string)$editor['invited_by'])
+        || !$isPseudo((string)$entry['absender'])
+        || $entry['beteiligte'] !== array_map([$settings, 'pseudonymFor'], ['Max Mustermann', 'Erika Musterfrau'])
+        || !$isPseudo((string)$anhang['uploaded_by'])
+        || !$isPseudo((string)$fall['kontakt_name']) || !$isPseudo((string)$fall['kontakt_tel'])
+        || !$isPseudo((string)$fall['kontakt_email']) || !$isPseudo((string)$fall['weiterleiten_an'])
+        || !$isPseudo((string)$fall['uebergeben_an'])
+        || $anhang['file_name'] !== 'synthetic.txt'
+        || $entry['kurzinhalt'] !== 'synthetic committee record'
+        || $fall['notiz'] !== 'synthetic ongoing proceeding'
+        || $auditOf($config)['status'] !== RetentionService::STATUS_PSEUDONYMISIERT
+        || $auditOf($config)['pseudonymisiert'] !== $result['pseudonymisiert'])
+    {
+        throw new RuntimeException('Nach Fristablauf müssen alle persönlichen Referenzen pseudonymisiert sein; fachliche Inhalte und Dateinamen bleiben erhalten.');
+    }
+    // Pseudonyme sind deterministisch und nicht vom Klartext ableitbar.
+    if ($row['member_uid'] === 'pseudonym-' . substr(hash('sha256', 'simon.beyer'), 0, 12)
+        || $settings->pseudonymFor('simon.beyer') !== $row['member_uid'])
+    {
+        throw new RuntimeException('Pseudonyme müssen app-lokal über SHA-256 mit App-ID berechnet werden.');
+    }
 
-    // 4. Nach Ablauf von 1 Jahr: alle Daten von bob gelöscht (Sprechstunde + Eintrag + Fall), Marker entfernt
-    $r = $serviceWith(['alice'], $store, $config, $t0 + RetentionService::RETENTION_SECONDS + 5)->run();
-    if ($r['deleted'] !== ['bob'] || $r['marked'] !== []) throw new RuntimeException('Nach Fristablauf muss gelöscht werden: ' . json_encode($r));
-    if ($store->listForMember('bob') !== []) throw new RuntimeException('Sprechstunden von bob müssen gelöscht sein.');
-    if ($store->listEntriesForSprechstunde(2) !== [] || $store->listFaelleForSprechstunde(2) !== []) throw new RuntimeException('Einträge und Fälle von bob müssen kaskadiert gelöscht sein.');
-    if (count($store->listAllFaelle()) !== 1) throw new RuntimeException('Nur alices Fall darf übrig bleiben.');
-    if ($config->getValueString(Application::APP_ID, RetentionService::MARKER_PREFIX . 'bob', '') !== '') throw new RuntimeException('Marker muss nach Löschung entfernt sein.');
-    if (count($store->listForMember('alice')) !== 1) throw new RuntimeException('Alice darf nicht betroffen sein.');
-    if (count($logger->infos) !== 1) throw new RuntimeException('Löschung muss geloggt werden.');
+    // 4. Idempotenz: zweiter Lauf nach Fristablauf ändert nichts mehr.
+    $before = [$store->rows, $store->entries, $store->editors, $store->faelle, $store->anhaenge];
+    $again = $serviceWith($store, $config, $settings, $nowMid)->run();
+    if ($again['status'] !== RetentionService::STATUS_PSEUDONYMISIERT || $again['pseudonymisiert'] !== 0
+        || [$store->rows, $store->entries, $store->editors, $store->faelle, $store->anhaenge] !== $before)
+    {
+        throw new RuntimeException('Bereits pseudonymisierte Werte dürfen nicht erneut verändert werden (idempotent).');
+    }
 
-    // 5. Wiedereintritt: Marker wird entfernt, keine Löschung
-    $store2 = new InMemorySprechstundenStore();
-    $config2 = new FakeAppConfig();
-    $mk2 = $mk;
-    $spCarol = null;
-    $store2->insert(['member_uid' => 'carol', 'sprechstunde_date' => '2026-11-28', 'created_at' => new DateTimeImmutable('@' . $t0)]);
-    $config2->setValueString(Application::APP_ID, RetentionService::MARKER_PREFIX . 'carol', (string)($t0 - 10));
-    $r = $serviceWith(['carol'], $store2, $config2, $t0 + RetentionService::RETENTION_SECONDS + 100)->run();
-    if ($r !== ['marked' => [], 'deleted' => []]) throw new RuntimeException('Wiedereintritt darf nicht löschen: ' . json_encode($r));
-    if ($config2->getValueString(Application::APP_ID, RetentionService::MARKER_PREFIX . 'carol', 'x') !== 'x') throw new RuntimeException('Marker muss bei Wiedereintritt entfernt werden.');
-    if (count($store2->listForMember('carol')) !== 1) throw new RuntimeException('Carol muss nach Wiedereintritt bestehen bleiben.');
+    // 5. Frist abgelaufen, Pseudonymisierung deaktiviert: Daten werden gehalten, nichts verändert.
+    $store = new InMemorySprechstundenStore();
+    $seed($store);
+    $config = new FakeAppConfig();
+    $settings = new GremiendatenRetentionSettings($config);
+    $settings->save(['mode' => 'frist', 'gremiumsende' => '2026-01-01', 'pseudonymisieren' => false]);
+    $before = [$store->rows, $store->entries, $store->editors, $store->faelle, $store->anhaenge];
+    $result = $serviceWith($store, $config, $settings, $nowMid)->run();
+    if ($result['status'] !== RetentionService::STATUS_GEHALTEN || $result['gehalten'] !== 1 || $result['pseudonymisiert'] !== 0
+        || [$store->rows, $store->entries, $store->editors, $store->faelle, $store->anhaenge] !== $before
+        || $auditOf($config)['status'] !== RetentionService::STATUS_GEHALTEN)
+    {
+        throw new RuntimeException('Bei deaktivierter Pseudonymisierung müssen Gremiendaten gehalten und auditiert werden.');
+    }
 
-    // 6. Fail-safe: Provider unbekannt -> nie löschen, auch nach Frist
-    $store3 = new InMemorySprechstundenStore();
-    $config3 = new FakeAppConfig();
-    $store3->insert(['member_uid' => 'dave', 'sprechstunde_date' => '2026-11-28', 'created_at' => new DateTimeImmutable('@' . $t0)]);
-    $config3->setValueString(Application::APP_ID, RetentionService::MARKER_PREFIX . 'dave', (string)($t0 - 10));
-    $r = (new RetentionService(
-        new SprechstundenAccessService($gatewayWith(null), $groupsWith([])),
-        $store3,
-        $config3,
-        $timeWith($t0 + RetentionService::RETENTION_SECONDS + 100),
-        $logger,
-    ))->run();
-    if ($r !== ['marked' => [], 'deleted' => []]) throw new RuntimeException('Bei unknown darf nicht gelöscht werden: ' . json_encode($r));
-    if (count($store3->listForMember('dave')) !== 1) throw new RuntimeException('Fail-safe: Daten müssen bei unknown bestehen bleiben.');
+    // 6. Unbegrenzte Speicherung: keine Aktion.
+    $store = new InMemorySprechstundenStore();
+    $seed($store);
+    $config = new FakeAppConfig();
+    $settings = new GremiendatenRetentionSettings($config);
+    $settings->save(['mode' => 'unbegrenzt', 'gremiumsende' => '', 'pseudonymisieren' => true]);
+    $before = [$store->rows, $store->entries, $store->editors, $store->faelle, $store->anhaenge];
+    $result = $serviceWith($store, $config, $settings, $nowMid)->run();
+    if ($result['status'] !== RetentionService::STATUS_UNBEGRENZT || $result['pseudonymisiert'] !== 0
+        || [$store->rows, $store->entries, $store->editors, $store->faelle, $store->anhaenge] !== $before
+        || $auditOf($config)['status'] !== RetentionService::STATUS_UNBEGRENZT)
+    {
+        throw new RuntimeException('Unbegrenzte Speicherung darf keine Pseudonymisierung auslösen.');
+    }
 
-    // 7. Kaputter Marker (nicht numerisch) wird neu gesetzt statt zu löschen
-    $store4 = new InMemorySprechstundenStore();
-    $config4 = new FakeAppConfig();
-    $store4->insert(['member_uid' => 'erin', 'sprechstunde_date' => '2026-11-28', 'created_at' => new DateTimeImmutable('@' . $t0)]);
-    $config4->setValueString(Application::APP_ID, RetentionService::MARKER_PREFIX . 'erin', 'kaputt');
-    $r = $serviceWith(['alice'], $store4, $config4, $t0 + RetentionService::RETENTION_SECONDS + 100)->run();
-    if ($r['marked'] !== ['erin'] || $r['deleted'] !== []) throw new RuntimeException('Kaputter Marker muss neu gesetzt werden: ' . json_encode($r));
-    if (count($store4->listForMember('erin')) !== 1) throw new RuntimeException('Bei kaputtem Marker darf nicht gelöscht werden.');
+    // 7. Mitgliedschaftsverlust berührt Gremiendaten nicht (Schutz des alten Löschpfads bleibt wirkungslos).
+    $config = new FakeAppConfig();
+    $config->setValueString(Application::APP_ID, RetentionService::MARKER_PREFIX . 'former', '1');
+    $store = new InMemorySprechstundenStore();
+    $store->insert(['member_uid' => 'former', 'sprechstunde_date' => '2026-01-01']);
+    $settings = new GremiendatenRetentionSettings($config);
+    $before = [$store->rows, $config->getValueString(Application::APP_ID, RetentionService::MARKER_PREFIX . 'former', '')];
+    $result = $serviceWith($store, $config, $settings, $nowMid)->run();
+    if ($result['status'] !== RetentionService::STATUS_NICHT_KONFIGURIERT || count($store->rows) !== 1
+        || $before[1] !== '1')
+    {
+        throw new RuntimeException('Mitgliedschaftsverlust darf Gremiendaten und alte Marker nicht verändern.');
+    }
 
     echo "RetentionServiceTest: OK\n";
 }

@@ -129,6 +129,39 @@ namespace {
         throw new RuntimeException('api#vorschlaege muss lesend (NoCSRFRequired) sein.');
     }
 
+    // Abschluss einer Sprechstunde: schreibend mit CSRF, für BR-Mitglieder erreichbar
+    if (($routeMap['api#close_sprechstunde']['verb'] ?? null) !== 'POST' || str_contains($attributesFor($api, 'closeSprechstunde'), 'NoCSRFRequired')) {
+        throw new RuntimeException('api#close_sprechstunde muss POST mit CSRF sein.');
+    }
+    if (($routeMap['api#close_sprechstunde']['url'] ?? null) !== '/api/sprechstunden/{id}/abschluss' || ($routeMap['api#close_sprechstunde']['requirements']['id'] ?? null) !== $digitReq) {
+        throw new RuntimeException('api#close_sprechstunde muss POST /api/sprechstunden/{id}/abschluss mit id ' . $digitReq . ' sein.');
+    }
+    if (!str_contains($attributesFor($api, 'closeSprechstunde'), 'NoAdminRequired')) {
+        throw new RuntimeException('api#close_sprechstunde muss für BR-Mitglieder (NoAdminRequired) erreichbar sein.');
+    }
+
+    // Additive Korrektur an einem Eintrag: schreibend mit CSRF
+    if (($routeMap['api#append_correction']['verb'] ?? null) !== 'POST' || str_contains($attributesFor($api, 'appendCorrection'), 'NoCSRFRequired')) {
+        throw new RuntimeException('api#append_correction muss POST mit CSRF sein.');
+    }
+    if (($routeMap['api#append_correction']['url'] ?? null) !== '/api/eintraege/{id}/korrektur' || ($routeMap['api#append_correction']['requirements']['id'] ?? null) !== $digitReq) {
+        throw new RuntimeException('api#append_correction muss POST /api/eintraege/{id}/korrektur mit id ' . $digitReq . ' sein.');
+    }
+
+    // Eintrag einer Fallakte zuordnen (schreibend, CSRF) bzw. Liste lesen (GET, NoCSRFRequired)
+    if (($routeMap['api#assign_entry_to_fall']['verb'] ?? null) !== 'POST' || str_contains($attributesFor($api, 'assignEntryToFall'), 'NoCSRFRequired')) {
+        throw new RuntimeException('api#assign_entry_to_fall muss POST mit CSRF sein.');
+    }
+    if (($routeMap['api#assign_entry_to_fall']['url'] ?? null) !== '/api/faelle/{id}/eintraege' || ($routeMap['api#assign_entry_to_fall']['requirements']['id'] ?? null) !== $digitReq) {
+        throw new RuntimeException('api#assign_entry_to_fall muss POST /api/faelle/{id}/eintraege mit id ' . $digitReq . ' sein.');
+    }
+    if (($routeMap['api#list_fall_entries']['verb'] ?? null) !== 'GET' || !str_contains($attributesFor($api, 'listFallEntries'), 'NoCSRFRequired')) {
+        throw new RuntimeException('api#list_fall_entries muss lesend (GET, NoCSRFRequired) sein.');
+    }
+    if (($routeMap['api#list_fall_entries']['url'] ?? null) !== '/api/faelle/{id}/eintraege' || ($routeMap['api#list_fall_entries']['requirements']['id'] ?? null) !== $digitReq) {
+        throw new RuntimeException('api#list_fall_entries muss GET /api/faelle/{id}/eintraege mit id ' . $digitReq . ' sein.');
+    }
+
     $admin = (string)file_get_contents($root . '/lib/Controller/AdminController.php');
     if (($routeMap['admin#list_bereiche']['verb'] ?? null) !== 'GET' || !str_contains($attributesFor($admin, 'listBereiche'), 'NoCSRFRequired')) {
         throw new RuntimeException('admin#list_bereiche muss lesend (GET, NoCSRFRequired) sein.');

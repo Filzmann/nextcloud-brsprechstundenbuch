@@ -45,6 +45,9 @@ namespace {
     if (count($page->entries()) !== 1) throw new RuntimeException('Genau eine eigene Sprechstunde erwartet: ' . count($page->entries()));
     $entry = $page->entries()[0];
     if ($entry->reference() !== 'sprechstunde:' . $spId) throw new RuntimeException('Referenz falsch: ' . $entry->reference());
+    if (!str_contains($entry->retention(), 'Gremiendaten') || str_contains($entry->retention(), '1 Jahr')) {
+        throw new RuntimeException('Die Auskunft darf keine personenbezogene Austrittslöschung von Gremiendaten versprechen.');
+    }
     $attrs = $entry->attributes();
     if (($attrs['Anzahl Einträge'] ?? null) !== 1 || ($attrs['Anzahl Einzelfälle'] ?? null) !== 1 || ($attrs['Anzahl Anhänge'] ?? null) !== 1) {
         throw new RuntimeException('Attribute müssen Anzahlen enthalten: ' . json_encode($attrs));

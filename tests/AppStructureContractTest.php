@@ -10,6 +10,12 @@ namespace {
     // Menü-Verankerung: dynamischer Standalone-Listener (neue Apps ohne LocalBase);
     // keine statische <navigations>-Deklaration (sonst Duplikat zur OrgSuite-Liste)
     $info = (string)file_get_contents($root . '/appinfo/info.xml');
+    $metadata = new \DOMDocument();
+    $metadata->loadXML($info);
+    if ((new \DOMXPath($metadata))->query('/info/dependencies/app')->length !== 0)
+    {
+        throw new RuntimeException('Die eigenständige App darf keine verpflichtende Matrix- oder Suite-App deklarieren.');
+    }
     if (str_contains($info, '<navigations>')) {
         throw new RuntimeException('Statische Navigation würde den dynamischen Standalone-Vertrag duplizieren.');
     }

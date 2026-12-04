@@ -31,6 +31,7 @@ final class SprechstundenService
         private SprechstundenAccessService $access,
         private SprechstundenStore $store,
         private BereichsKonfigurationService $bereiche,
+        private AnhangLifecycleService $anhaenge,
     )
     {
     }
@@ -134,7 +135,7 @@ final class SprechstundenService
             return false;
         }
         $sprechstunde = $this->store->getById($sprechstundenId);
-        if ($sprechstunde === null)
+        if ($sprechstunde === null || ($sprechstunde['status'] ?? 'offen') === 'abgeschlossen')
         {
             return false;
         }
@@ -148,6 +149,7 @@ final class SprechstundenService
         $this->assertBrMember($memberUid);
         $sprechstunde = $this->store->getById($sprechstundenId);
         if ($sprechstunde === null
+            || ($sprechstunde['status'] ?? 'offen') === 'abgeschlossen'
             || (($sprechstunde['member_uid'] ?? null) !== $memberUid && !$this->store->isEditor($sprechstundenId, $memberUid)))
         {
             throw new SprechstundenAccessDeniedException('Nur der Ersteller oder eingeladene Bearbeiter dürfen diese Sprechstunde bearbeiten.');
@@ -162,41 +164,106 @@ final class SprechstundenService
      */
     public function inviteEditor(string $memberUid, int $sprechstundenId, string $editorUid): array
     {
-        $this->assertOwnSprechstunde($memberUid, $sprechstundenId);
-        $editorUid = trim($editorUid);
-        if ($editorUid === '' || $editorUid === $memberUid)
+        return $this->store->withSprechstundeLock($sprechstundenId, function () use ($memberUid, $sprechstundenId, $editorUid): array
         {
-            throw new InvalidArgumentException('Der eingeladene Bearbeiter ist ungültig.');
-        }
-        if (!$this->access->isBrMember($editorUid))
-        {
-            throw new InvalidArgumentException('Nur BR-Mitglieder können als Bearbeiter eingeladen werden.');
-        }
-        if ($this->store->isEditor($sprechstundenId, $editorUid))
-        {
-            throw new SprechstundenDuplicateException('Dieser Nutzer ist bereits Bearbeiter dieser Sprechstunde.');
-        }
-        return $this->store->addEditor($sprechstundenId, $editorUid, $memberUid, new DateTimeImmutable('now', new DateTimeZone('UTC')));
+            $this->assertOwnSprechstunde($memberUid, $sprechstundenId);
+            $editorUid = trim($editorUid);
+            if ($editorUid === '' || $editorUid === $memberUid)
+            {
+                throw new InvalidArgumentException('Der eingeladene Bearbeiter ist ungültig.');
+            }
+            if (!$this->access->isBrMember($editorUid))
+            {
+                throw new InvalidArgumentException('Nur BR-Mitglieder können als Bearbeiter eingeladen werden.');
+            }
+            if ($this->store->isEditor($sprechstundenId, $editorUid))
+            {
+                throw new SprechstundenDuplicateException('Dieser Nutzer ist bereits Bearbeiter dieser Sprechstunde.');
+            }
+            return $this->store->addEditor($sprechstundenId, $editorUid, $memberUid, new DateTimeImmutable('now', new DateTimeZone('UTC')));
+        });
     }
 
     public function removeEditor(string $memberUid, int $sprechstundenId, string $editorUid): void
     {
-        $this->assertOwnSprechstunde($memberUid, $sprechstundenId);
-        if (!$this->store->removeEditor($sprechstundenId, trim($editorUid)))
+        $this->store->withSprechstundeLock($sprechstundenId, function () use ($memberUid, $sprechstundenId, $editorUid): void
         {
-            throw new InvalidArgumentException('Dieser Nutzer ist kein Bearbeiter dieser Sprechstunde.');
-        }
+            $this->assertOwnSprechstunde($memberUid, $sprechstundenId);
+            if (!$this->store->removeEditor($sprechstundenId, trim($editorUid)))
+            {
+                throw new InvalidArgumentException('Dieser Nutzer ist kein Bearbeiter dieser Sprechstunde.');
+            }
+        });
     }
 
     /**
      * Manuelles Löschrecht (Entscheidung Simon, 28.11.2026): Das BR-Mitglied
-     * kann eine eigene Sprechstunde samt Einträgen und Fällen vor Ablauf der
-     * Retention-Frist löschen. Nur eigene Sprechstunden, fail-closed.
+     * kann eine eigene Sprechstunde samt Einträgen löschen. Nur eigene
+     * Sprechstunden, fail-closed. Fallakten gehören dem Gremium und werden von
+     * der Ursprungssprechstunde entkoppelt (NULL-Referenzen), nicht gelöscht.
      */
     public function delete(string $memberUid, int $sprechstundenId): void
     {
         $this->assertOwnSprechstunde($memberUid, $sprechstundenId);
-        $this->store->deleteSprechstunde($sprechstundenId);
+        $this->anhaenge->deleteSprechstunde($sprechstundenId);
+    }
+
+    /**
+     * Abschluss einer Sprechstunde: danach sind Inhaltsänderungen (Anlegen/
+     * Überschreiben von Einträgen) gesperrt; additive Korrekturen bleiben
+     * als nachvollziehbare Ergänzungen zulässig.
+     * @return array<string, mixed> die abgeschlossene Sprechstunde
+     */
+    public function closeSprechstunde(string $memberUid, int $sprechstundenId, string $abgeschlossenAm): array
+    {
+        return $this->store->withSprechstundeLock($sprechstundenId, function () use ($memberUid, $sprechstundenId, $abgeschlossenAm): array
+        {
+            $this->assertCanEdit($memberUid, $sprechstundenId);
+            $date = self::normalizeDate($abgeschlossenAm);
+            $closed = $this->store->closeSprechstunde($sprechstundenId, $date);
+            if ($closed === null)
+            {
+                throw new SprechstundenAccessDeniedException('Nur der Ersteller oder eingeladene Bearbeiter dürfen diese Sprechstunde bearbeiten.');
+            }
+            return $closed;
+        });
+    }
+
+    /**
+     * Additive Korrektur an einem Eintrag: bewahrt den Originaltext, hängt die
+     * Korrektur mit Akteur und Zeitpunkt als nachvollziehbare Ergänzung an.
+     * Jedes BR-Mitglied darf korrigieren (auch nach Abschluss der Sprechstunde).
+     * @return array<string, mixed> der aktualisierte Eintrag
+     */
+    public function appendEntryCorrection(string $memberUid, int $eintragId, string $text): array
+    {
+        $text = trim($text);
+        if ($text === '' || strlen($text) > 2000)
+        {
+            throw new InvalidArgumentException('Die Korrektur ist ungültig oder zu lang.');
+        }
+        $existing = $this->store->getEntryById($eintragId);
+        if ($existing === null)
+        {
+            throw new SprechstundenAccessDeniedException('Nur BR-Mitglieder dürfen Einträge korrigieren.');
+        }
+        return $this->store->withSprechstundeLock((int)$existing['sprechstunden_id'], function () use ($memberUid, $eintragId, $text): array
+        {
+            $this->assertBrMember($memberUid);
+            $entry = $this->store->getEntryById($eintragId);
+            if ($entry === null)
+            {
+                throw new SprechstundenAccessDeniedException('Nur BR-Mitglieder dürfen Einträge korrigieren.');
+            }
+            $ergaenzungen = is_array($entry['ergaenzungen'] ?? null) ? $entry['ergaenzungen'] : [];
+            $ergaenzungen[] = [
+                'text' => $text,
+                'actor_uid' => $memberUid,
+                'created_at' => (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format(DATE_ATOM),
+            ];
+            return $this->store->updateEntry($eintragId, ['ergaenzungen' => $ergaenzungen])
+                ?? throw new \DomainException('Eintrag nicht gefunden.');
+        });
     }
 
     private const LIST_LIMITS = ['beteiligte' => 20, 'tags' => 20];
@@ -205,31 +272,42 @@ final class SprechstundenService
     /** @param array<string, mixed> $data @return array<string, mixed> */
     public function addEntry(string $memberUid, int $sprechstundenId, array $data): array
     {
-        $this->assertCanEdit($memberUid, $sprechstundenId);
-        $entry = $this->validateEntryFields($data);
-        $entry['kalender_event_uid'] = null;
-        $entry['created_at'] = new DateTimeImmutable('now', new DateTimeZone('UTC'));
-        return $this->store->insertEntry($sprechstundenId, $entry);
+        return $this->store->withSprechstundeLock($sprechstundenId, function () use ($memberUid, $sprechstundenId, $data): array
+        {
+            $this->assertCanEdit($memberUid, $sprechstundenId);
+            $entry = $this->validateEntryFields($data);
+            $entry['kalender_event_uid'] = null;
+            $entry['created_at'] = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+            return $this->store->insertEntry($sprechstundenId, $entry);
+        });
     }
 
     /** @param array<string, mixed> $data @return array<string, mixed> */
     public function updateEntry(string $memberUid, int $eintragId, array $data): array
     {
-        if (!$this->access->isBrMember($memberUid))
-        {
-            throw new SprechstundenAccessDeniedException('Nur der Ersteller oder eingeladene Bearbeiter dürfen diese Sprechstunde bearbeiten.');
-        }
         $existing = $this->store->getEntryById($eintragId);
         if ($existing === null)
         {
             throw new SprechstundenAccessDeniedException('Nur der Ersteller oder eingeladene Bearbeiter dürfen diese Sprechstunde bearbeiten.');
         }
-        $this->assertCanEdit($memberUid, (int)$existing['sprechstunden_id']);
-        $merged = array_merge($existing, $data);
-        $entry = $this->validateEntryFields($merged);
-        $entry['kalender_event_uid'] = $existing['kalender_event_uid'] ?? null;
-        return $this->store->updateEntry($eintragId, $entry)
-            ?? throw new \DomainException('Eintrag nicht gefunden.');
+        return $this->store->withSprechstundeLock((int)$existing['sprechstunden_id'], function () use ($memberUid, $eintragId, $data): array
+        {
+            if (!$this->access->isBrMember($memberUid))
+            {
+                throw new SprechstundenAccessDeniedException('Nur der Ersteller oder eingeladene Bearbeiter dürfen diese Sprechstunde bearbeiten.');
+            }
+            $existing = $this->store->getEntryById($eintragId);
+            if ($existing === null)
+            {
+                throw new SprechstundenAccessDeniedException('Nur der Ersteller oder eingeladene Bearbeiter dürfen diese Sprechstunde bearbeiten.');
+            }
+            $this->assertCanEdit($memberUid, (int)$existing['sprechstunden_id']);
+            $merged = array_merge($existing, $data);
+            $entry = $this->validateEntryFields($merged);
+            $entry['kalender_event_uid'] = $existing['kalender_event_uid'] ?? null;
+            return $this->store->updateEntry($eintragId, $entry)
+                ?? throw new \DomainException('Eintrag nicht gefunden.');
+        });
     }
 
     /**
@@ -341,6 +419,12 @@ final class SprechstundenService
         ];
     }
 
+    /** @return list<string> alle bekannten Tags über alle Fallakten (Vorschläge) */
+    public function listAllFallTags(): array
+    {
+        return $this->store->listAllFallTags();
+    }
+
     /** Erlaubte Statuswerte der Einzelfall-Akte. */
     public const FALL_STATUSES = ['offen', 'in_bearbeitung', 'erledigt'];
 
@@ -372,26 +456,42 @@ final class SprechstundenService
     /** @param array<string, mixed> $data @return array<string, mixed> */
     public function createFall(string $memberUid, int $sprechstundenId, array $data): array
     {
-        $this->assertCanEdit($memberUid, $sprechstundenId);
-        $fall = $this->validateFallFields($data);
-        $eintragId = $data['eintrag_id'] ?? null;
-        if ($eintragId !== null && $eintragId !== '')
+        return $this->store->withSprechstundeLock($sprechstundenId, function () use ($memberUid, $sprechstundenId, $data): array
         {
-            if (!is_numeric($eintragId) || !in_array((int)$eintragId, array_map(static fn(array $e): int => (int)$e['id'], $this->store->listEntriesForSprechstunde($sprechstundenId)), true))
+            $this->assertCanEdit($memberUid, $sprechstundenId);
+            $fall = $this->validateFallFields($data);
+            $eintragId = $data['eintrag_id'] ?? null;
+            if ($eintragId !== null && $eintragId !== '')
             {
-                throw new InvalidArgumentException('Der verknüpfte Eintrag gehört nicht zu dieser Sprechstunde.');
+                if (!is_numeric($eintragId) || !in_array((int)$eintragId, array_map(static fn(array $e): int => (int)$e['id'], $this->store->listEntriesForSprechstunde($sprechstundenId)), true))
+                {
+                    throw new InvalidArgumentException('Der verknüpfte Eintrag gehört nicht zu dieser Sprechstunde.');
+                }
+                $fall['eintrag_id'] = (int)$eintragId;
             }
-            $fall['eintrag_id'] = (int)$eintragId;
-        }
-        else
-        {
-            $fall['eintrag_id'] = null;
-        }
-        $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
-        $fall['status'] = 'offen';
-        $fall['created_at'] = $now;
-        $fall['updated_at'] = $now;
-        return $this->store->insertFall($sprechstundenId, $fall);
+            else
+            {
+                $fall['eintrag_id'] = null;
+            }
+            $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+            $fall['status'] = 'offen';
+            $fall['tags'] = array_key_exists('tags', $data) ? $this->validateTags($data['tags']) : [];
+            $fall['statusverlauf'] = [];
+            $fall['eintrag_ids'] = [];
+            $fall['eintrag_verlauf'] = [];
+            if ($fall['eintrag_id'] !== null)
+            {
+                $entry = $this->store->getEntryById((int)$fall['eintrag_id']);
+                if ($entry !== null)
+                {
+                    $fall['eintrag_ids'] = [(int)$entry['id']];
+                    $fall['eintrag_verlauf'] = [$this->entryVerlaufSnapshot($entry, $now)];
+                }
+            }
+            $fall['created_at'] = $now;
+            $fall['updated_at'] = $now;
+            return $this->store->insertFall($sprechstundenId, $fall);
+        });
     }
 
     /** @return list<array<string, mixed>> */
@@ -411,37 +511,208 @@ final class SprechstundenService
     /** @param array<string, mixed> $changes @return array<string, mixed> */
     public function updateFall(string $memberUid, int $fallId, array $changes): array
     {
-        $fall = $this->assertOwnFall($memberUid, $fallId);
-        $allowed = array_keys(self::FALL_LIMITS);
-        $filtered = [];
-        foreach ($allowed as $field)
+        $existing = $this->assertFallAccess($memberUid, $fallId);
+        $work = function () use ($memberUid, $fallId, $changes): array
         {
-            if (array_key_exists($field, $changes))
+            $fall = $this->assertFallAccess($memberUid, $fallId);
+            $allowed = array_keys(self::FALL_LIMITS);
+            $filtered = [];
+            foreach ($allowed as $field)
             {
-                $filtered[$field] = $changes[$field];
+                if (array_key_exists($field, $changes))
+                {
+                    $filtered[$field] = $changes[$field];
+                }
             }
+            $validated = array_intersect_key($this->validateFallFields($filtered), $filtered);
+            if (array_key_exists('tags', $changes))
+            {
+                $validated['tags'] = $this->validateTags($changes['tags']);
+            }
+            $validated['updated_at'] = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+            return $this->store->updateFall((int)$fall['id'], $validated);
+        };
+        if ($existing['sprechstunden_id'] !== null)
+        {
+            return $this->store->withSprechstundeLock((int)$existing['sprechstunden_id'], $work);
         }
-        $validated = $this->validateFallFields($filtered);
-        $validated['updated_at'] = new DateTimeImmutable('now', new DateTimeZone('UTC'));
-        return $this->store->updateFall((int)$fall['id'], $validated);
+        return $work();
     }
 
     public function setFallStatus(string $memberUid, int $fallId, string $status): array
     {
-        $fall = $this->assertOwnFall($memberUid, $fallId);
-        if (!in_array($status, self::FALL_STATUSES, true))
+        $existing = $this->assertFallAccess($memberUid, $fallId);
+        $work = function () use ($memberUid, $fallId, $status): array
         {
-            throw new InvalidArgumentException('Der Status ist nicht zulässig.');
+            $fall = $this->assertFallAccess($memberUid, $fallId);
+            if (!in_array($status, self::FALL_STATUSES, true))
+            {
+                throw new InvalidArgumentException('Der Status ist nicht zulässig.');
+            }
+            $current = (string)$fall['status'];
+            if (!in_array($status, self::FALL_TRANSITIONS[$current] ?? [], true))
+            {
+                throw new InvalidArgumentException('Dieser Statusübergang ist nicht zulässig.');
+            }
+            $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+            $verlauf = is_array($fall['statusverlauf'] ?? null) ? $fall['statusverlauf'] : [];
+            $verlauf[] = [
+                'status' => $status,
+                'actor_uid' => $memberUid,
+                'changed_at' => $now->format(DATE_ATOM),
+            ];
+            return $this->store->updateFall((int)$fall['id'], [
+                'status' => $status,
+                'statusverlauf' => $verlauf,
+                'updated_at' => $now,
+            ]);
+        };
+        if ($existing['sprechstunden_id'] !== null)
+        {
+            return $this->store->withSprechstundeLock((int)$existing['sprechstunden_id'], $work);
         }
-        $current = (string)$fall['status'];
-        if (!in_array($status, self::FALL_TRANSITIONS[$current] ?? [], true))
+        return $work();
+    }
+
+    /**
+     * Verknüpft einen Eintrag mit einer Fallakte (idempotent, ohne Duplikate).
+     * @return array<string, mixed> die aktualisierte Fallakte
+     */
+    public function assignEntryToFall(string $memberUid, int $eintragId, int $fallId): array
+    {
+        $fall = $this->assertFallAccess($memberUid, $fallId);
+        $entry = $this->store->getEntryById($eintragId);
+        if ($entry === null)
         {
-            throw new InvalidArgumentException('Dieser Statusübergang ist nicht zulässig.');
+            throw new SprechstundenAccessDeniedException('Nur BR-Mitglieder dürfen Fälle bearbeiten.');
+        }
+        $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+        $ids = array_map('intval', is_array($fall['eintrag_ids'] ?? null) ? $fall['eintrag_ids'] : []);
+        if (!in_array($eintragId, $ids, true))
+        {
+            $ids[] = $eintragId;
+        }
+        // Chronologischer Verlauf: Text des Eintrags mit Datum bleibt in der Fallakte erhalten
+        $verlauf = is_array($fall['eintrag_verlauf'] ?? null) ? $fall['eintrag_verlauf'] : [];
+        $found = false;
+        foreach ($verlauf as $i => $v)
+        {
+            if (isset($v['eintrag_id']) && (int)$v['eintrag_id'] === $eintragId)
+            {
+                $verlauf[$i]['removed'] = false;
+                $verlauf[$i]['kurzinhalt'] = (string)($entry['kurzinhalt'] ?? ($v['kurzinhalt'] ?? ''));
+                $verlauf[$i]['bereich'] = (string)($entry['bereich'] ?? ($v['bereich'] ?? ''));
+                $verlauf[$i]['aktion'] = (string)($entry['aktion'] ?? ($v['aktion'] ?? ''));
+                $verlauf[$i]['verknuepft_am'] = $now->format(DATE_ATOM);
+                $found = true;
+            }
+        }
+        if (!$found)
+        {
+            $verlauf[] = $this->entryVerlaufSnapshot($entry, $now);
         }
         return $this->store->updateFall((int)$fall['id'], [
-            'status' => $status,
-            'updated_at' => new DateTimeImmutable('now', new DateTimeZone('UTC')),
+            'eintrag_ids' => $ids,
+            'eintrag_verlauf' => $verlauf,
+            'updated_at' => $now,
         ]);
+    }
+
+    /**
+     * Chronologischer Verlauf aller verknüpften und ehemals verknüpften
+     * Sprechstundenbucheinträge der Fallakte (lesend: jedes BR-Mitglied).
+     * @return list<array<string, mixed>>
+     */
+    public function listFallVerlauf(string $memberUid, int $fallId): array
+    {
+        $this->assertBrMember($memberUid);
+        $fall = $this->store->getFallById($fallId);
+        if ($fall === null)
+        {
+            throw new SprechstundenAccessDeniedException('Nur BR-Mitglieder dürfen Fälle bearbeiten.');
+        }
+        $verlauf = is_array($fall['eintrag_verlauf'] ?? null) ? $fall['eintrag_verlauf'] : [];
+        usort($verlauf, static function (array $a, array $b): int {
+            $da = (string)($a['datum'] ?? '');
+            $db = (string)($b['datum'] ?? '');
+            if ($da !== $db)
+            {
+                return $da <=> $db;
+            }
+            return (string)($a['verknuepft_am'] ?? '') <=> (string)($b['verknuepft_am'] ?? '');
+        });
+        return array_values($verlauf);
+    }
+
+    /** Snapshot eines Sprechstundenbucheintrags für den chronologischen Fallverlauf. @return array<string, mixed> */
+    private function entryVerlaufSnapshot(array $entry, DateTimeImmutable $now): array
+    {
+        $datum = '';
+        $sp = $this->store->getById((int)($entry['sprechstunden_id'] ?? 0));
+        if (is_array($sp) && !empty($sp['sprechstunde_date']))
+        {
+            $datum = (string)$sp['sprechstunde_date'];
+        }
+        elseif (!empty($entry['created_at']))
+        {
+            $datum = $entry['created_at'] instanceof \DateTimeInterface
+                ? $entry['created_at']->format('Y-m-d')
+                : substr((string)$entry['created_at'], 0, 10);
+        }
+        return [
+            'eintrag_id' => (int)$entry['id'],
+            'sprechstunden_id' => isset($entry['sprechstunden_id']) ? (int)$entry['sprechstunden_id'] : null,
+            'bereich' => (string)($entry['bereich'] ?? ''),
+            'aktion' => (string)($entry['aktion'] ?? ''),
+            'kurzinhalt' => (string)($entry['kurzinhalt'] ?? ''),
+            'datum' => $datum,
+            'verknuepft_am' => $now->format(DATE_ATOM),
+            'removed' => false,
+        ];
+    }
+
+    /** @return list<array<string, mixed>> mit der Fallakte verknüpften Einträge (lesend: jedes BR-Mitglied) */
+    public function listFallEntries(string $memberUid, int $fallId): array
+    {
+        $this->assertBrMember($memberUid);
+        $fall = $this->store->getFallById($fallId);
+        if ($fall === null)
+        {
+            throw new SprechstundenAccessDeniedException('Nur BR-Mitglieder dürfen Fälle bearbeiten.');
+        }
+        $entries = [];
+        foreach ((array)($fall['eintrag_ids'] ?? []) as $eintragId)
+        {
+            $entry = $this->store->getEntryById((int)$eintragId);
+            if ($entry !== null)
+            {
+                $entries[] = $entry;
+            }
+        }
+        return $entries;
+    }
+
+    /** @return list<string> deduplizierte, getrimmte Tags */
+    private function validateTags(mixed $tags): array
+    {
+        if (!is_array($tags))
+        {
+            throw new InvalidArgumentException('Tags müssen eine Liste sein.');
+        }
+        $clean = [];
+        foreach ($tags as $tag)
+        {
+            if (!is_string($tag) || trim($tag) === '' || strlen($tag) > 64)
+            {
+                throw new InvalidArgumentException('Ein Tag ist ungültig.');
+            }
+            $clean[] = trim($tag);
+        }
+        if (count($clean) > self::LIST_ITEM_LIMITS['tags'])
+        {
+            throw new InvalidArgumentException('Zu viele Tags.');
+        }
+        return array_values(array_unique($clean));
     }
 
     /** @param array<string, mixed> $data @return array<string, mixed> */
@@ -464,16 +735,24 @@ final class SprechstundenService
         return $fall;
     }
 
-    /** @return array<string, mixed> */
-    private function assertOwnFall(string $memberUid, int $fallId): array
+    /**
+     * Fallakten gehören dem Gremium: an eine Sprechstunde gebundene Akten
+     * folgen deren Schreibrecht (Ersteller/Bearbeiter); von der Ursprungs-
+     * sprechstunde entkoppelte Akten darf jedes aktuelle BR-Mitglied fortführen.
+     * @return array<string, mixed>
+     */
+    private function assertFallAccess(string $memberUid, int $fallId): array
     {
         $this->assertBrMember($memberUid);
         $fall = $this->store->getFallById($fallId);
         if ($fall === null)
         {
-            throw new SprechstundenAccessDeniedException('Nur der Ersteller oder eingeladene Bearbeiter dürfen diese Sprechstunde bearbeiten.');
+            throw new SprechstundenAccessDeniedException('Nur BR-Mitglieder dürfen Fälle bearbeiten.');
         }
-        $this->assertCanEdit($memberUid, (int)$fall['sprechstunden_id']);
+        if ($fall['sprechstunden_id'] !== null)
+        {
+            $this->assertCanEdit($memberUid, (int)$fall['sprechstunden_id']);
+        }
         return $fall;
     }
 
