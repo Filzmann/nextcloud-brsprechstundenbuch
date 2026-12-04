@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Migration auf das Kategorie-A-Modul `SuiteNavigation` aus `flz_shared` 0.5.0 (orgsuite-SuiteMenuCapability-Consumer-Regel Simon 2026-12-01): Vendor-Bundle neu gebaut (`vendor/flz-shared`, Lock-Version 0.5.0; `.gitignore` mit `/vendor/*` + `flz-shared`-Negationen, Bundle-Autoloader in `tests/bootstrap.php` vor dem app-lokalen Autoloader und in `Application::__construct`). `lib/Listener/StandaloneNavigationListener.php` ist jetzt eine dünne Subklasse des Vendor-Listeners (app-lokal nur App-ID `brsprechstundenbuch`, Suite `br` und der exakte Navigationseintrag mit Order 89); der app-lokale `SuiteMenuGateway` (`lib/Service/SuiteMenuGateway.php`) entfällt, die Capability wird über den Vendor-`SuiteMenuReader` von der öffentlichen `ICapabilitiesManager`-API gelesen. Tests auf Vendor-Klassen umgebogen (Verhaltensfälle a–h inkl. `menu_apps.br`-Fallback, `SuiteMenuReaderTest`, Strukturtest inkl. Bundle-Lock/Wiring); `php tests/run.php` und `node tests/run-js.mjs` grün.
+
 ## 0.1.2 (2026-12-04)
 
 - Hotfix: Der `RetentionJob` wird nicht mehr über `IRegistrationContext::registerBackgroundJob()` registriert — diese Methode existiert in Nextcloud 33–35 nicht und verursachte bei jedem App-Request einen 500er („Error during app service registration“). Registrierung jetzt ausschließlich über `info.xml` `<background-jobs>` (von NC 33–35 unterstützt). RetentionJobTest und GroupDeletionIsolationTest entsprechend umgestellt; `php tests/run.php` grün.

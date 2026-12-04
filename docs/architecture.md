@@ -97,19 +97,21 @@ Der weitere fachliche Zielzustand ist in `README.md` und `ROADMAP.md` beschriebe
 - Privacy- und PermissionProvider registrieren sich über die optionalen öffentlichen
   Events von `flz_data_protection` und `flz_permission_matrix`. Deren Fehlen ändert
   keine Fachrechte; es wird kein Fremdprovider für Rollen benötigt.
-- Bewusst lokaler `StandaloneNavigationListener`
-  (LoadAdditionalEntriesEvent, Order 89) registriert den Menüeintrag
-  „BR-Sprechstundenbuch“, wenn OrgSuite nicht aktiv ist oder der öffentliche
-  `SuiteMenuCapability`-Vertrag (orgsuite, verbindliche Fallback-Regel Simon
-  2026-12-01) `menu_enabled === false` oder `menu_apps.br` ohne die eigene
-  App-ID meldet; keine statische `<navigations>`-Deklaration in `info.xml`.
-  Gelesen wird die Capability ausschließlich über `SuiteMenuGateway` als
-  optionaler Consumer der öffentlichen Vertragsklasse
-  `OCA\OrgSuite\Capability\SuiteMenuCapability` (`OCP\Capabilities\ICapability`)
-  per `class_exists` + try/catch; private Nextcloud-APIs (z. B. der private
-  CapabilitiesManager) werden nicht verwendet. Fehlende oder fehlerhafte
-  Capability (alte OrgSuite) ist ein gültiger Standalone-Zustand und lässt den
-  eigenen Eintrag weg. Navigation erteilt keine Rechte.
+- `StandaloneNavigationListener` (LoadAdditionalEntriesEvent, Order 89) ist
+  eine dünne Subklasse des Kategorie-A-Moduls `SuiteNavigation` aus dem
+  app-lokalen Vendor-Bundle `flz_shared` 0.5.0
+  (`OCA\BrSprechstundenbuch\Vendor\Filzmann\Shared\SuiteNavigation`)
+  und registriert den Menüeintrag „BR-Sprechstundenbuch“, wenn OrgSuite nicht
+  aktiv ist oder der öffentliche `SuiteMenuCapability`-Vertrag (orgsuite,
+  verbindliche Fallback-Regel Simon 2026-12-01) `menu_enabled === false` oder
+  `menu_apps.br` ohne die eigene App-ID meldet; keine statische
+  `<navigations>`-Deklaration in `info.xml`. Gelesen wird die Capability
+  ausschließlich über den Vendor-`SuiteMenuReader` von der öffentlichen
+  OCP-Capabilities-API (`OCP\Capabilities\ICapabilitiesManager`); private
+  Nextcloud-APIs (z. B. der private CapabilitiesManager) werden nicht
+  verwendet. Fehlende oder fehlerhafte Capability (alte OrgSuite) ist ein
+  gültiger Standalone-Zustand und lässt den eigenen Eintrag weg.
+  Navigation erteilt keine Rechte.
 - Controller bleiben dünn: `PageController::index` liefert ein `TemplateResponse`
   mit allen Sprechstunden (absteigend), Bearbeiterlisten, `can_edit` je Eintrag
   des Nutzers und Slot-Vorgaben für heute; `ApiController` mappt Fachfehler auf
