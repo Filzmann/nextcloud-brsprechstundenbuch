@@ -65,3 +65,43 @@ insbesondere SB-15/SB-30 müssen mit dem neuen Sollverhalten erneut abgenommen w
 | SB-42 | Blur-Save im Einzelfall-Formular: entsperrtes Feld verlassen mit geändertem Wert -> PUT, Feld wieder read-only mit neuem Wert, Status „Einzelfall gespeichert.“; Blur ohne Änderung sendet nichts. Zusätzlicher Button „Speichern“ (nur bei bestehendem Fall) speichert alle Felder ohne Schließen; Submit („Fall aktualisieren“) schließt weiterhin | OK (DDEV 02.12.2026) | Browser-Smoke (CDP): Blur-Save sperrt thema wieder + Status, Speichern-Button speichert kontakt_tel ohne Schließen, beide Werte nach Reload serverseitig persistiert; Runtime-Test 28i grün |
 | SB-43 | Tag-Vorschläge als Badges: Klick/Fokus ins Tagfeld (Eintrag-Edit-Zeile, Fall-Tags-Feld im Einzelfall-Formular) zeigt Vorschläge als klickbare Badges; Freitext per Enter/Komma sammelt sich als Badge. Einstellungen: zwei Taglisten (Einträge/Fälle) als Badge-Editoren bearbeitbar, Speichern via POST /api/admin/tags (nur Admins). Start-Vorschläge: DPA, Einzelfall, ToDo; verwendete Tags werden serverseitig angehängt | OK (DDEV 02.12.2026) | Browser-Smoke (CDP): Badges DPA/Einzelfall/ToDo im Tagfeld + Fall-Dialog, Klick fügt Badge hinzu, Taglisten speichern + GET /api/admin/tags + Wiederherstellen, vorschlaege-API mit Defaults und fall_tags; Runtime-Tests 30/30b/31, PHP-Suite grün |
 | SB-44 | Gemeinsamer Tag-Pool für Einträge UND Einzelfälle (ein Editor in den Einstellungen, POST /api/admin/tags mit flacher tags-Liste); Pool über Capability brsprechstundenbuch.tag_pool öffentlich (für künftige Protokolle) | OK (DDEV 02.12.2026) | Browser-Smoke (CDP): Pool-Editor, flaches Payload, GET tag_pool, Capability-Abfrage vor/nach Speichern; PHP: TagPoolCapabilityTest, Legacy-Merge, Admin 401/403/422; Runtime 31 grün |
+
+## Bedienungsregression (Release-Gate)
+
+Verbindliches Prinzip ab 2026-12-04: „Was funktioniert, darf bleiben“. Vor
+jedem Release ist eine nachvollziehbare Auswirkungsanalyse des erlernten
+Bedienablaufs zu dokumentieren; unbegründete Bedienungsregressionen oder
+fehlende verpflichtende Nachweise blockieren die reguläre Freigabe. Details
+stehen im lokalen Skill `work-in-nextcloud-app` (Abschnitt „UI and
+accessibility contract“).
+
+Dokumentierter Referenzstand bei Einführung (2026-12-04): kein freigegebener Tag vorhanden; Entwicklungsreferenzstand `6e79608` (HEAD), Nextcloud 35.0.3 (lokale DDEV-Runtime) – als Entwicklungsstand, nicht als freigegeben, kennzeichnen.
+
+Automatisierter semantischer Browser-Smoke (lokales DDEV, synthetischer Testnutzer `flz-smoke`, 2026-12-04, Stand `9ae218e`, Nextcloud 35.0.3, synthetische Daten, keine Pixelvergleiche): NICHT GEPRÜFT – HTTP 500: vorbestehender Registrierungsfehler im DDEV-Mount (IRegistrationContext::registerBackgroundJob), nicht durch diese Änderung verursacht. Flow: `tests/js/browser-ddev-smoke.mjs` über `scripts/browser-ddev-smoke.sh` (Parent).
+
+| Feld | Eintrag |
+|---|---|
+| Referenzstand (Release/Tag/Commit) | |
+| Plattformversion (Nextcloud) | |
+| Referenzstand freigegeben? | [ ] ja [ ] nein – dann eindeutig als Entwicklungsreferenzstand kennzeichnen, nicht als freigegeben ausgeben |
+| Betroffene Rollen | |
+| Betroffene Kernabläufe | |
+
+
+Kernabläufe anhand stabiler semantischer Merkmale prüfen: notwendige Aktionen
+auffindbar, Bezeichnungen und Reihenfolge nachvollziehbar, Navigation und
+Kernabläufe erhalten, Berechtigungsgrenzen korrekt; bei relevanter Änderung
+zusätzlich Tastatur/Fokus, responsive Ansicht, Fehlersituationen und fachliche
+Standardwerte. Visuelle Vergleiche nur mit synthetischen Testdaten und nach
+bewusster Prüfung. Ergebnis je Kernablauf dokumentieren (bestanden /
+fehlgeschlagen / nicht geprüft / nicht betroffen mit Begründung); die
+projektspezifischen Statusbegriffe dieses Formulars haben Vorrang.
+
+| ID | Kernablauf | Geprüfte semantische Merkmale | Ergebnis | Warum/Beleg/Abweichung |
+|---|---|---|---|---|
+| R1 | SB-01: App-Seite `GET /apps/brsprechstundenbuch/` rendert nach Aktivierung bei aktiver Sprache Deutsch mit sichtbarem Titel „BR-Sprechstundenbuch“ und Status-Hinweis | | [ ] bestanden [ ] fehlgeschlagen [ ] nicht geprüft [ ] nicht betroffen | |
+| R2 | SB-02: Menü: OrgSuite inaktiv → Eintrag „BR-Sprechstundenbuch“ (Order 89) im App-Menü, kein Duplikat; OrgSuite aktiv → Seite weiterhin direkt erreichbar | | [ ] bestanden [ ] fehlgeschlagen [ ] nicht geprüft [ ] nicht betroffen | |
+| R3 | SB-03: App-Icon (`img/app.svg`) wird im Menü geladen | | [ ] bestanden [ ] fehlgeschlagen [ ] nicht geprüft [ ] nicht betroffen | |
+| R4 | SB-04: Nextcloud-Sprache nacheinander auf Deutsch und English (United Kingdom) stellen; App-Seite und Menü jeweils neu laden | | [ ] bestanden [ ] fehlgeschlagen [ ] nicht geprüft [ ] nicht betroffen | |
+| R5 | SB-05: Locale `de` (z. B. `de_DE`): Seite, Menüname und Status zeigen die deutschen Quelltexte (Fallback); Locale `en`/`en_GB`: englische Katalogtexte aus `l10n/en.*` bzw. `l10n/en_GB.*`; ohne Katalogeintrag deutscher Fallback | | [ ] bestanden [ ] fehlgeschlagen [ ] nicht geprüft [ ] nicht betroffen | |
+| R6 | SB-06: Als Mitglied der app-lokal gewählten nativen Gremiengruppe: Formular „+ Sprechstunde anlegen“ sichtbar; Datum wählen, „Anlegen“ → 201, Eintrag erscheint in der Liste; erneutes Anlegen desselben Datums → 409 mit Fehlermeldung | | [ ] bestanden [ ] fehlgeschlagen [ ] nicht geprüft [ ] nicht betroffen | |
