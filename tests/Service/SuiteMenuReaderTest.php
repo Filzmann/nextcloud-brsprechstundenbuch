@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace {
     use OCA\BrSprechstundenbuch\Vendor\Filzmann\Shared\SuiteNavigation\SuiteMenuReader;
-    use OCP\Capabilities\ICapabilitiesManager;
+    use OC\CapabilitiesManager;
 
     require_once __DIR__ . '/../bootstrap.php';
 
@@ -13,10 +13,10 @@ namespace {
     // (['orgsuite' => ['menu_enabled' => bool, 'menu_apps' => ['br' => list<string>, ...]]]).
 
     $makeReader = static function (?array $capabilities, bool $throws = false): SuiteMenuReader {
-        return new SuiteMenuReader(new class($capabilities, $throws) implements ICapabilitiesManager {
+        return new SuiteMenuReader(new class($capabilities, $throws) extends CapabilitiesManager {
             public function __construct(private ?array $capabilities, private bool $throws) {}
             public function registerCapability(callable $callable): void {}
-            public function getCapabilities(): array {
+            public function getCapabilities(bool $public = false, bool $initialState = false): array {
                 if ($this->throws) {
                     throw new RuntimeException('capabilities broken');
                 }

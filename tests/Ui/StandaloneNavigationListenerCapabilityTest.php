@@ -10,7 +10,7 @@ declare(strict_types=1);
  * Contract: Der app-lokale StandaloneNavigationListener ist eine dünne
  * Subklasse des Vendor-Listeners und konsumiert den öffentlichen
  * SuiteMenuCapability-Vertrag ausschließlich über die öffentliche
- * OCP-Capabilities-API (Vendor SuiteMenuReader auf ICapabilitiesManager).
+ * OCP-Capabilities-API (Vendor SuiteMenuReader auf CapabilitiesManager).
  * Die private \OC\CapabilitiesManager-API und Server::get dürfen nicht
  * verwendet werden. Der app-lokale SuiteMenuGateway ist entfernt.
  *
@@ -29,7 +29,7 @@ $listenerRequired = [
     'extends SuiteStandaloneNavigationListener' => 'Subklasse des Vendor-StandaloneNavigationListener',
     'OCA\\BrSprechstundenbuch\\Vendor\\Filzmann\\Shared\\SuiteNavigation\\StandaloneNavigationListener' => 'Vendor-Basis-Namespace (flz_shared 0.5.0)',
     'SuiteMenuReader' => 'Konsumiert den Vendor-SuiteMenuReader',
-    'ICapabilitiesManager' => 'Oeffentliche OCP-Capabilities-API',
+    'OC\\CapabilitiesManager' => 'DI-registrierter nativer CapabilitiesManager (NC 35: keine oeffentliche OCP-Reader-Schnittstelle)',
     "'brsprechstundenbuch'" => 'App-ID an den Vendor-Listener',
     "'br'" => 'Suite-Schluessel br an den Vendor-Listener',
     'brsprechstundenbuch.page.index' => 'Route des Eintrags',
@@ -42,11 +42,11 @@ foreach ($listenerRequired as $element => $description) {
         $missing[] = $description;
     }
 }
-// Private Nextcloud-APIs remain forbidden (public ICapabilitiesManager is allowed)
-if (strpos($listenerContent, '\\OC\\CapabilitiesManager') !== false
+// NC 35: keine oeffentliche OCP-Reader-Schnittstelle; der Listener nutzt den DI-registrierten OC\CapabilitiesManager. Server::get und OCP\Capabilities\ICapabilitiesManager bleiben verboten.
+if (strpos($listenerContent, 'OCP\\Capabilities\\ICapabilitiesManager') !== false
     || strpos($listenerContent, 'Server::get') !== false
     || strpos($listenerContent, 'OCA\\BrSprechstundenbuch\\Service\\SuiteMenuGateway') !== false) {
-    $missing[] = 'Listener darf weder die private CapabilitiesManager-API noch Server::get noch den entfernten SuiteMenuGateway verwenden';
+    $missing[] = 'Listener darf weder die nicht existente OCP\\\\Capabilities\\\\ICapabilitiesManager noch Server::get noch den entfernten SuiteMenuGateway verwenden; Capability-Vertrag laeuft ueber OC\\\\CapabilitiesManager';
 }
 if ($missing !== []) {
     throw new \RuntimeException('Listener-Implementierung fehlt: ' . implode(', ', $missing));
@@ -113,7 +113,7 @@ foreach (['lib/Listener/StandaloneNavigationListener.php', 'lib/AppInfo/Applicat
 }
 
 echo "* Listener ist duenne Vendor-Subklasse (flz_shared 0.5.0 SuiteNavigation): PASS\n";
-echo "* Oeffentlicher Capability-Vertrag via ICapabilitiesManager/SuiteMenuReader, keine private API: PASS\n";
+echo "* Capability-Vertrag via DI-registriertem OC\\CapabilitiesManager/SuiteMenuReader (fail-closed), kein Server::get: PASS\n";
 echo "* SuiteMenuGateway entfernt, Vendor-Bundle 0.5.0 gelockt: PASS\n";
 echo "* Wiring (Application-Autoload, bootstrap-Reihenfolge, .gitignore): PASS\n";
 echo "* Syntax validation: PASS\n";

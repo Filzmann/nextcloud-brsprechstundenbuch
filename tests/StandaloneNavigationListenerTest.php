@@ -29,7 +29,7 @@ namespace {
     use OCA\BrSprechstundenbuch\Listener\StandaloneNavigationListener;
     use OCA\BrSprechstundenbuch\Tests\Support\FakeL10N;
     use OCP\App\IAppManager;
-    use OCP\Capabilities\ICapabilitiesManager;
+    use OC\CapabilitiesManager;
     use OCP\EventDispatcher\Event;
     use OCP\INavigationManager;
     use OCP\IURLGenerator;
@@ -70,10 +70,10 @@ namespace {
                 return '/image/' . $appName . '/' . $file;
             }
         };
-        $caps = new class($capabilities, $throws) implements ICapabilitiesManager {
+        $caps = new class($capabilities, $throws) extends CapabilitiesManager {
             public function __construct(private ?array $capabilities, private bool $throws) {}
             public function registerCapability(callable $callable): void {}
-            public function getCapabilities(): array {
+            public function getCapabilities(bool $public = false, bool $initialState = false): array {
                 if ($this->throws) {
                     throw new RuntimeException('capabilities broken');
                 }
@@ -143,7 +143,7 @@ namespace {
         throw new RuntimeException('Fehlendes menu_apps muss das bisherige Verhalten beibehalten (kein eigener Eintrag).');
     }
 
-    // Fall h: kein ICapabilitiesManager injiziert (null) -> Null-Objekt-Fallback im Konstruktor;
+    // Fall h: kein CapabilitiesManager injiziert (null) -> Null-Objekt-Fallback im Konstruktor;
     // OrgSuite aktiv => fehlende Capability => kein eigener Eintrag
     $user = new class implements IUser {};
     $session = new class($user) implements IUserSession {

@@ -7,7 +7,7 @@ namespace OCA\BrSprechstundenbuch\Listener;
 use OCA\BrSprechstundenbuch\Vendor\Filzmann\Shared\SuiteNavigation\StandaloneNavigationListener as SuiteStandaloneNavigationListener;
 use OCA\BrSprechstundenbuch\Vendor\Filzmann\Shared\SuiteNavigation\SuiteMenuReader;
 use OCP\App\IAppManager;
-use OCP\Capabilities\ICapabilitiesManager;
+use OC\CapabilitiesManager;
 use OCP\IL10N;
 use OCP\INavigationManager;
 use OCP\IURLGenerator;
@@ -20,7 +20,8 @@ use OCP\IUserSession;
  * Eintrag, wenn orgsuite nicht aktiv ist ODER menu_enabled === false ODER die
  * eigene App-ID in menu_apps der eigenen Suite fehlt); app-lokal bleiben nur
  * App-ID, Suite und der Navigationseintrag. Der öffentliche Capability-Vertrag
- * wird ausschließlich über die öffentliche OCP-Capabilities-API gelesen.
+ * wird ausschließlich über den DI-registrierten nativen CapabilitiesManager gelesen
+ * (NC 35: keine öffentliche OCP-Reader-Schnittstelle), fail-closed bei Fehlern.
  * Navigation erteilt keine Rechte.
  */
 final class StandaloneNavigationListener extends SuiteStandaloneNavigationListener {
@@ -32,7 +33,7 @@ final class StandaloneNavigationListener extends SuiteStandaloneNavigationListen
         IUserSession $userSession,
         IAppManager $appManager,
         INavigationManager $navigation,
-        ?ICapabilitiesManager $capabilities,
+        ?CapabilitiesManager $capabilitiesManager,
         private IURLGenerator $url,
         private IL10N $l10n,
     ) {
@@ -40,12 +41,7 @@ final class StandaloneNavigationListener extends SuiteStandaloneNavigationListen
             $userSession,
             $appManager,
             $navigation,
-            $capabilities !== null
-                ? new SuiteMenuReader($capabilities)
-                : new SuiteMenuReader(new class implements ICapabilitiesManager {
-                    public function registerCapability(callable $callable): void {}
-                    public function getCapabilities(): array { return []; }
-                }),
+            new SuiteMenuReader($capabilitiesManager),
             self::APP_ID,
             self::SUITE,
             fn(): array => [

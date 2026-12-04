@@ -29,4 +29,4 @@ spl_autoload_register(static function (string $class) use ($appRoot, $workspaceR
 
 require_once $appRoot . '/tests/stubs/OCP/AppFramework.php';
 require_once $appRoot . '/tests/stubs/OCP/Capabilities/ICapability.php';
-require_once $appRoot . '/tests/stubs/OCP/Capabilities/ICapabilitiesManager.php';
+require_once $appRoot . '/tests/stubs/OC/CapabilitiesManager.php';
