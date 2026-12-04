@@ -59,10 +59,18 @@ freizugebende Delivery-Ereignisse.
 2. App registrieren: https://apps.nextcloud.com/developer/apps/new (App-ID
    `brsprechstundenbuch`, Zertifikat + ID-Signatur
    `echo -n "brsprechstundenbuch" | openssl dgst -sha512 -sign <key> | base64 -A`).
-3. Release-Paket signieren (DDEV `occ integrity:sign-app` auf entpacktem
-   Verzeichnis), GitHub-Release `v0.1.0`, Store-Upload `POST /api/v1/apps/releases`
-   (JSON download+signature, Account-API-Token) — Prozess siehe
-   `flzurlaub/docs/store-delivery-evidence.md`.
+3. ~~Release-Paket signieren + GitHub-Release~~ — erledigt 04.12.2026:
+   Kandidat `dist/brsprechstundenbuch-store-0.1.0.tar.gz` (Commit bd4c399,
+   Gate exit 0), in DDEV signiert (`occ integrity:sign-app`, Zertifikat
+   CN=brsprechstundenbuch), verifiziert (`occ integrity:check-app` exit 0 nach
+   `occ upgrade` + manuelle sha512-Prüfung aller 80 Hashes in
+   `appinfo/signature.json`), repackt als
+   `dist/brsprechstundenbuch-store-v0.1.0-signed.tar.gz`
+   (sha256 ea59e1a0…9424d, Evidence `dist/brsprechstundenbuch-store-v0.1.0-signed.evidence.json`).
+   GitHub-Release v0.1.0 auf Filzmann/nextcloud-brsprechstundenbuch mit signiertem
+   Asset (HTTP erreichbar). **Verbleibend**: Store-Registrierung durch Simon,
+   dann Store-Upload `POST /api/v1/apps/releases` (JSON download+signature,
+   Account-API-Token) — Prozess siehe `flzurlaub/docs/store-delivery-evidence.md`.
 
 ## Rebrand/technische Identität
 
