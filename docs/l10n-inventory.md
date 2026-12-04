@@ -30,7 +30,7 @@ prüft die Katalogvollständigkeit für die Locales `en`, `en_GB`, `de`, `de_DE`
 
 | Bereich | Datei | Quelltexte |
 | --- | --- | --- |
-| Statusmeldung und Aktionsfeedback | `js/app.js` via `js/l10n.js` (`window.BrSprechstundenbuch.l10n.t`) | `BR-Sprechstundenbuch: Seite betriebsbereit.`, Fehlertexte für Anlage/Laden/Speichern/Einladung/Upload/Entfernen/Kalender, `Wirklich entfernen?`, `Schließen`, `Bitte eine Datei auswählen.` |
+| Statusmeldung und Aktionsfeedback | `js/app.js` via `js/shared/l10n.js` (flz_shared-Browser-Bundle; `window.BrSprechstundenbuch.l10n.t`) | `BR-Sprechstundenbuch: Seite betriebsbereit.`, Fehlertexte für Anlage/Laden/Speichern/Einladung/Upload/Entfernen/Kalender, `Wirklich entfernen?`, `Schließen`, `Bitte eine Datei auswählen.` |
 | Dynamisch gerenderte Detailansicht und Dialoge | `js/app.js` (lazy `renderDetail`/`buildDialogs`) | Detail-Überschrift `Sprechstunde {datum} - {mitglied}` (clientseitiges `t()` ersetzt `{platzhalter}`), Meta (Anlass/Uhrzeit/Vorbereitung/Nachbereitung/Bearbeiter), `Zurück zur Übersicht`, `+ Ereignis`, Ereignistabelle (Bereich/Beteiligte/Inhalt/Tags/Aktion/Ablage/Termin/Anhänge/Aktionen), Stift-Icon `Eintrag bearbeiten`, `In Kalender eintragen`, `Sprechstunde löschen`, Ereignis-Overlay (Typ/Beteiligte/Inhalt/→ Fallaufnahme/Tags/Aktion/Wichtig/Ablage digital/Termin/Anhänge mit `Dateien auswählen`, `Keine Anhänge vorhanden.`, `Anhang entfernen`), Bearbeiter-, Fall- und Kalender-Dialoge |
 
 `tests/Ui/L10nCatalogContractTest.php` erzwingt, dass jeder Quelltext in

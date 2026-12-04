@@ -145,7 +145,8 @@ Der weitere fachliche Zielzustand ist in `README.md` und `ROADMAP.md` beschriebe
   (JSON: `bereiche[{key,label}]` + `archivierte_labels`), Legacy-Key
   `active_bereiche` wird synchron gepflegt; CRUD inkl. Lösch-Verfahren
   (behalten/zuordnen) über `GET/POST /api/admin/bereiche`, admin-only + CSRF.
-- Assets: `css/app.css`, `js/l10n.js`, `js/app.js`, `img/app.svg`; Standard-Layout
+- Assets: `css/app.css`, `js/shared/l10n.js` (flz_shared-Browser-Bundle, siehe Lock
+  `js/shared/flz-shared.lock.json`), `js/app.js`, `img/app.svg`; Standard-Layout
   mit `orgsuite-host`-Quermenü (`data-suite="br"`) im Template. Das Template bleibt
   minimal (Kopf, Tabs, Übersichtstabelle, leere Hosts `#brsprech-detail-host`/`#brsprech-dialogs`):
   Detailansicht und Dialoge werden clientseitig lazy gerendert (Detail per
@@ -157,7 +158,10 @@ Der weitere fachliche Zielzustand ist in `README.md` und `ROADMAP.md` beschriebe
 - Lokalisierung (ZM-06): Quellsprache Deutsch (Fallback); sichtbare Texte sind
   mit `t()`/`IL10N::t()` markiert und liegen in den Katalogen `l10n/en.*`,
   `l10n/en_GB.*` sowie den Identitäts-Katalogen `l10n/de.*` und `l10n/de_DE.*`
-  (de → de; verhindert englische Fallback-Kataloge bei Locale `de`); clientseitig liefert `js/l10n.js` den Adapter
+  (de → de; verhindert englische Fallback-Kataloge bei Locale `de`); clientseitig liefert das Kategorie-A-Modul
+  `l10n` aus dem flz_shared-Browser-Bundle (`js/shared/l10n.js`, Build via
+  `php scripts/build-app-bundle.php --app-id=brsprechstundenbuch --app-namespace=BrSprechstundenbuch --component=browser --target=.../js/shared`
+  in `flz_shared`) den Adapter `window.OCA.BrSprechstundenbuch.Shared.l10n` sowie das bewahrte App-Global
   `window.BrSprechstundenbuch.l10n` (Locale aus `document.documentElement.dataset.locale`,
   fachlicher Fallback `de-DE`). Inventar und Rohtext-Gate: `docs/l10n-inventory.md`
   und `tests/Ui/`.

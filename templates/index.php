@@ -1,5 +1,5 @@
 <?php
-script('brsprechstundenbuch','l10n');
+script('brsprechstundenbuch','shared/l10n');
 script('brsprechstundenbuch','app');
 style('brsprechstundenbuch','app');
 $bereichLabels = $_['bereich_labels'] ?? ['post' => 'Post', 'tel' => 'Telefon', 'email' => 'E-Mail', 'fax' => 'Fax', 'kopano' => 'Kopano', 'besuch' => 'Besuch', 'todo' => 'TODOs'];

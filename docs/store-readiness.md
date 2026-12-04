@@ -28,7 +28,7 @@ freizugebende Delivery-Ereignisse.
 - **Tests**: `php tests/run.php` und `node tests/run-js.mjs` grün (03.12.2026).
 - **DDEV-Runtime (NC 35.0.3)**: App aktiviert; App-Seite
   `/index.php/apps/brsprechstundenbuch/` HTTP 200; Assets `css/app.css`
-  (200 text/css), `js/app.js`, `js/l10n.js` (200 text/javascript). Akzeptanz
+  (200 text/css), `js/app.js`, `js/shared/l10n.js` (200 text/javascript). Akzeptanz
   SB-06..SB-30 in `docs/manual-acceptance.md`.
 - **Zertifikat vorbereitet und Zertifikats-PR gestellt (03.12.2026)**: 4096-bit
   RSA key + CSR `CN=brsprechstundenbuch` (sha256) in `~/.nextcloud/certificates/`,
