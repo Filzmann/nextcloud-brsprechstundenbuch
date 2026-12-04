@@ -56,7 +56,7 @@ freizugebende Delivery-Ereignisse.
 
 1. ~~Zertifikats-PR mergen lassen (Bot)~~ — erledigt 04.12.2026 (#1541 merged,
    crt lokal vorhanden).
-2. App registrieren: https://apps.nextcloud.com/developer/apps/new (App-ID
+2. ~~App registrieren~~ — erledigt 04.12.2026 durch Simon: https://apps.nextcloud.com/developer/apps/new (App-ID
    `brsprechstundenbuch`, Zertifikat + ID-Signatur
    `echo -n "brsprechstundenbuch" | openssl dgst -sha512 -sign <key> | base64 -A`).
 3. ~~Release-Paket signieren + GitHub-Release~~ — erledigt 04.12.2026:
@@ -68,9 +68,17 @@ freizugebende Delivery-Ereignisse.
    `dist/brsprechstundenbuch-store-v0.1.0-signed.tar.gz`
    (sha256 ea59e1a0…9424d, Evidence `dist/brsprechstundenbuch-store-v0.1.0-signed.evidence.json`).
    GitHub-Release v0.1.0 auf Filzmann/nextcloud-brsprechstundenbuch mit signiertem
-   Asset (HTTP erreichbar). **Verbleibend**: Store-Registrierung durch Simon,
-   dann Store-Upload `POST /api/v1/apps/releases` (JSON download+signature,
-   Account-API-Token) — Prozess siehe `flzurlaub/docs/store-delivery-evidence.md`.
+   Asset (HTTP erreichbar).
+4. ~~Store-Registrierung + Upload~~ — erledigt 04.12.2026: Simon hat die App auf
+   apps.nextcloud.com/developer/apps/new registriert (App-ID `brsprechstundenbuch`,
+   Zertifikat CN=brsprechstundenbuch + ID-Signatur). Store-Upload
+   `POST /api/v1/apps/releases` (JSON download+signature, Account-API-Token)
+   ergab **HTTP 201**. Verifiziert: https://apps.nextcloud.com/apps/brsprechstundenbuch
+   (HTTP 200) listet Release **0.1.0** mit Download
+   `.../releases/download/v0.1.0/brsprechstundenbuch-store-v0.1.0-signed.tar.gz`.
+   Evidence: `dist/brsprechstundenbuch-store-v0.1.0-signed.evidence.json`.
+   **Store-Release geliefert.** Ab jetzt gilt ADR 0005 (Production: keine
+   breaking changes an öffentlichen APIs, Schema, Berechtigungen, Metadaten).
 
 ## Rebrand/technische Identität
 
