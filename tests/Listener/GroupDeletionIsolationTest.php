@@ -11,9 +11,15 @@ $context = new class implements IRegistrationContext
 {
     public array $listeners = [];
     public array $capabilities = [];
+    public array $jobs = [];
 
     public function registerServiceAlias(string $alias, string $service): void
     {
+    }
+
+    public function registerBackgroundJob(string $class): void
+    {
+        $this->jobs[] = $class;
     }
 
     public function registerEventListener(string $event, string $listener): void
@@ -30,6 +36,10 @@ $context = new class implements IRegistrationContext
 if (!in_array(\OCA\BrSprechstundenbuch\Capability\TagPoolCapability::class, $context->capabilities, true))
 {
     throw new RuntimeException('TagPoolCapability muss in Application::register registriert werden (öffentlicher Tag-Pool-Vertrag).');
+}
+if (!in_array(\OCA\BrSprechstundenbuch\BackgroundJob\RetentionJob::class, $context->jobs, true))
+{
+    throw new RuntimeException('RetentionJob muss in Application::register als Hintergrundjob registriert werden.');
 }
 foreach (array_keys($context->listeners) as $event)
 {

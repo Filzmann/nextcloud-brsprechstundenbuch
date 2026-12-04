@@ -115,4 +115,14 @@ interface SprechstundenStore
 
     /** Setzt den Abschlussstatus einer Sprechstunde; @return array<string, mixed>|null die aktualisierte Sprechstunde */
     public function closeSprechstunde(int $sprechstundenId, string $abgeschlossenAm): ?array;
+
+    /**
+     * Ersetzt alle persönlichen Referenzen (Mitglieds-UIDs, Absender, Kontaktdaten)
+     * deterministisch durch Pseudonyme. Bereits pseudonymisierte Werte bleiben durch
+     * das Pseudonym-Callback unverändert (idempotent). Fachliche Freitextfelder und
+     * Dateinamen bleiben als Gremiumdatensatz erhalten.
+     * @param callable(string): string $pseudonym
+     * @return array<string, int> Anzahl geänderter Zeilen je Tabelle
+     */
+    public function pseudonymizePersonalReferences(callable $pseudonym): array;
 }

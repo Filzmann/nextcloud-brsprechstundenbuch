@@ -40,6 +40,7 @@ namespace
 {
     require_once dirname(__DIR__) . '/bootstrap.php';
 
+    use OCA\BrSprechstundenbuch\Service\GremiendatenRetentionSettings;
     use OCA\BrSprechstundenbuch\Service\MembershipSettings;
     use OCA\BrSprechstundenbuch\Settings\MembershipAdmin;
     use OCA\BrSprechstundenbuch\Settings\MembershipSection;
@@ -79,7 +80,7 @@ namespace
     $l = new FakeL10N();
     $config = new FakeAppConfig();
     $settings = new MembershipSettings($config, $groups, new InMemorySprechstundenStore(), new \OCA\BrSprechstundenbuch\Service\MembershipLock(new \OCA\BrSprechstundenbuch\Tests\Support\FakeLockingProvider(), $config));
-    $admin = new MembershipAdmin($settings, $url, $request);
+    $admin = new MembershipAdmin($settings, new GremiendatenRetentionSettings($config), $url, $request);
     $section = new MembershipSection($l, $url);
     if ($admin->getSection() !== 'brsprechstundenbuch' || $section->getID() !== 'brsprechstundenbuch')
     {
@@ -119,6 +120,23 @@ namespace
     if (str_contains($html, 'Sprechstunden-Einträge') || str_contains($html, 'Kurzinhalte'))
     {
         throw new RuntimeException('Technische Konfiguration darf keine fachlichen Inhalte ausgeben.');
+    }
+    // Gremiendaten-Retention: Admin-Formular mit Modus, Gremiumsende und Pseudonymisierung.
+    if (!str_contains($html, 'name="retention_mode"')
+        || !str_contains($html, 'name="gremiumsende"')
+        || !str_contains($html, 'name="pseudonymisieren"')
+        || !str_contains($html, 'membership_admin.save_retention')
+        || !str_contains($html, 'Gremiendaten-Aufbewahrung')
+        || !str_contains($html, 'value="frist"'))
+    {
+        throw new RuntimeException('Die Adminmaske muss die konfigurierbare Gremiendaten-Aufbewahrung rendern.');
+    }
+    $retentionConfig = new GremiendatenRetentionSettings($config);
+    $retentionConfig->save(['mode' => 'unbegrenzt', 'gremiumsende' => '', 'pseudonymisieren' => false]);
+    $html = $render();
+    if (!str_contains($html, 'value="unbegrenzt" selected') || !str_contains($html, 'name="gremiumsende" type="date" value=""'))
+    {
+        throw new RuntimeException('Die gespeicherte Retention-Konfiguration muss im Formular vorausgewählt sein.');
     }
     echo "MembershipAdminTest: OK\n";
 }

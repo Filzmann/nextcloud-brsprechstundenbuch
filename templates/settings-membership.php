@@ -31,3 +31,30 @@ $membership = $_['membership'];
         <button type="submit" class="primary"><?php p($l->t('Gremiengruppe speichern')); ?></button>
     </form>
 </section>
+<section class="section" aria-labelledby="brsprech-retention-title">
+    <h2 id="brsprech-retention-title"><?php p($l->t('Gremiendaten-Aufbewahrung')); ?></h2>
+    <p><?php p($l->t('Gremiendaten bleiben beim Gremium. Standard ist eine Frist von einem Jahr ab Gremiumsende; nach Fristablauf werden persönliche Referenzen (Mitglieds-UIDs, Absender, Kontaktdaten) automatisch pseudonymisiert, sofern aktiviert. Fachliche Inhalte der Einträge und Fälle bleiben als Gremiumdatensatz erhalten.')); ?></p>
+    <?php $retention = $_['retention']; ?>
+    <?php $retentionConfigStatus = $_['retention_config_status'] ?? ''; ?>
+    <?php if ($retentionConfigStatus === 'saved'): ?>
+    <p role="status"><?php p($l->t('Aufbewahrungseinstellungen gespeichert.')); ?></p>
+    <?php elseif ($retentionConfigStatus === 'invalid'): ?>
+    <p role="alert"><?php p($l->t('Die Aufbewahrungseinstellungen sind ungültig. Bitte Modus und Datum prüfen.')); ?></p>
+    <?php endif; ?>
+    <form method="post" action="<?php p($_['retention_save_url']); ?>">
+        <input type="hidden" name="requesttoken" value="<?php p($_['requesttoken']); ?>">
+        <label for="brsprech-retention-mode"><?php p($l->t('Aufbewahrungsmodus')); ?></label>
+        <select id="brsprech-retention-mode" name="retention_mode">
+            <option value="frist"<?php $retention['mode'] === 'frist' ? print(' selected') : print(''); ?>><?php p($l->t('Frist ab Gremiumsende (Standard: ein Jahr)')); ?></option>
+            <option value="unbegrenzt"<?php $retention['mode'] === 'unbegrenzt' ? print(' selected') : print(''); ?>><?php p($l->t('Unbegrenzte Speicherung')); ?></option>
+        </select>
+        <label for="brsprech-gremiumsende"><?php p($l->t('Gremiumsende (JJJJ-MM-TT)')); ?></label>
+        <input id="brsprech-gremiumsende" name="gremiumsende" type="date" value="<?php p($retention['gremiumsende']); ?>" aria-describedby="brsprech-retention-help">
+        <p id="brsprech-retention-help"><?php p($l->t('Ohne Gremiumsende im Modus „Frist“ wird nichts pseudonymisiert. Im Modus „Unbegrenzte Speicherung“ ist das Datum optional.')); ?></p>
+        <label for="brsprech-pseudonymisieren">
+            <input id="brsprech-pseudonymisieren" name="pseudonymisieren" type="checkbox" value="1"<?php $retention['pseudonymisieren'] ? print(' checked') : print(''); ?>>
+            <?php p($l->t('Persönliche Referenzen nach Fristablauf automatisch pseudonymisieren')); ?>
+        </label>
+        <button type="submit" class="primary"><?php p($l->t('Aufbewahrungseinstellungen speichern')); ?></button>
+    </form>
+</section>

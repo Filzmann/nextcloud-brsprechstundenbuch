@@ -458,4 +458,77 @@ final class InMemorySprechstundenStore implements SprechstundenStore {
         }
         return true;
     }
+
+    public function pseudonymizePersonalReferences(callable $pseudonym): array
+    {
+        $counts = ['brsprech_sp' => 0, 'brsprech_sp_editoren' => 0, 'brsprech_eintraege' => 0, 'brsprech_anhaenge' => 0, 'brsprech_faelle' => 0];
+        foreach ($this->rows as $id => $row)
+        {
+            $new = $pseudonym((string)($row['member_uid'] ?? ''));
+            if ($new !== ($row['member_uid'] ?? ''))
+            {
+                $this->rows[$id]['member_uid'] = $new;
+                $counts['brsprech_sp']++;
+            }
+        }
+        foreach ($this->editors as $spId => $list)
+        {
+            foreach ($list as $i => $row)
+            {
+                foreach (['member_uid', 'invited_by'] as $column)
+                {
+                    $old = (string)($row[$column] ?? '');
+                    $new = $pseudonym($old);
+                    if ($new !== $old)
+                    {
+                        $this->editors[$spId][$i][$column] = $new;
+                        $counts['brsprech_sp_editoren']++;
+                    }
+                }
+            }
+        }
+        foreach ($this->entries as $spId => $list)
+        {
+            foreach ($list as $i => $entry)
+            {
+                $old = (string)($entry['absender'] ?? '');
+                $new = $pseudonym($old);
+                if ($new !== $old)
+                {
+                    $this->entries[$spId][$i]['absender'] = $new;
+                    $counts['brsprech_eintraege']++;
+                }
+                $beteiligte = array_map(static fn ($value) => is_string($value) && $value !== '' ? $pseudonym($value) : $value, (array)($entry['beteiligte'] ?? []));
+                if ($beteiligte !== (array)($entry['beteiligte'] ?? []))
+                {
+                    $this->entries[$spId][$i]['beteiligte'] = $beteiligte;
+                    $counts['brsprech_eintraege']++;
+                }
+            }
+        }
+        foreach ($this->anhaenge as $id => $anhang)
+        {
+            $old = (string)($anhang['uploaded_by'] ?? '');
+            $new = $pseudonym($old);
+            if ($new !== $old)
+            {
+                $this->anhaenge[$id]['uploaded_by'] = $new;
+                $counts['brsprech_anhaenge']++;
+            }
+        }
+        foreach ($this->faelle as $id => $fall)
+        {
+            foreach (['kontakt_name', 'kontakt_tel', 'kontakt_email', 'weiterleiten_an', 'uebergeben_an'] as $column)
+            {
+                $old = (string)($fall[$column] ?? '');
+                $new = $pseudonym($old);
+                if ($new !== $old)
+                {
+                    $this->faelle[$id][$column] = $new;
+                    $counts['brsprech_faelle']++;
+                }
+            }
+        }
+        return $counts;
+    }
 }

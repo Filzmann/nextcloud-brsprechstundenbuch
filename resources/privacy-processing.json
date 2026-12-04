@@ -51,15 +51,16 @@
         "Erforderlichkeit: Nur die zur Dokumentation erforderlichen Angaben (Absender/Beteiligte, Kurzinhalt, Aktion/Ablage) werden erfasst; die konfigurierbaren Bereiche begrenzen den Umfang auf das fachlich Erforderliche."
       ],
       "retention": {
-        "policy_id": "gremiendaten_scope_pruefung",
-        "trigger": "Fachliche Lebenszyklusprüfung der Gremiendaten; das Ausscheiden einer erfassenden Person ist kein Löschtrigger.",
-        "duration_or_deadline": "Gremiendaten einschließlich laufender Einzelfälle bleiben beim Gremium. Eine eigene zweckbezogene Aufbewahrungsentscheidung ist vor Storefreigabe erforderlich; die frühere UID-weite Frist von Amtszeitende plus einem Jahr wird nicht angewendet.",
-        "action": "review",
+        "policy_id": "gremiendaten_retention_konfigurierbar",
+        "trigger": "Gremiumsende plus Frist (Standard: ein Jahr, admin-konfigurierbar in den App-Einstellungen); das Ausscheiden einer erfassenden Person ist kein Trigger.",
+        "duration_or_deadline": "Gremiendaten: Standardfrist P1Y (ein Jahr) ab Gremiumsende, admin-konfigurierbar; Modus „unbegrenzte Speicherung“ ist zulässig. Nach Fristablauf werden persönliche Referenzen pseudonymisiert, sofern aktiviert.",
+        "action": "anonymize",
         "conditions_or_holds": [
-          "Entscheidung Simon, 02.12.2026: Sprechstunden, Einträge, Anhänge und Einzelfälle sind Gremiendaten und werden beim Ausscheiden oder Wiedereintritt eines Mitglieds nicht automatisch gelöscht. Der frühere UID-weite Löschpfad bleibt wirkungslos; vorhandene Marker bleiben für die Bestandsklärung unverändert.",
-          "Private Retention vorhandener persönlicher Nextcloud-Ordner, Kalender und Notizen gehört nicht zum Funktions- oder Aufbewahrungsumfang dieser App. Diese Daten werden für Retention weder gelesen noch gelöscht.",
-          "Zweckbezogene Lebenszyklus-, Einschränkungs- und Löschregeln für Gremiendaten sind fachlich vor Storefreigabe festzulegen. Erhaltung beim Ausscheiden bedeutet keine unbegrenzte Aufbewahrung.",
-          "Die ausdrückliche manuelle Gesamtlöschung bleibt ein vorhandener eigener Fachpfad; sie wird durch den Schutz vor automatischer Austrittslöschung weder ausgeführt noch zusätzlich berechtigt."
+          "Entscheidung Simon, 03.12.2026: Aufbewahrung konfigurierbar; Default Frist von einem Jahr ab Gremiumsende, unbegrenzte Speicherung zulässig, automatische Pseudonymisierung nach Fristablauf möglich (deaktivierbar).",
+          "Pseudonymisierung ersetzt Mitglieds-UIDs, Absender, Beteiligte, hochladende Personen sowie Kontaktdaten der Einzelfälle deterministisch und idempotent; fachliche Freitextinhalte und Dateinamen bleiben als Gremiumdatensatz erhalten (der AppData-Ablagepfad hängt vom Dateinamen ab).",
+          "Jeder Lauf des täglichen Hintergrundjobs wird als Audit in der AppConfig (retention_last_run) protokolliert.",
+          "Der frühere UID-weite Löschpfad bleibt wirkungslos; vorhandene Amtszeitmarker bleiben für die Bestandsklärung unverändert.",
+          "Private Retention persönlicher Nextcloud-Ordner, Kalender und Notizen gehört nicht zum Umfang dieser App."
         ]
       },
       "logging": {
@@ -69,7 +70,7 @@
         "personal_data_policy": "Keine Kurzinhalte, Namen oder Kontaktdaten in Standardlogs."
       },
       "backup": {
-        "relevance": "Entschieden (Simon, 01.12.2026): Backup/Restore erfolgt über das Nextcloud-Plattform-Backup außerhalb der App; die App legt keine eigenen Sicherungskopien personenbezogener Daten an.",
+        "relevance": "not_applicable",
         "restore_handling": "Entschieden (Simon, 01.12.2026): Restore auf Plattformebene; die App führt keine eigene Wiederherstellung durch und speichert keine Kopien zwischenzeitlich gelöschter Daten."
       },
       "exports_and_reports": {
@@ -83,17 +84,7 @@
         "article_15": "Der app-eigene PersonalDataProvider liefert eigene Sprechstunden-Metadaten mit Anzahlen als partial; Freitext und Dokumentinhalte werden wegen möglichen Drittpersonenbezugs nicht ausgegeben.",
         "rectification": "Berichtigung erfolgt in der fachlich zuständigen App (brsprechstundenbuch).",
         "restriction": "Eine gesonderte Einschränkungsfunktion ist noch nicht umgesetzt. Automatische Austrittslöschung von Gremiendaten ist gesperrt; erforderliche Einzelfallmaßnahmen müssen fachlich geprüft werden.",
-        "erasure_or_anonymization": {
-          "status": "PRIVACY-DECISION-REQUIRED",
-          "affected_data": "Gremiendaten der Sprechstunden, Einträge, Anhänge und Einzelfälle.",
-          "planned_processing": "Fachliche Prüfung zweckbezogener Lebenszyklus-, Einschränkungs- und Löschregeln für Gremiendaten.",
-          "missing_decision": "Zweckbezogene Lebenszyklus-/Löschregeln für Gremiendaten und ein dafür fachlich freigegebenes Bearbeitungsverfahren.",
-          "reason": "Die UID der erfassenden Person bezeichnet keine private Datenhoheit. Persönliche Nextcloud-Daten sind kein Retentionsumfang dieser App.",
-          "technical_impact": "Keine automatischen Markeränderungen oder Austrittslöschungen. Der frühere UID-weite Löschpfad ist nicht wieder aktivierbar.",
-          "privacy_preserving_alternative": "Gremiendaten erhalten und erforderliche Maßnahmen bewusst im bestehenden fachlichen Verfahren prüfen; keine fremden Plattformdaten einsammeln oder löschen.",
-          "responsible_party": "Fachlich zuständiges Gremium; konkrete Lebenszyklus- und Freigabezuständigkeit vor Umsetzung festlegen.",
-          "blocking": true
-        }
+        "erasure_or_anonymization": "Entschieden (Simon, 03.12.2026): Gremiendaten werden nicht gelöscht, sondern nach Gremiumsende plus Frist (Standard P1Y, admin-konfigurierbar; unbegrenzte Speicherung zulässig) werden persönliche Referenzen pseudonymisiert, sofern aktiviert. Art. 15 liefert die pseudonymisierten Referenzen über die app-lokalen Provider. Die ausdrückliche manuelle Gesamtlöschung bleibt ein vorhandener eigener Fachpfad des Gremiums."
       },
       "international_transfers": "Die App übermittelt selbst keine Daten an Drittländer.",
       "automated_decisions": "Keine automatisierte Entscheidung mit rechtlicher oder vergleichbar erheblicher Wirkung.",
@@ -150,15 +141,16 @@
         "Einzelfälle dokumentieren individuelle Beratungsfälle; der Umfang bleibt auf die Felder der Einzelfall-Vorlage beschränkt."
       ],
       "retention": {
-        "policy_id": "gremiendaten_scope_pruefung",
-        "trigger": "Fachliche Lebenszyklusprüfung der Gremiendaten; das Ausscheiden einer erfassenden Person ist kein Löschtrigger.",
-        "duration_or_deadline": "Gremiendaten einschließlich laufender Einzelfälle bleiben beim Gremium. Eine eigene zweckbezogene Aufbewahrungsentscheidung ist vor Storefreigabe erforderlich; die frühere UID-weite Frist von Amtszeitende plus einem Jahr wird nicht angewendet.",
-        "action": "review",
+        "policy_id": "gremiendaten_retention_konfigurierbar",
+        "trigger": "Gremiumsende plus Frist (Standard: ein Jahr, admin-konfigurierbar in den App-Einstellungen); das Ausscheiden einer erfassenden Person ist kein Trigger.",
+        "duration_or_deadline": "Gremiendaten: Standardfrist P1Y (ein Jahr) ab Gremiumsende, admin-konfigurierbar; Modus „unbegrenzte Speicherung“ ist zulässig. Nach Fristablauf werden persönliche Referenzen pseudonymisiert, sofern aktiviert.",
+        "action": "anonymize",
         "conditions_or_holds": [
-          "Entscheidung Simon, 02.12.2026: Sprechstunden, Einträge, Anhänge und Einzelfälle sind Gremiendaten und werden beim Ausscheiden oder Wiedereintritt eines Mitglieds nicht automatisch gelöscht. Der frühere UID-weite Löschpfad bleibt wirkungslos; vorhandene Marker bleiben für die Bestandsklärung unverändert.",
-          "Private Retention vorhandener persönlicher Nextcloud-Ordner, Kalender und Notizen gehört nicht zum Funktions- oder Aufbewahrungsumfang dieser App. Diese Daten werden für Retention weder gelesen noch gelöscht.",
-          "Zweckbezogene Lebenszyklus-, Einschränkungs- und Löschregeln für Gremiendaten sind fachlich vor Storefreigabe festzulegen. Erhaltung beim Ausscheiden bedeutet keine unbegrenzte Aufbewahrung.",
-          "Die ausdrückliche manuelle Gesamtlöschung bleibt ein vorhandener eigener Fachpfad; sie wird durch den Schutz vor automatischer Austrittslöschung weder ausgeführt noch zusätzlich berechtigt."
+          "Entscheidung Simon, 03.12.2026: Aufbewahrung konfigurierbar; Default Frist von einem Jahr ab Gremiumsende, unbegrenzte Speicherung zulässig, automatische Pseudonymisierung nach Fristablauf möglich (deaktivierbar).",
+          "Pseudonymisierung ersetzt Mitglieds-UIDs, Absender, Beteiligte, hochladende Personen sowie Kontaktdaten der Einzelfälle deterministisch und idempotent; fachliche Freitextinhalte und Dateinamen bleiben als Gremiumdatensatz erhalten (der AppData-Ablagepfad hängt vom Dateinamen ab).",
+          "Jeder Lauf des täglichen Hintergrundjobs wird als Audit in der AppConfig (retention_last_run) protokolliert.",
+          "Der frühere UID-weite Löschpfad bleibt wirkungslos; vorhandene Amtszeitmarker bleiben für die Bestandsklärung unverändert.",
+          "Private Retention persönlicher Nextcloud-Ordner, Kalender und Notizen gehört nicht zum Umfang dieser App."
         ]
       },
       "logging": {
@@ -168,7 +160,7 @@
         "personal_data_policy": "Keine Akteninhalte in Standardlogs."
       },
       "backup": {
-        "relevance": "Entschieden (Simon, 01.12.2026): Backup/Restore erfolgt über das Nextcloud-Plattform-Backup außerhalb der App; die App legt keine eigenen Sicherungskopien personenbezogener Daten an.",
+        "relevance": "not_applicable",
         "restore_handling": "Entschieden (Simon, 01.12.2026): Restore auf Plattformebene; die App führt keine eigene Wiederherstellung durch und speichert keine Kopien zwischenzeitlich gelöschter Daten."
       },
       "exports_and_reports": {
@@ -182,17 +174,7 @@
         "article_15": "Der app-eigene PersonalDataProvider nennt die Anzahl der Einzelfälle je eigener Sprechstunde; Fallinhalte bleiben wegen möglichen Drittpersonenbezugs ausgeschlossen, Status partial.",
         "rectification": "Berichtigung in der fachlich zuständigen App.",
         "restriction": "Eine gesonderte Einschränkungsfunktion ist noch nicht umgesetzt. Automatische Austrittslöschung von Gremiendaten ist gesperrt; erforderliche Einzelfallmaßnahmen müssen fachlich geprüft werden.",
-        "erasure_or_anonymization": {
-          "status": "PRIVACY-DECISION-REQUIRED",
-          "affected_data": "Gremiendaten der Sprechstunden, Einträge, Anhänge und Einzelfälle.",
-          "planned_processing": "Fachliche Prüfung zweckbezogener Lebenszyklus-, Einschränkungs- und Löschregeln für Gremiendaten.",
-          "missing_decision": "Zweckbezogene Lebenszyklus-/Löschregeln für Gremiendaten und ein dafür fachlich freigegebenes Bearbeitungsverfahren.",
-          "reason": "Die UID der erfassenden Person bezeichnet keine private Datenhoheit. Persönliche Nextcloud-Daten sind kein Retentionsumfang dieser App.",
-          "technical_impact": "Keine automatischen Markeränderungen oder Austrittslöschungen. Der frühere UID-weite Löschpfad ist nicht wieder aktivierbar.",
-          "privacy_preserving_alternative": "Gremiendaten erhalten und erforderliche Maßnahmen bewusst im bestehenden fachlichen Verfahren prüfen; keine fremden Plattformdaten einsammeln oder löschen.",
-          "responsible_party": "Fachlich zuständiges Gremium; konkrete Lebenszyklus- und Freigabezuständigkeit vor Umsetzung festlegen.",
-          "blocking": true
-        }
+        "erasure_or_anonymization": "Entschieden (Simon, 03.12.2026): Gremiendaten werden nicht gelöscht, sondern nach Gremiumsende plus Frist (Standard P1Y, admin-konfigurierbar; unbegrenzte Speicherung zulässig) werden persönliche Referenzen pseudonymisiert, sofern aktiviert. Art. 15 liefert die pseudonymisierten Referenzen über die app-lokalen Provider. Die ausdrückliche manuelle Gesamtlöschung bleibt ein vorhandener eigener Fachpfad des Gremiums."
       },
       "international_transfers": "Die App übermittelt selbst keine Daten an Drittländer.",
       "automated_decisions": "Keine automatisierte Entscheidung mit rechtlicher oder vergleichbar erheblicher Wirkung.",

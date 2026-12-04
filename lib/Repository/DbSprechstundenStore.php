@@ -746,6 +746,78 @@ final class DbSprechstundenStore implements SprechstundenStore
         return $row;
     }
 
+    /**
+     * Persönliche Referenzen je Tabelle. "beteiligte" ist eine JSON-Liste und wird
+     * elementweise pseudonymisiert. Dateinamen bleiben erhalten, weil der AppData-
+     * Ablagepfad eines Anhangs vom Dateinamen abhängt.
+     * @var array<string, array<string, bool>> table => column => isJsonList
+     */
+    private const PERSONAL_REFERENCE_COLUMNS = [
+        self::TABLE => ['member_uid' => false],
+        self::TABLE_EDITOREN => ['member_uid' => false, 'invited_by' => false],
+        self::TABLE_ENTRIES => ['absender' => false, 'beteiligte' => true],
+        self::TABLE_ANHAENGE => ['uploaded_by' => false],
+        self::TABLE_FAELLE => ['kontakt_name' => false, 'kontakt_tel' => false, 'kontakt_email' => false, 'weiterleiten_an' => false, 'uebergeben_an' => false],
+    ];
+
+    public function pseudonymizePersonalReferences(callable $pseudonym): array
+    {
+        $counts = [];
+        foreach (self::PERSONAL_REFERENCE_COLUMNS as $table => $columns)
+        {
+            $total = 0;
+            foreach ($columns as $column => $isJsonList)
+            {
+                $total += $this->pseudonymizeColumn($table, $column, $isJsonList, $pseudonym);
+            }
+            $counts[$table] = $total;
+        }
+        return $counts;
+    }
+
+    private function pseudonymizeColumn(string $table, string $column, bool $isJsonList, callable $pseudonym): int
+    {
+        $qb = $this->db->getQueryBuilder();
+        $rows = $qb->select($column)
+            ->from($table)
+            ->where($qb->expr()->neq($column, $qb->createNamedParameter('', IQueryBuilder::PARAM_STR)))
+            ->groupBy($column)
+            ->executeQuery()
+            ->fetchAllAssociative();
+        $changed = 0;
+        foreach ($rows as $row)
+        {
+            $old = (string)$row[$column];
+            if ($isJsonList)
+            {
+                $decoded = json_decode($old, true);
+                if (!is_array($decoded))
+                {
+                    continue;
+                }
+                $newValues = array_map(static function (mixed $value) use ($pseudonym): mixed
+                {
+                    return is_string($value) && $value !== '' ? $pseudonym($value) : $value;
+                }, $decoded);
+                $new = json_encode($newValues, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            }
+            else
+            {
+                $new = $pseudonym($old);
+            }
+            if ($new === $old)
+            {
+                continue;
+            }
+            $upd = $this->db->getQueryBuilder();
+            $changed += $upd->update($table)
+                ->set($column, $upd->createNamedParameter($new, IQueryBuilder::PARAM_STR))
+                ->where($upd->expr()->eq($column, $upd->createNamedParameter($old, IQueryBuilder::PARAM_STR)))
+                ->executeStatement();
+        }
+        return $changed;
+    }
+
     private function dbValue(string $key, mixed $value): mixed
     {
         if ($value instanceof DateTimeInterface)

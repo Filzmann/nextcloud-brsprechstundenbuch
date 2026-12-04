@@ -34,10 +34,12 @@ namespace {
     }
 
     foreach ($catalog->toArray()['processings'] as $processing) {
-        if ($processing['retention']['action'] !== 'review'
-            || !str_contains($processing['retention']['duration_or_deadline'], 'Gremiendaten')
-            || ($processing['data_subject_rights']['erasure_or_anonymization']['status'] ?? '') !== 'PRIVACY-DECISION-REQUIRED') {
-            throw new RuntimeException('Gremiendaten benötigen eine eigene Policy; private Retention darf nicht UID-weit darauf angewendet werden.');
+        $erasure = $processing['data_subject_rights']['erasure_or_anonymization'] ?? null;
+        if ($processing['retention']['action'] !== 'anonymize'
+            || $processing['retention']['policy_id'] !== 'gremiendaten_retention_konfigurierbar'
+            || !str_contains($processing['retention']['duration_or_deadline'], 'Gremiumsende')
+            || !is_string($erasure) || !str_contains($erasure, 'Entschieden')) {
+            throw new RuntimeException('Gremiendaten brauchen die entschiedene konfigurierbare Retention-Policy mit Pseudonymisierung; PRIVACY-DECISION-REQUIRED darf nicht offen bleiben.');
         }
     }
 

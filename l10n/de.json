@@ -336,6 +336,20 @@
     "ehemals verknüpft": "ehemals verknüpft",
     "Noch keine Einträge verknüpft.": "Noch keine Einträge verknüpft.",
     "Verknüpfung": "Verknüpfung",
-    "Feld bearbeiten": "Feld bearbeiten"
+    "Feld bearbeiten": "Feld bearbeiten",
+    "Gremiendaten-Aufbewahrung": "Gremiendaten-Aufbewahrung",
+    "Gremiendaten bleiben beim Gremium. Standard ist eine Frist von einem Jahr ab Gremiumsende; nach Fristablauf werden persönliche Referenzen (Mitglieds-UIDs, Absender, Kontaktdaten) automatisch pseudonymisiert, sofern aktiviert. Fachliche Inhalte der Einträge und Fälle bleiben als Gremiumdatensatz erhalten.": "Gremiendaten bleiben beim Gremium. Standard ist eine Frist von einem Jahr ab Gremiumsende; nach Fristablauf werden persönliche Referenzen (Mitglieds-UIDs, Absender, Kontaktdaten) automatisch pseudonymisiert, sofern aktiviert. Fachliche Inhalte der Einträge und Fälle bleiben als Gremiumdatensatz erhalten.",
+    "Aufbewahrungseinstellungen gespeichert.": "Aufbewahrungseinstellungen gespeichert.",
+    "Die Aufbewahrungseinstellungen sind ungültig. Bitte Modus und Datum prüfen.": "Die Aufbewahrungseinstellungen sind ungültig. Bitte Modus und Datum prüfen.",
+    "Aufbewahrungsmodus": "Aufbewahrungsmodus",
+    "Frist ab Gremiumsende (Standard: ein Jahr)": "Frist ab Gremiumsende (Standard: ein Jahr)",
+    "Unbegrenzte Speicherung": "Unbegrenzte Speicherung",
+    "Gremiumsende (JJJJ-MM-TT)": "Gremiumsende (JJJJ-MM-TT)",
+    "Ohne Gremiumsende im Modus „Frist“ wird nichts pseudonymisiert. Im Modus „Unbegrenzte Speicherung“ ist das Datum optional.": "Ohne Gremiumsende im Modus „Frist“ wird nichts pseudonymisiert. Im Modus „Unbegrenzte Speicherung“ ist das Datum optional.",
+    "Persönliche Referenzen nach Fristablauf automatisch pseudonymisieren": "Persönliche Referenzen nach Fristablauf automatisch pseudonymisieren",
+    "Aufbewahrungseinstellungen speichern": "Aufbewahrungseinstellungen speichern",
+    "Der Aufbewahrungsmodus ist ungültig.": "Der Aufbewahrungsmodus ist ungültig.",
+    "Das Gremiumsende muss ein gültiges Datum im Format JJJJ-MM-TT sein.": "Das Gremiumsende muss ein gültiges Datum im Format JJJJ-MM-TT sein.",
+    "Bitte ein Gremiumsende angeben, damit die Frist berechnet werden kann.": "Bitte ein Gremiumsende angeben, damit die Frist berechnet werden kann."
   }
 }

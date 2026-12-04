@@ -35,6 +35,7 @@ namespace
     use OCA\BrSprechstundenbuch\Service\AnhangLifecycleService;
     use OCA\BrSprechstundenbuch\Service\AnhangService;
     use OCA\BrSprechstundenbuch\Service\BrRoleGateway;
+    use OCA\BrSprechstundenbuch\Service\GremiendatenRetentionSettings;
     use OCA\BrSprechstundenbuch\Service\MembershipLock;
     use OCA\BrSprechstundenbuch\Service\MembershipSettings;
     use OCA\BrSprechstundenbuch\Service\RetentionService;
@@ -51,6 +52,11 @@ namespace
     class_exists(FakeAppConfig::class);
     $shared = new stdClass();
     $shared->values = [];
+    // Jeder Retentionlauf schreibt einen Audit-Eintrag; Vergleiche blenden ihn aus.
+    $withoutAudit = static function (array $values): array {
+        unset($values['brsprechstundenbuch/' . RetentionService::AUDIT_KEY]);
+        return $values;
+    };
     $locking = new FakeLockingProvider();
     $cachedConfig = static function () use ($shared, $locking): \OCP\IAppConfig
     {
@@ -177,17 +183,24 @@ namespace
             }
         },
         new AnhangLifecycleService($store, $storage),
+        new GremiendatenRetentionSettings($cronConfig),
     );
     $beforeReady = [$shared->values, $store->rows, $store->entries, $store->faelle, $store->anhaenge, $storage->files];
     $readyResult = $retentionFor()->run();
-    if ($readyResult !== ['marked' => [], 'deleted' => []]
-        || [$shared->values, $store->rows, $store->entries, $store->faelle, $store->anhaenge, $storage->files] !== $beforeReady)
+    if (($readyResult['status'] ?? '') !== RetentionService::STATUS_NICHT_KONFIGURIERT
+        || ($readyResult['pseudonymisiert'] ?? 1) !== 0
+        || [$withoutAudit($shared->values), $store->rows, $store->entries, $store->faelle, $store->anhaenge, $storage->files] !== $beforeReady)
     {
         throw new RuntimeException('Auch gecachtes ready darf keine Gremiendaten oder alten Marker verändern.');
     }
+    $readyAudit = json_decode($shared->values['brsprechstundenbuch/' . RetentionService::AUDIT_KEY] ?? '', true);
+    if (!is_array($readyAudit) || ($readyAudit['status'] ?? '') !== RetentionService::STATUS_NICHT_KONFIGURIERT)
+    {
+        throw new RuntimeException('Jeder Retentionlauf muss einen Audit-Eintrag mit Status schreiben.');
+    }
     // Gruppenwechsel im Admin-Request: läuft unter dem gemeinsamen Lock.
     (new MembershipSettings($adminConfig, $groups, $store, $lockFor($adminConfig)))->configure('after');
-    $beforeValues = $shared->values;
+    $beforeValues = $withoutAudit($shared->values);
     $beforeRows = [$store->rows, $store->entries, $store->anhaenge];
     $beforeFiles = $storage->files;
     $result = (new RetentionService(
@@ -209,10 +222,12 @@ namespace
             }
         },
         new AnhangLifecycleService($store, $storage),
+        new GremiendatenRetentionSettings($cronConfig),
     ))->run();
-    if ($result !== ['marked' => [], 'deleted' => []]
+    if (($result['status'] ?? '') !== RetentionService::STATUS_NICHT_KONFIGURIERT
+        || ($result['pseudonymisiert'] ?? 1) !== 0
         || [$store->rows, $store->entries, $store->anhaenge] !== $beforeRows
-        || $storage->files !== $beforeFiles || $shared->values !== $beforeValues)
+        || $storage->files !== $beforeFiles || $withoutAudit($shared->values) !== $beforeValues)
     {
         throw new RuntimeException('Retention muss nach synchronisiertem Gruppenwechsel pausieren, auch mit getrennten Requestcaches.');
     }
@@ -280,10 +295,11 @@ namespace
     {
         throw new RuntimeException('Neuanlage derselben Kennung darf die Pause nicht aufheben.');
     }
-    $beforeRecreated = [$shared->values, $store->rows, $store->entries, $store->anhaenge, $storage->files];
+    $beforeRecreated = [$withoutAudit($shared->values), $store->rows, $store->entries, $store->anhaenge, $storage->files];
     $recreatedResult = $retentionFor()->run();
-    if ($recreatedResult !== ['marked' => [], 'deleted' => []]
-        || [$shared->values, $store->rows, $store->entries, $store->anhaenge, $storage->files] !== $beforeRecreated)
+    if (($recreatedResult['status'] ?? '') !== RetentionService::STATUS_NICHT_KONFIGURIERT
+        || ($recreatedResult['pseudonymisiert'] ?? 1) !== 0
+        || [$withoutAudit($shared->values), $store->rows, $store->entries, $store->anhaenge, $storage->files] !== $beforeRecreated)
     {
         throw new RuntimeException('Nach Loeschung/Neuanlage darf Retention weder Marker noch Daten veraendern.');
     }
@@ -328,22 +344,18 @@ namespace
             }
         },
         new AnhangLifecycleService($store, $storage),
+        new GremiendatenRetentionSettings($cachedConfig()),
     );
-    $beforeBroken = [$shared->values, $store->rows, $store->entries, $store->anhaenge, $storage->files];
-    $thrown = false;
-    try
-    {
-        $brokenRetention->run();
-    }
-    catch (\Throwable)
-    {
-        $thrown = true;
-    }
-    if (!$thrown && $brokenRetention->run() !== ['marked' => [], 'deleted' => []])
+    $beforeBroken = [$withoutAudit($shared->values), $store->rows, $store->entries, $store->anhaenge, $storage->files];
+    // Backendfehler (Gruppe nicht bestimmbar): die Gremiendaten-Retention hängt nicht
+    // vom Gruppenbackend ab und muss ohne Nebenwirkung als nicht konfiguriert laufen.
+    $brokenResult = $brokenRetention->run();
+    if (($brokenResult['status'] ?? '') !== RetentionService::STATUS_NICHT_KONFIGURIERT
+        || ($brokenResult['pseudonymisiert'] ?? 1) !== 0)
     {
         throw new RuntimeException('Backendfehler darf nicht zu Marker- oder Datenveraenderungen fuehren.');
     }
-    if ([$shared->values, $store->rows, $store->entries, $store->anhaenge, $storage->files] !== $beforeBroken)
+    if ([$withoutAudit($shared->values), $store->rows, $store->entries, $store->anhaenge, $storage->files] !== $beforeBroken)
     {
         throw new RuntimeException('Backendfehler: weder Marker noch Daten duerfen veraendert werden.');
     }

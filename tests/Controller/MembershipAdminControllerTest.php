@@ -46,6 +46,7 @@ namespace
     require_once dirname(__DIR__) . '/bootstrap.php';
 
     use OCA\BrSprechstundenbuch\Controller\MembershipAdminController;
+    use OCA\BrSprechstundenbuch\Service\GremiendatenRetentionSettings;
     use OCA\BrSprechstundenbuch\Service\MembershipSettings;
     use OCA\BrSprechstundenbuch\Tests\Support\FakeAppConfig;
     use OCA\BrSprechstundenbuch\Tests\Support\InMemorySprechstundenStore;
@@ -70,7 +71,7 @@ namespace
     };
     $config = new FakeAppConfig();
     $settings = new MembershipSettings($config, $groups, new InMemorySprechstundenStore(), new \OCA\BrSprechstundenbuch\Service\MembershipLock(new \OCA\BrSprechstundenbuch\Tests\Support\FakeLockingProvider(), $config));
-    $controller = static function (?string $uid, mixed $group) use ($groups, $url, $settings): MembershipAdminController
+    $controller = static function (?string $uid, mixed $group) use ($groups, $url, $settings, $config): MembershipAdminController
     {
         $request = new class($group) implements \OCP\IRequest
         {
@@ -101,7 +102,7 @@ namespace
                 };
             }
         };
-        return new MembershipAdminController($request, $session, $groups, $settings, $url);
+        return new MembershipAdminController($request, $session, $groups, $settings, new GremiendatenRetentionSettings($config), $url);
     };
     foreach ([[null, 401], ['member', 403]] as [$uid, $status])
     {
@@ -150,7 +151,7 @@ namespace
     // Wiederaufnahme bleibt unabhängig von der Gruppenwahl gesperrt.
     $emptyConfig = new FakeAppConfig();
     $emptySettings = new MembershipSettings($emptyConfig, $groups, new InMemorySprechstundenStore(), new \OCA\BrSprechstundenbuch\Service\MembershipLock(new \OCA\BrSprechstundenbuch\Tests\Support\FakeLockingProvider(), $emptyConfig));
-    $emptyController = (static function (?string $uid) use ($groups, $url, $emptySettings): MembershipAdminController {
+    $emptyController = (static function (?string $uid) use ($groups, $url, $emptySettings, $emptyConfig): MembershipAdminController {
         $request = new class implements \OCP\IRequest {
             public function getParam(string $key, mixed $default = null): mixed { return $default; }
         };
@@ -163,7 +164,7 @@ namespace
                 };
             }
         };
-        return new MembershipAdminController($request, $session, $groups, $emptySettings, $url);
+        return new MembershipAdminController($request, $session, $groups, $emptySettings, new GremiendatenRetentionSettings($emptyConfig), $url);
     });
     $rejected = $emptyController('technical-admin')->resume();
     if (!str_contains($rejected->getRedirectURL(), 'retention_status=blocked') || $emptySettings->state()['retention_paused'] !== true)
@@ -197,7 +198,7 @@ namespace
         'retention_paused' => true,
         'reason' => 'group-changed',
     ], JSON_THROW_ON_ERROR));
-    $missingController = (static function (?string $uid) use ($missingGroups, $url, $missingSettings): MembershipAdminController {
+    $missingController = (static function (?string $uid) use ($missingGroups, $url, $missingSettings, $missingConfig): MembershipAdminController {
         $request = new class implements \OCP\IRequest {
             public function getParam(string $key, mixed $default = null): mixed { return $default; }
         };
@@ -210,7 +211,7 @@ namespace
                 };
             }
         };
-        return new MembershipAdminController($request, $session, $missingGroups, $missingSettings, $url);
+        return new MembershipAdminController($request, $session, $missingGroups, $missingSettings, new GremiendatenRetentionSettings($missingConfig), $url);
     });
     $blocked = $missingController('technical-admin')->resume();
     if (!str_contains($blocked->getRedirectURL(), 'retention_status=blocked')
@@ -227,6 +228,71 @@ namespace
         ], true))
         {
             throw new RuntimeException('Wiederaufnahme darf keine Admin-/CSRF-Ausnahme erhalten.');
+        }
+    }
+    // Gremiendaten-Retention: nur Admins, CSRF bleibt aktiv, ungültige Eingaben ändern nichts.
+    $retentionController = static function (?string $uid, array $params) use ($groups, $url, $config): MembershipAdminController {
+        $request = new class($params) implements \OCP\IRequest
+        {
+            public function __construct(private array $params)
+            {
+            }
+            public function getParam(string $key, mixed $default = null): mixed
+            {
+                return $this->params[$key] ?? $default;
+            }
+        };
+        $session = new class($uid) implements \OCP\IUserSession
+        {
+            public function __construct(private ?string $uid)
+            {
+            }
+            public function getUser(): ?\OCP\IUser
+            {
+                return $this->uid === null ? null : new class($this->uid) implements \OCP\IUser
+                {
+                    public function __construct(private string $uid)
+                    {
+                    }
+                    public function getUID(): string
+                    {
+                        return $this->uid;
+                    }
+                };
+            }
+        };
+        return new MembershipAdminController($request, $session, $groups, new MembershipSettings($config, $groups, new InMemorySprechstundenStore(), new \OCA\BrSprechstundenbuch\Service\MembershipLock(new \OCA\BrSprechstundenbuch\Tests\Support\FakeLockingProvider(), $config)), new GremiendatenRetentionSettings($config), $url);
+    };
+    foreach ([[null, 401], ['member', 403]] as [$uid, $status])
+    {
+        $response = $retentionController($uid, ['retention_mode' => 'unbegrenzt', 'gremiumsende' => '', 'pseudonymisieren' => '1'])->saveRetention();
+        if ($response->getStatus() !== $status || isset($config->values['brsprechstundenbuch/' . GremiendatenRetentionSettings::CONFIG_KEY]))
+        {
+            throw new RuntimeException('Anonyme und Nicht-Admins dürfen die Gremiendaten-Aufbewahrung nicht ändern.');
+        }
+    }
+    $beforeRetention = $config->values;
+    $invalid = $retentionController('technical-admin', ['retention_mode' => 'frist', 'gremiumsende' => 'kein-datum', 'pseudonymisieren' => '1'])->saveRetention();
+    if (!str_contains($invalid->getRedirectURL(), 'retention_config_status=invalid') || $config->values !== $beforeRetention)
+    {
+        throw new RuntimeException('Ungültige Retention-Eingaben müssen ohne Konfigurationsänderung zurückgemeldet werden.');
+    }
+    $savedRetention = $retentionController('technical-admin', ['retention_mode' => 'frist', 'gremiumsende' => '2026-12-03', 'pseudonymisieren' => '1'])->saveRetention();
+    $storedRetention = json_decode($config->values['brsprechstundenbuch/' . GremiendatenRetentionSettings::CONFIG_KEY] ?? '', true);
+    if (!str_contains($savedRetention->getRedirectURL(), 'retention_config_status=saved')
+        || $storedRetention !== ['mode' => 'frist', 'gremiumsende' => '2026-12-03', 'pseudonymisieren' => true])
+    {
+        throw new RuntimeException('Gültige Retention-Eingaben müssen gespeichert und in die Adminsektion zurückgeführt werden.');
+    }
+    $method = new ReflectionMethod(MembershipAdminController::class, 'saveRetention');
+    foreach ($method->getAttributes() as $attribute)
+    {
+        if (in_array($attribute->getName(), [
+            'OCP\\AppFramework\\Http\\Attribute\\NoAdminRequired',
+            'OCP\\AppFramework\\Http\\Attribute\\NoCSRFRequired',
+        ], true))
+        {
+            throw new RuntimeException('Die Gremiendaten-Aufbewahrung darf keine Admin-/CSRF-Ausnahme erhalten.');
         }
     }
     echo "MembershipAdminControllerTest: OK\n";

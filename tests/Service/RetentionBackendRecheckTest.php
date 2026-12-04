@@ -35,6 +35,7 @@ namespace
     use OCA\BrSprechstundenbuch\Service\AnhangService;
     use OCA\BrSprechstundenbuch\Service\BrMembershipSnapshot;
     use OCA\BrSprechstundenbuch\Service\BrRoleGateway;
+    use OCA\BrSprechstundenbuch\Service\GremiendatenRetentionSettings;
     use OCA\BrSprechstundenbuch\Service\MembershipLock;
     use OCA\BrSprechstundenbuch\Service\RetentionService;
     use OCA\BrSprechstundenbuch\Service\SprechstundenAccessService;
@@ -161,6 +162,7 @@ namespace
                 }
             },
             new AnhangLifecycleService($store, $storage),
+            new GremiendatenRetentionSettings($config),
         );
         $error = null;
         try
@@ -170,7 +172,7 @@ namespace
         catch (RuntimeException $caught)
         {
             $error = $caught;
-            $result = ['marked' => [], 'deleted' => []];
+            $result = ['status' => 'error', 'pseudonymisiert' => -1];
         }
         return [$result, $store, $storage, $config->getValueString('brsprechstundenbuch', $key, ''), $error, $backend->calls];
     };
@@ -181,7 +183,8 @@ namespace
     foreach (['member', 'union-member', 'missing', 'empty', 'error', 'membership-error', 'non-member'] as $state)
     {
         [$result, $store, $storage, $marker, $error, $backendCalls] = $runWith($state);
-        if ($result !== ['marked' => [], 'deleted' => []] || count($store->rows) !== 1
+        if (($result['status'] ?? '') !== RetentionService::STATUS_NICHT_KONFIGURIERT
+            || ($result['pseudonymisiert'] ?? 1) !== 0 || count($store->rows) !== 1
             || count($store->entries) !== 1 || count($storage->files) !== 1 || $marker !== '1'
             || $error !== null || $backendCalls !== 0)
         {

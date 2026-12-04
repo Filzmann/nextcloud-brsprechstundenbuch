@@ -41,6 +41,7 @@ namespace {
     require_once dirname(__DIR__) . '/bootstrap.php';
 
     use OCA\BrSprechstundenbuch\BackgroundJob\RetentionJob;
+    use OCA\BrSprechstundenbuch\Service\GremiendatenRetentionSettings;
     use OCA\BrSprechstundenbuch\Service\RetentionService;
     use OCP\AppFramework\Utility\ITimeFactory;
 
@@ -48,6 +49,8 @@ namespace {
         public function getTime(): int { return 1800000000; }
     };
     // echter Service über leerem Store: Lauf muss fehlerfrei durchlaufen
+    $config = new \OCA\BrSprechstundenbuch\Tests\Support\FakeAppConfig();
+    $store = new \OCA\BrSprechstundenbuch\Tests\Support\InMemorySprechstundenStore();
     $retention = new RetentionService(
         new \OCA\BrSprechstundenbuch\Service\SprechstundenAccessService(
             new class extends \OCA\BrSprechstundenbuch\Service\BrRoleGateway {
@@ -58,14 +61,15 @@ namespace {
                 public function isInGroup($uid, $gid): bool { return false; }
             },
         ),
-        $store = new \OCA\BrSprechstundenbuch\Tests\Support\InMemorySprechstundenStore(),
-        new \OCA\BrSprechstundenbuch\Tests\Support\FakeAppConfig(),
-        new \OCA\BrSprechstundenbuch\Service\MembershipLock(new \OCA\BrSprechstundenbuch\Tests\Support\FakeLockingProvider(), new \OCA\BrSprechstundenbuch\Tests\Support\FakeAppConfig()),
+        $store,
+        $config,
+        new \OCA\BrSprechstundenbuch\Service\MembershipLock(new \OCA\BrSprechstundenbuch\Tests\Support\FakeLockingProvider(), $config),
         $time,
         new class implements \Psr\Log\LoggerInterface {
             public function info($message, array $context = []): void {}
         },
         new \OCA\BrSprechstundenbuch\Service\AnhangLifecycleService($store, new \OCA\BrSprechstundenbuch\Tests\Support\InMemoryAnhangStorage()),
+        new GremiendatenRetentionSettings($config),
     );
     $job = new RetentionJob($time, $retention);
     if ($job->getInterval() !== 86400) {
@@ -75,7 +79,11 @@ namespace {
 
     $info = (string)file_get_contents(dirname(__DIR__, 2) . '/appinfo/info.xml');
     if (str_contains($info, '<job>OCA\\BrSprechstundenbuch\\BackgroundJob\\RetentionJob</job>')) {
-        throw new RuntimeException('Die App darf keinen täglichen Job für die aufgehobene Austrittslöschung neu registrieren.');
+        throw new RuntimeException('Die App darf den Job nicht über die Legacy-job-Liste in info.xml registrieren.');
+    }
+    $application = (string)file_get_contents(dirname(__DIR__, 2) . '/lib/AppInfo/Application.php');
+    if (!str_contains($application, 'registerBackgroundJob(RetentionJob::class)')) {
+        throw new RuntimeException('Der RetentionJob muss in Application.php als Hintergrundjob registriert sein.');
     }
 
     echo "RetentionJobTest: OK\n";

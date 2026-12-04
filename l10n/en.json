@@ -336,6 +336,20 @@
     "ehemals verknüpft": "formerly linked",
     "Noch keine Einträge verknüpft.": "No entries linked yet.",
     "Verknüpfung": "Link",
-    "Feld bearbeiten": "Edit field"
+    "Feld bearbeiten": "Edit field",
+    "Gremiendaten-Aufbewahrung": "Committee-data retention",
+    "Gremiendaten bleiben beim Gremium. Standard ist eine Frist von einem Jahr ab Gremiumsende; nach Fristablauf werden persönliche Referenzen (Mitglieds-UIDs, Absender, Kontaktdaten) automatisch pseudonymisiert, sofern aktiviert. Fachliche Inhalte der Einträge und Fälle bleiben als Gremiumdatensatz erhalten.": "Committee data remains with the committee. The default is a period of one year from the end of the committee term; after the period expires, personal references (member UIDs, senders, contact details) are automatically pseudonymized if enabled. The substantive content of entries and cases is retained as committee records.",
+    "Aufbewahrungseinstellungen gespeichert.": "Retention settings saved.",
+    "Die Aufbewahrungseinstellungen sind ungültig. Bitte Modus und Datum prüfen.": "The retention settings are invalid. Please check mode and date.",
+    "Aufbewahrungsmodus": "Retention mode",
+    "Frist ab Gremiumsende (Standard: ein Jahr)": "Period from end of committee term (default: one year)",
+    "Unbegrenzte Speicherung": "Unlimited storage",
+    "Gremiumsende (JJJJ-MM-TT)": "End of committee term (YYYY-MM-DD)",
+    "Ohne Gremiumsende im Modus „Frist“ wird nichts pseudonymisiert. Im Modus „Unbegrenzte Speicherung“ ist das Datum optional.": "Without an end-of-term date in “period” mode, nothing is pseudonymized. In “unlimited storage” mode the date is optional.",
+    "Persönliche Referenzen nach Fristablauf automatisch pseudonymisieren": "Automatically pseudonymize personal references after the period expires",
+    "Aufbewahrungseinstellungen speichern": "Save retention settings",
+    "Der Aufbewahrungsmodus ist ungültig.": "The retention mode is invalid.",
+    "Das Gremiumsende muss ein gültiges Datum im Format JJJJ-MM-TT sein.": "The end of the committee term must be a valid date in YYYY-MM-DD format.",
+    "Bitte ein Gremiumsende angeben, damit die Frist berechnet werden kann.": "Please provide an end-of-committee-term date so the period can be calculated."
   }
 }

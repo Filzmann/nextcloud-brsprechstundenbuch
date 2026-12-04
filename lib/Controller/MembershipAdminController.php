@@ -6,6 +6,7 @@ namespace OCA\BrSprechstundenbuch\Controller;
 
 use InvalidArgumentException;
 use OCA\BrSprechstundenbuch\AppInfo\Application;
+use OCA\BrSprechstundenbuch\Service\GremiendatenRetentionSettings;
 use OCA\BrSprechstundenbuch\Service\MembershipSettings;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
@@ -24,6 +25,7 @@ final class MembershipAdminController extends Controller
         private IUserSession $session,
         private IGroupManager $groups,
         private MembershipSettings $settings,
+        private GremiendatenRetentionSettings $retentionSettings,
         private IURLGenerator $url,
     )
     {
@@ -58,6 +60,36 @@ final class MembershipAdminController extends Controller
         return new RedirectResponse($this->url->linkToRoute('settings.AdminSettings.index', [
             'section' => Application::APP_ID,
             'membership_status' => $status,
+        ]));
+    }
+
+    public function saveRetention(): JSONResponse|RedirectResponse
+    {
+        $uid = $this->session->getUser()?->getUID();
+        if ($uid === null)
+        {
+            return new JSONResponse(['error' => 'Nicht angemeldet.'], Http::STATUS_UNAUTHORIZED);
+        }
+        if (!$this->groups->isAdmin($uid))
+        {
+            return new JSONResponse(['error' => 'Nur Nextcloud-Admins dürfen die Gremiendaten-Aufbewahrung ändern.'], Http::STATUS_FORBIDDEN);
+        }
+        $status = 'saved';
+        try
+        {
+            $this->retentionSettings->save([
+                'mode' => $this->request->getParam('retention_mode'),
+                'gremiumsende' => $this->request->getParam('gremiumsende'),
+                'pseudonymisieren' => $this->request->getParam('pseudonymisieren') === '1',
+            ]);
+        }
+        catch (InvalidArgumentException)
+        {
+            $status = 'invalid';
+        }
+        return new RedirectResponse($this->url->linkToRoute('settings.AdminSettings.index', [
+            'section' => Application::APP_ID,
+            'retention_config_status' => $status,
         ]));
     }
 

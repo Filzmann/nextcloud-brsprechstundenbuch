@@ -33,6 +33,7 @@ namespace
 
     use OCA\BrSprechstundenbuch\Service\BrRoleGateway;
     use OCA\BrSprechstundenbuch\Service\AnhangLifecycleService;
+    use OCA\BrSprechstundenbuch\Service\GremiendatenRetentionSettings;
     use OCA\BrSprechstundenbuch\Service\MembershipSettings;
     use OCA\BrSprechstundenbuch\Service\RetentionService;
     use OCA\BrSprechstundenbuch\Service\SprechstundenAccessService;
@@ -152,8 +153,14 @@ namespace
             }
         },
         new AnhangLifecycleService($store3, new InMemoryAnhangStorage()),
+        new GremiendatenRetentionSettings($config3),
     );
-    if ($retention->run() !== ['marked' => [], 'deleted' => []] || count($store3->rows) !== 1 || $config3->values !== $before)
+    $retentionResult = $retention->run();
+    $afterValues = $config3->values;
+    unset($afterValues['brsprechstundenbuch/' . RetentionService::AUDIT_KEY]);
+    if (($retentionResult['status'] ?? '') !== RetentionService::STATUS_NICHT_KONFIGURIERT
+        || ($retentionResult['pseudonymisiert'] ?? 1) !== 0
+        || count($store3->rows) !== 1 || $afterValues !== $before)
     {
         throw new RuntimeException('Angehaltene Retention darf weder Daten löschen noch Amtszeitmarker verändern.');
     }

@@ -8,7 +8,7 @@ use OCA\BrSprechstundenbuch\Service\RetentionService;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\BackgroundJob\TimedJob;
 
-/** Bereits registrierte Altjobs bleiben wirkungslos; neue Installationen registrieren keinen Job. */
+/** Täglicher Lauf der konfigurierbaren Gremiendaten-Retention (Pseudonymisierung nach Fristablauf). */
 final class RetentionJob extends TimedJob
 {
     public function __construct(

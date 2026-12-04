@@ -30,4 +30,5 @@ return ['routes'=>[
  ['name'=>'admin#set_tags','url'=>'/api/admin/tags','verb'=>'POST'],
  ['name'=>'membership_admin#save','url'=>'/admin/mitgliedschaft','verb'=>'POST'],
  ['name'=>'membership_admin#resume','url'=>'/admin/aufbewahrung/wiederaufnahme','verb'=>'POST'],
+ ['name'=>'membership_admin#save_retention','url'=>'/admin/gremiendaten-retention','verb'=>'POST'],
 ]];

@@ -42,7 +42,35 @@ separat serverseitig geprüfte Fachverfahren. Diese Scopeentscheidung erweitert
 keine Rechte. Der PersonalDataProvider verwendet die Aufbewahrungsbeschreibung
 des app-eigenen Processing-Katalogs und behauptet keine Austrittslöschung.
 
-## Noch offene Gremiendatenentscheidung
+## Addendum 03.12.2026: Gremiendatenentscheidung getroffen und umgesetzt (Simon)
+
+Die offene `PRIVACY-DECISION-REQUIRED` ist entschieden: Die Aufbewahrung der
+Gremiendaten ist **admin-konfigurierbar** (`gremiendaten_retention_v1`):
+
+- Modus „Frist ab Gremiumsende“ (Standard, Frist = 1 Jahr ab Gremiumsende) oder
+  „unbegrenzte Speicherung“ (ausdrücklich zulässig).
+- Automatische **Pseudonymisierung** persönlicher Referenzen nach Fristablauf
+  (Standard aktiv, deaktivierbar; dann Halten mit Audit).
+- Umsetzung: `GremiendatenRetentionSettings` (Validierung, Fristende,
+  deterministisches Pseudonym `pseudonym-<12 hex>` aus SHA-256 über
+  `brsprechstundenbuch|<wert>`), `RetentionService::run()` mit täglichem
+  `RetentionJob` (in `Application::register` registriert), Pseudonymisierung
+  über `SprechstundenStore::pseudonymizePersonalReferences()` (Mitglieds-UIDs,
+  Einladende, Absender, Beteiligte, hochladende Personen, Kontaktdaten der
+  Einzelfälle; fachliche Freitextinhalte und Anhang-Dateinamen bleiben als
+  Gremiumdatensatz erhalten, weil der AppData-Ablagepfad vom Dateinamen abhängt).
+  Jeder Lauf schreibt ein Audit nach `retention_last_run` (AppConfig).
+- Processing-Katalog: Retention-Policy `gremiendaten_retention_konfigurierbar`,
+  Aktion `anonymize`; `erasure_or_anonymization` ist als entschieden dokumentiert.
+- Admin-UI: eigene Sektion in den App-Einstellungen, Route
+  `POST /admin/gremiendaten-retention` (nur Nextcloud-Admins, CSRF aktiv).
+
+Der frühere UID-weite Löschpfad bleibt wirkungslos; bestehende Amtszeitmarker
+bleiben für die Bestandsklärung unverändert. Bestehende manuelle
+Gesamtlöschrechte bleiben ein eigener Fachpfad des Gremiums und werden durch die
+Pseudonymisierung weder ausgeführt noch erweitert.
+
+## Eingetroffen am 02.12.2026 (historisch)
 
 `PRIVACY-DECISION-REQUIRED` bleiben zweckbezogene Lebenszyklus-, Einschränkungs-
 und Lösch-/Anonymisierungsregeln für Sprechstunden und Fälle sowie das zuständige
