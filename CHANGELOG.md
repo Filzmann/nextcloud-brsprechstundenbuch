@@ -6,6 +6,8 @@
 
 ## Unreleased
 
+- Store-Auftritt überarbeitet (beauftragt Simon, 04.12.2026): neues filzmann-BR-Icon (`img/app.svg`, eigene BR-Farbe #9b51e0 mit BR-Badge, klar getrennt von den Filzmann-Apps in #245b78) sowie Markdown-Beschreibungen de/en in `appinfo/info.xml` mit Feature-Liste und dezentem Verweis auf https://simonbeyer.de/filzmann/. Store-Screenshots folgen, sobald öffentlich erreichbare Bilder vorliegen.
+
 - Store-Readiness erhoben und beurkundet (`docs/store-readiness.md`, 03.12.2026): Kandidaten-Gate grün, Handbuch/L10N/Lizenz/Metadaten store-konform, CSR `CN=brsprechstundenbuch` vorbereitet (noch kein Zertifikats-PR — DCO nur durch Menschen). Offen: Registrierung, erstes Release, PRIVACY-DECISION-REQUIRED.
 
 - Gemeinsamer Tag-Pool statt getrennter Listen (v0.1.0-dev.35): Einträge und Einzelfälle nutzen jetzt EINEN konfigurierbaren Pool (`tag_pool_v1`, Defaults DPA/Einzelfall/ToDo; Legacy-Key `tag_vorschlaege_v1` wird nur lesend gemergt). Admin-API `GET/POST /api/admin/tags` jetzt flach (`tag_pool` bzw. `tags`), `/api/vorschlaege` liefert `tags` = Pool ∪ verwendete Eintrags- UND Fall-Tags. Einstellungen: ein Pool-Editor. Der Pool wird zusätzlich über die öffentliche Capability `brsprechstundenbuch.tag_pool` veröffentlicht (`TagPoolCapability`, registriert in Application), damit künftige Verbraucher (z. B. Protokolle/Berichte) ihn ohne App-Tabellenzugriff lesen können. Neue PHP-Tests (Pool-Service inkl. Legacy-Merge, TagPoolCapabilityTest, Admin flat 401/403/422, vorschlaege-Merge, Registrierungs-Nachweis) und Runtime-Test 31 umgestellt; Browser-Smoke inkl. Capability-Abfrage `/ocs/v2.php/cloud/capabilities` grün; `php tests/run.php` und `node tests/run-js.mjs` grün.
