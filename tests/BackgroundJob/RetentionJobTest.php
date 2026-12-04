@@ -78,12 +78,14 @@ namespace {
     $job->executePublic();
 
     $info = (string)file_get_contents(dirname(__DIR__, 2) . '/appinfo/info.xml');
-    if (str_contains($info, '<job>OCA\\BrSprechstundenbuch\\BackgroundJob\\RetentionJob</job>')) {
-        throw new RuntimeException('Die App darf den Job nicht über die Legacy-job-Liste in info.xml registrieren.');
+    // NC 33-35: IRegistrationContext hat kein registerBackgroundJob; der Job
+    // wird ausschließlich über info.xml <background-jobs> registriert.
+    if (!str_contains($info, '<job>OCA\\BrSprechstundenbuch\\BackgroundJob\\RetentionJob</job>')) {
+        throw new RuntimeException('Der RetentionJob muss über info.xml <background-jobs> registriert sein (NC 33-35).');
     }
     $application = (string)file_get_contents(dirname(__DIR__, 2) . '/lib/AppInfo/Application.php');
-    if (!str_contains($application, 'registerBackgroundJob(RetentionJob::class)')) {
-        throw new RuntimeException('Der RetentionJob muss in Application.php als Hintergrundjob registriert sein.');
+    if (str_contains($application, 'registerBackgroundJob')) {
+        throw new RuntimeException('Application.php darf registerBackgroundJob nicht aufrufen; NC 33-35 kennen die Methode nicht (500er bei der App-Registrierung).');
     }
 
     echo "RetentionJobTest: OK\n";

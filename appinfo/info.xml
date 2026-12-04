@@ -19,7 +19,7 @@ Serverseitige Berechtigungen (app-lokal gewählte Gremiumsgruppe), Gremiendaten-
 - Provide consultation reports for the minutes of the following meeting
 
 Server-side permissions (app-locally selected council group), council data retention by deadline. Open app by Filzmann Software – learn more at https://simonbeyer.de/filzmann/</description>
-    <version>0.1.1</version>
+    <version>0.1.2</version>
     <licence>agpl</licence>
     <author>Filzmann Software</author>
     <namespace>BrSprechstundenbuch</namespace>
@@ -31,6 +31,9 @@ Server-side permissions (app-locally selected council group), council data reten
         <php min-version="8.3"/>
         <nextcloud min-version="33" max-version="35"/>
     </dependencies>
+    <background-jobs>
+        <job>OCA\BrSprechstundenbuch\BackgroundJob\RetentionJob</job>
+    </background-jobs>
     <settings>
         <admin>OCA\BrSprechstundenbuch\Settings\MembershipAdmin</admin>
         <admin-section>OCA\BrSprechstundenbuch\Settings\MembershipSection</admin-section>

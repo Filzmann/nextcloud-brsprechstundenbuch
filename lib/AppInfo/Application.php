@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace OCA\BrSprechstundenbuch\AppInfo;
 
-use OCA\BrSprechstundenbuch\BackgroundJob\RetentionJob;
 use OCA\BrSprechstundenbuch\Capability\TagPoolCapability;
 use OCA\BrSprechstundenbuch\Listener\StandaloneNavigationListener;
 use OCA\BrSprechstundenbuch\Permission\BrSprechstundenbuchPermissionProviderListener;
@@ -35,7 +34,6 @@ final class Application extends App implements IBootstrap
     public function register(IRegistrationContext $context): void
     {
         $context->registerCapability(TagPoolCapability::class);
-        $context->registerBackgroundJob(RetentionJob::class);
         $context->registerServiceAlias(SprechstundenStore::class, DbSprechstundenStore::class);
         $context->registerServiceAlias(AnhangStorage::class, AppDataAnhangStorage::class);
         $context->registerEventListener(LoadAdditionalEntriesEvent::class, StandaloneNavigationListener::class);
