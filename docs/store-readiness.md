@@ -79,6 +79,17 @@ freizugebende Delivery-Ereignisse.
    Evidence: `dist/brsprechstundenbuch-store-v0.1.0-signed.evidence.json`.
    **Store-Release geliefert.** Ab jetzt gilt ADR 0005 (Production: keine
    breaking changes an öffentlichen APIs, Schema, Berechtigungen, Metadaten).
+5. **Hotfix 0.1.2 (04.12.2026)**: 0.1.0/0.1.1 registrierten den RetentionJob über
+   `IRegistrationContext::registerBackgroundJob()` — die Methode existiert in
+   NC 33–35 nicht und verursachte bei jedem App-Request einen 500er
+   („Error during app service registration“, reqId z. B. lAUAqdEjnQE7PoPXmXVZ).
+   Fix (Commit 83789e2): Registrierung ausschließlich über `info.xml`
+   `<background-jobs>`. In DDEV verifiziert: Upgrade auf 0.1.2, Job in
+   `background-job:list`, `background-job:execute` schreibt das
+   `retention_last_run`-Audit, keine Logfehler. Signiertes Paket
+   `dist/brsprechstundenbuch-store-v0.1.2-signed.tar.gz` (sha256
+   99c3c713…da205), GitHub-Release v0.1.2, Store-Upload HTTP 201 — Store-Seite
+   listet v0.1.2.
 
 ## Rebrand/technische Identität
 
