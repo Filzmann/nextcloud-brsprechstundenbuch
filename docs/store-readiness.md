@@ -35,7 +35,7 @@ freizugebende Delivery-Ereignisse.
   key chmod 600; CSR gespiegelt nach `~/app-certificate-requests/brsprechstundenbuch/`.
   Branch `brsprechstundenbuch-certificate` (Commit 1494ada) mit menschlichem
   DCO-Sign-off (`git commit --amend -s`) nach Filzmann/app-certificate-requests
-  gepusht; PR gegen nextcloud/app-certificate-requests ist eröffnet.
+  gepusht; PR nextcloud/app-certificate-requests#1541 ist eröffnet (DCO pass).
 - **Gremiendaten-Retention entschieden und umgesetzt (03.12.2026, Simon)**:
   konfigurierbar in den Admin-Einstellungen — Modus „Frist ab Gremiumsende“
   (Standard ein Jahr) oder „unbegrenzte Speicherung“, automatische
