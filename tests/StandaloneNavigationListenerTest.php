@@ -11,7 +11,7 @@ namespace OCP\Navigation\Events {
 }
 namespace OCP {
     interface INavigationManager {
-        public const TYPE_APPS = 'apps';
+        public const TYPE_APPS = 'link';
         public function add(callable $entry): void;
     }
     interface IUser {}
