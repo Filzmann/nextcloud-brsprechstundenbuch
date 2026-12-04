@@ -447,6 +447,13 @@ final class ApiController extends Controller
         {
             return new JSONResponse(['error' => 'Es wurde keine Datei übertragen.'], Http::STATUS_UNPROCESSABLE_ENTITY);
         }
+        // Größenlimit vor dem Einlesen in den Speicher prüfen (DoS-Schutz).
+        $declaredSize = $file['size'] ?? 0;
+        $actualSize = filesize($file['tmp_name']);
+        if ((is_int($declaredSize) && $declaredSize > AnhangService::MAX_SIZE) || ($actualSize !== false && $actualSize > AnhangService::MAX_SIZE))
+        {
+            return new JSONResponse(['error' => 'Die Datei ist zu groß (maximal 25 MB).'], Http::STATUS_UNPROCESSABLE_ENTITY);
+        }
         $content = file_get_contents($file['tmp_name']);
         if ($content === false)
         {

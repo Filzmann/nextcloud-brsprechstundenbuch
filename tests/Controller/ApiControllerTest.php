@@ -7,6 +7,7 @@ namespace OCP {
         interface IRequest {
             public function getParam(string $key, $default = null);
             public function getParams(): array;
+            public function getUploadedFile(string $key): ?array;
         }
     }
     if (!interface_exists(IUser::class)) {
@@ -33,6 +34,7 @@ namespace OCP\AppFramework {
             public const STATUS_UNAUTHORIZED = 401;
             public const STATUS_FORBIDDEN = 403;
             public const STATUS_UNPROCESSABLE_ENTITY = 422;
+            public const STATUS_CREATED = 201;
         }
     }
 }
@@ -74,6 +76,7 @@ namespace {
             public function __construct(private array $params) {}
             public function getParam(string $key, $default = null) { return $this->params[$key] ?? $default; }
             public function getParams(): array { return $this->params; }
+            public function getUploadedFile(string $key): ?array { return $this->params['__upload'][$key] ?? null; }
         };
     };
     $userWith = static function (?string $uid): IUserSession {
@@ -194,6 +197,38 @@ namespace {
     if (!is_array($vData['tags']) || !in_array('DPA', $vData['tags'], true) || !in_array('smoke', $vData['tags'], true) || !in_array('falltag', $vData['tags'], true))
     {
         throw new RuntimeException('vorschlaege.tags muss gemeinsamen Pool (Defaults) + verwendete Eintrags- UND Fall-Tags liefern: ' . json_encode($vData));
+    }
+
+    // Anhang-Upload: Größenlimit wird vor dem Einlesen in den Speicher geprüft (deklarierte Größe zählt)
+    [$controllerU, $serviceU, $storeU] = $stack();
+    $spU = $serviceU->create('synthetic-a', '2026-12-03');
+    $entryU = $serviceU->addEntry('synthetic-a', (int)$spU['id'], ['bereich' => 'post', 'kurzinhalt' => 'Upload-Test']);
+    $tmpFile = tempnam(sys_get_temp_dir(), 'anhang-test-');
+    file_put_contents($tmpFile, '%PDF-1.4 klein');
+    $oversizedDeclared = $controllerU('synthetic-a', ['__upload' => ['file' => [
+        'name' => 'gross.pdf', 'type' => 'application/pdf', 'tmp_name' => $tmpFile,
+        'error' => UPLOAD_ERR_OK, 'size' => AnhangService::MAX_SIZE + 1,
+    ]]])->addAnhang((int)$entryU['id']);
+    unlink($tmpFile);
+    if ($oversizedDeclared->getStatus() !== Http::STATUS_UNPROCESSABLE_ENTITY) {
+        throw new RuntimeException('Übergroße Datei muss bereits vor dem Einlesen mit 422 abgelehnt werden.');
+    }
+    if (count($storeU->listAnhaengeForEintrag((int)$entryU['id'])) !== 0) {
+        throw new RuntimeException('Abgelehnter Upload darf keinen Anhang anlegen.');
+    }
+    $tmpFile2 = tempnam(sys_get_temp_dir(), 'anhang-test-');
+    file_put_contents($tmpFile2, '%PDF-1.4 klein');
+    $okUpload = $controllerU('synthetic-a', ['__upload' => ['file' => [
+        'name' => 'brief.pdf', 'type' => 'text/html', 'tmp_name' => $tmpFile2,
+        'error' => UPLOAD_ERR_OK, 'size' => filesize($tmpFile2),
+    ]]])->addAnhang((int)$entryU['id']);
+    unlink($tmpFile2);
+    if ($okUpload->getStatus() !== Http::STATUS_CREATED) {
+        throw new RuntimeException('Kleiner gültiger Upload muss 201 liefern.');
+    }
+    $stored = $storeU->listAnhaengeForEintrag((int)$entryU['id']);
+    if (($stored[0]['mime_type'] ?? null) !== 'application/pdf') {
+        throw new RuntimeException('Der gespeicherte MIME-Typ muss aus dem Inhalt erkannt werden (finfo), nicht vom Client stammen.');
     }
 
     echo "ApiControllerTest: OK\n";
