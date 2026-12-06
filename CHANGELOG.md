@@ -4,6 +4,10 @@
 
 - PermissionProvider jetzt vollständig (`complete: true`): neue Regel `brsprechstundenbuch.sprechstunde.write-invited` mit Bedingung `(Gruppe BR-Mitglieder UND Objektbezogene Einladung (kein Gruppenrecht))` über den neuen V1-Operator `object-invite` der flz_permission_matrix — objektbezogene Einladungen sind kein pauschales Gruppenrecht und projizieren in der Matrix auf `-`. Der Matrix-Scan meldet die App damit als `SUPPORTED` statt `Unklar`.
 
+## 0.2.1 (2026-12-06)
+
+- Store-Metadaten (Rebrand, nicht-brechend nach ADR 0005): Anzeigename in `appinfo/info.xml` von „BR-Sprechstundenbuch“ auf **„Filzmann BR-Sprechstundenbuch“** geändert — Suite-Markenmuster wie „Filzmann Kalender“ / „Filzmann Rooms“ / „Filzmann Urlaubsplanung“. Damit ist die App im App-Store und in der App-Suche von NC-Instanzen (matcht `name`/`id`/`summary`) über „filzmann“ auffindbar. App-ID, öffentliche APIs, Datenbankschema und Berechtigungen unverändert. Neuer l10n-Schlüssel „Filzmann BR-Sprechstundenbuch“ in allen vier Katalogen (en/en_GB/de/de_DE, json + js); Menü-Eintrag und In-App-Überschrift bleiben aus Gründen der Bedienungsbeständigkeit „BR-Sprechstundenbuch“.
+
 ## 0.2.0 (2026-12-06)
 
 - Weiterentwicklung der Sprechstunden-Detailansicht und -Übersicht:

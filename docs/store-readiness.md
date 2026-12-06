@@ -124,7 +124,12 @@ freizugebende Delivery-Ereignisse.
 
 ## Rebrand/technische Identität
 
-App-ID, Name und Repo (`nextcloud-brsprechstundenbuch`) sind bereits
-store-konform; BR-Apps behalten ihre Identität (kein flz-Rebrand nötig).
+App-ID und Repo (`nextcloud-brsprechstundenbuch`) sind store-konform. Der
+Store-Anzeigename wurde mit **0.2.1** auf **„Filzmann BR-Sprechstundenbuch“**
+angehoben (Suite-Markenmuster „Filzmann …“ wie Filzmann Kalender/Rooms/
+Urlaubsplanung), damit die App in Store und NC-App-Suche über „filzmann“
+gefunden wird; App-ID, APIs, Schema und Berechtigungen bleiben unverändert
+(PATCH, nicht-brechend nach ADR 0005). Menü-Eintrag und In-App-Überschrift
+bleiben „BR-Sprechstundenbuch“ (Bedienungsbeständigkeit).
 Suite-Einstieg über öffentlichen `SuiteMenuCapability`-Vertrag inkl.
 `menu_apps`-Fallback (orgsuite PR #14), kein LocalBase.

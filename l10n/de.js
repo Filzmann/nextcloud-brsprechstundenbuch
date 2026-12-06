@@ -203,6 +203,7 @@ OC.L10N.register(
   "Fall speichern": "Fall speichern",
   "Fallaufnahme": "Fallaufnahme",
   "Fax": "Fax",
+  "Filzmann BR-Sprechstundenbuch": "Filzmann BR-Sprechstundenbuch",
   "Frist ab Gremiumsende (Standard: ein Jahr)": "Frist ab Gremiumsende (Standard: ein Jahr)",
   "Für diesen Nutzer ist kein beschreibbarer Kalender verfügbar.": "Für diesen Nutzer ist kein beschreibbarer Kalender verfügbar.",
   "Für dieses Datum existiert bereits eine Sprechstunde.": "Für dieses Datum existiert bereits eine Sprechstunde.",

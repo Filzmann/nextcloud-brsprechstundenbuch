@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <info xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
     <id>brsprechstundenbuch</id>
-    <name>BR-Sprechstundenbuch</name>
+    <name>Filzmann BR-Sprechstundenbuch</name>
     <summary>Dokumentation von BR-Sprechstunden: Anliegen, Aktionen, Ablage und Einzelfälle.</summary>
     <description lang="de">Dokumentiert BR-Sprechstunden zentral und nachvollziehbar.
 
@@ -19,7 +19,7 @@ Serverseitige Berechtigungen (app-lokal gewählte Gremiumsgruppe), Gremiendaten-
 - Provide consultation reports for the minutes of the following meeting
 
 Server-side permissions (app-locally selected council group), council data retention by deadline. Open app by Filzmann Software – learn more at https://simonbeyer.de/filzmann/</description>
-    <version>0.2.0</version>
+    <version>0.2.1</version>
     <licence>agpl</licence>
     <author>Filzmann Software</author>
     <namespace>BrSprechstundenbuch</namespace>
