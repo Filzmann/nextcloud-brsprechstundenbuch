@@ -106,10 +106,16 @@ freizugebende Delivery-Ereignisse.
   Signieren aus dem Container entfernt.
 - GitHub-Release **v0.2.0** auf Filzmann/nextcloud-brsprechstundenbuch mit signiertem Asset
   (HTTP 200 verifiziert).
-- **Store-Upload noch offen**: `POST https://apps.nextcloud.com/api/v1/apps/releases`
-  mit JSON `{download: <asset-url>, signature: <base64 sha512-sign des signierten tar.gz mit App-Key>}`
-  und Account-API-Token (liegt nicht im Workspace, daher menschlicher Schritt wie am 04.12.2026).
-  Signatur vorbereitet: `/tmp/store-release-signature-0.2.0.b64`.
+- **RC-Kompatibilitaetsgate vor Upload (06.12.2026)**: volle Matrix Majors 33–36
+  (fresh 33/34/35/36 + Upgrades 33→34, 34→35, 35→36), brsprechstundenbuch gepinnt auf
+  Kandidaten-Commit `ab7bbb1`: **RC=0** (18:26Z), Evidence
+  `/home/filzmann/br-compat-gate/work/evidence-20261206` — PHP+JS-Suite je Stage grün,
+  UI-Render je Stage OK.
+- **Store-Upload erledigt (06.12.2026 ~18:30Z)**: `POST /api/v1/apps/releases`
+  (JSON download+signature, `Authorization: Token <Account-API-Token>`) → **HTTP 201**.
+  Verifiziert: apps.nextcloud.com/apps/brsprechstundenbuch listet **0.2.0** mit Download
+  `…/releases/download/v0.2.0/brsprechstundenbuch-store-v0.2.0-signed.tar.gz`.
+  Token wurde nur als 600-Tmpfile genutzt und danach shreddert (nicht im Workspace).
 - Gates: PHP/JS-Suite grün, Parent `check-apps` + `check-js-runtime-coverage` +
   UI-Consistency-Vertrag + `check-app-manuals` grün; Browser-Smoke (DDEV, CDP) grün 06.12.2026
   gegen aufgeräumte Daten. Vollständige NC-Kompatibilitätsmatrix wurde zuletzt 05.12.2026
