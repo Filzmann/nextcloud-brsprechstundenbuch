@@ -150,7 +150,7 @@ OC.L10N.register(
     "Dokument anhängen" : "Attach document",
     "Dokument konnte nicht entfernt werden." : "The document could not be removed.",
     "Dokument konnte nicht hochgeladen werden." : "The document could not be uploaded.",
-    "Dokumentation von BR-Sprechstunden: Anliegen, Aktionen, Ablage und Einzelfälle." : "Documentation of BR consultation hours: concerns, actions, records and individual cases.",
+    "BR-Sprechstunden dokumentieren: DSGVO-konform, self-hosted auf Ihrem eigenen Nextcloud-Server" : "Documenting BR consultation hours: GDPR-compliant, self-hosted on your own Nextcloud server",
     "Dokumentation von BR-Sprechstunden: Post, Telefon, E-Mail, Fax, Kopano, Besuche und TODOs mit Aktion/Ablage, Einzelfällen und Sprechstundenberichten." : "Documentation of BR consultation hours: mail, phone, e-mail, fax, Kopano, visits and TODOs with action/filing, individual cases and consultation reports.",
     "Doppelter Bereichs-Key." : "Duplicate area key.",
     "E-Mail" : "E-mail",

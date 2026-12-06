@@ -2,7 +2,7 @@
 <info xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
     <id>brsprechstundenbuch</id>
     <name>Filzmann BR-Sprechstundenbuch</name>
-    <summary>Dokumentation von BR-Sprechstunden: Anliegen, Aktionen, Ablage und Einzelfälle.</summary>
+    <summary>BR-Sprechstunden dokumentieren: DSGVO-konform, self-hosted auf Ihrem eigenen Nextcloud-Server</summary>
     <description lang="de">Dokumentiert BR-Sprechstunden zentral und nachvollziehbar.
 
 **Funktionen**
@@ -10,7 +10,11 @@
 - Wichtige Einträge markieren und Einzelfälle verknüpfen
 - Sprechstundenberichte für die Protokolle der folgenden Sitzung bereitstellen
 
-Serverseitige Berechtigungen (app-lokal gewählte Gremiumsgruppe), Gremiendaten-Retention nach Frist. Offene App von Filzmann Software – mehr unter https://simonbeyer.de/filzmann/</description>
+Serverseitige Berechtigungen (app-lokal gewählte Gremiumsgruppe), Gremiendaten-Retention nach Frist. Offene App von Filzmann Software – mehr unter https://simonbeyer.de/filzmann/
+
+Verfügbar im offiziellen Nextcloud App Store.
+
+Alle Daten bleiben auf Ihrem eigenen Nextcloud-Server (Self-Hosted / On-Prem): keine US-Cloud, keine Drittlandsübermittlung, kein AVV mit US-Anbietern nötig. Open Source unter AGPL — Quellcode und Datenhoheit liegen bei Ihnen.</description>
     <description lang="en">Documents works-council consultation hours centrally and traceably.
 
 **Features**
@@ -18,7 +22,11 @@ Serverseitige Berechtigungen (app-lokal gewählte Gremiumsgruppe), Gremiendaten-
 - Mark important entries and link individual cases
 - Provide consultation reports for the minutes of the following meeting
 
-Server-side permissions (app-locally selected council group), council data retention by deadline. Open app by Filzmann Software – learn more at https://simonbeyer.de/filzmann/</description>
+Server-side permissions (app-locally selected council group), council data retention by deadline. Open app by Filzmann Software – learn more at https://simonbeyer.de/filzmann/
+
+Available in the official Nextcloud App Store.
+
+All data stays on your own Nextcloud server (self-hosted / on-prem): no US cloud, no third-country transfer, no DPA with US providers required. Open source under the AGPL — the source code and data sovereignty stay with you.</description>
     <version>0.2.1</version>
     <licence>agpl</licence>
     <author>Filzmann Software</author>
