@@ -1,6 +1,6 @@
 # Store-Readiness – BR-Sprechstundenbuch (`brsprechstundenbuch`)
 
-Stand: 03. Dezember 2026. Erste BR-App mit Store-Ziel (Entscheidung 01.12.2026,
+Stand: 06. Dezember 2026. Erste BR-App mit Store-Ziel (Entscheidung 01.12.2026,
 ROADMAP). Alle maschinenprüfbaren Gates sind grün; die verbleibenden Schritte
 (Zertifikat-PR, Store-Registrierung, erstes Release) sind menschlich
 freizugebende Delivery-Ereignisse.
@@ -90,6 +90,31 @@ freizugebende Delivery-Ereignisse.
    `dist/brsprechstundenbuch-store-v0.1.2-signed.tar.gz` (sha256
    99c3c713…da205), GitHub-Release v0.1.2, Store-Upload HTTP 201 — Store-Seite
    listet v0.1.2.
+
+## 0.2.0 Store-Release-Kandidat (06.12.2026, Freigabe Simon: „commit, push, push to store")
+
+- Commits auf `feat/store-auftritt`: `6fd4043` (feat(ui): UI-Ausbau, 45 Dateien) und
+  `ab7bbb1` (chore(release): Version 0.2.0 — MINOR/additiv nach ADR 0005); Branch gepusht.
+- Kandidaten-Gate: `scripts/build-app-store-candidate.sh --app brsprechstundenbuch
+  --label 0.2.0 --commit ab7bbb1` exit 0 → `dist/brsprechstundenbuch-store-0.2.0.tar.gz`
+  (sha256 `a6791eb2…c41f`, 156 Dateien, Handbuch-PDF eingebettet, PHP-Lint, kein LocalBase).
+- Signierung (DDEV NC 35.0.3, Zertifikat CN=brsprechstundenbuch aus `~/.nextcloud/certificates`):
+  `occ integrity:sign-app --path=<staged candidate>` exit 0; Verifikation aller 118 sha512-Hashes
+  in `appinfo/signature.json`: 0 mismatches; Negativtest (manipuliertes CHANGELOG.md): erkannt;
+  danach Restore. Signiertes Paket: `dist/brsprechstundenbuch-store-v0.2.0-signed.tar.gz`
+  (sha256 `b1c548e8…4211f`, Evidence `…-signed.evidence.json`). Schlüssel/Zertifikat nach dem
+  Signieren aus dem Container entfernt.
+- GitHub-Release **v0.2.0** auf Filzmann/nextcloud-brsprechstundenbuch mit signiertem Asset
+  (HTTP 200 verifiziert).
+- **Store-Upload noch offen**: `POST https://apps.nextcloud.com/api/v1/apps/releases`
+  mit JSON `{download: <asset-url>, signature: <base64 sha512-sign des signierten tar.gz mit App-Key>}`
+  und Account-API-Token (liegt nicht im Workspace, daher menschlicher Schritt wie am 04.12.2026).
+  Signatur vorbereitet: `/tmp/store-release-signature-0.2.0.b64`.
+- Gates: PHP/JS-Suite grün, Parent `check-apps` + `check-js-runtime-coverage` +
+  UI-Consistency-Vertrag + `check-app-manuals` grün; Browser-Smoke (DDEV, CDP) grün 06.12.2026
+  gegen aufgeräumte Daten. Vollständige NC-Kompatibilitätsmatrix wurde zuletzt 05.12.2026
+  5/5 grün ausgeführt (nur brsprechstundenbuch seitdem geändert); ein erneuter Lauf vor
+  Veröffentlichung bleibt als RC-Gate offen.
 
 ## Rebrand/technische Identität
 
