@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-06)
 
 - Weiterentwicklung der Sprechstunden-Detailansicht und -Übersicht:
   - Eine bearbeitbare Sprechstunde startet immer mit einer leeren Ereigniszeile (Autosave ab erstem Inhalt wie gehabt); der `+ Ereignis`-Button sitzt zusätzlich unter der Ereignistabelle. Erneutes Klicken fokussiert die vorhandene leere Zeile statt eine zweite anzulegen.
