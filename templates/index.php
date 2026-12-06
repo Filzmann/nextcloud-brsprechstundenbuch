@@ -6,24 +6,25 @@ $bereichLabels = $_['bereich_labels'] ?? ['post' => 'Post', 'tel' => 'Telefon', 
 $statusWerte = ['offen', 'in_bearbeitung', 'erledigt'];
 $anlassLabels = $_['anlass_labels'] ?? ['regel' => 'Reguläre Sprechstunde', 'br_sitzung' => 'Nachbereitung der BR-Sitzung', 'sonstiges' => 'Sonstiger Anlass'];
 $isAdmin = (bool)($_['is_admin'] ?? false);
-$vorschlaege = $_['vorschlaege'] ?? ['beteiligte' => [], 'tags' => []];
+$vorschlaege = $_['vorschlaege'] ?? ['beteiligte' => [], 'tags' => [], 'aktionen' => []];
 $oeffnenId = $_['oeffnen_id'] ?? null;
 $aktiveBereiche = array_values(array_filter($_['aktive_bereiche'] ?? array_keys($bereichLabels), 'is_string'));
 $spDatum = static fn(string $date): string => (new DateTimeImmutable($date))->format('d.m.Y');
 ?>
-<main id="brsprechstundenbuch-app" aria-labelledby="brsprechstundenbuch-title" data-current-uid="<?php p((string)($_['current_uid'] ?? '')); ?>" data-aktive-bereiche="<?php p((string)json_encode($aktiveBereiche, JSON_UNESCAPED_UNICODE)); ?>" data-bereich-labels="<?php p((string)json_encode($bereichLabels, JSON_UNESCAPED_UNICODE)); ?>" data-vorschlaege="<?php p((string)json_encode($vorschlaege, JSON_UNESCAPED_UNICODE)); ?>" data-tag-pool="<?php p((string)json_encode(($_['tag_pool'] ?? []), JSON_UNESCAPED_UNICODE)); ?>"<?php if ($oeffnenId !== null): ?> data-oeffnen-id="<?php p((string)$oeffnenId); ?>"<?php endif; ?>>
+<main id="brsprechstundenbuch-app" aria-labelledby="brsprechstundenbuch-title" data-current-uid="<?php p((string)($_['current_uid'] ?? '')); ?>" data-aktive-bereiche="<?php p((string)json_encode($aktiveBereiche, JSON_UNESCAPED_UNICODE)); ?>" data-bereich-labels="<?php p((string)json_encode($bereichLabels, JSON_UNESCAPED_UNICODE)); ?>" data-vorschlaege="<?php p((string)json_encode($vorschlaege, JSON_UNESCAPED_UNICODE)); ?>" data-alle-tags="<?php p((string)json_encode(($_['alle_tags'] ?? []), JSON_UNESCAPED_UNICODE)); ?>"<?php if ($oeffnenId !== null): ?> data-oeffnen-id="<?php p((string)$oeffnenId); ?>"<?php endif; ?>>
   <div class="orgsuite-host" data-orgsuite data-suite="br" data-current-app="brsprechstundenbuch"></div>
-  <header>
-    <h1 id="brsprechstundenbuch-title"><?php p($l->t('BR-Sprechstundenbuch')); ?></h1>
-    <p id="brsprechstundenbuch-status" role="status"><?php p($l->t('Sprechstundenbuch wird geladen …')); ?></p>
-  </header>
+  <h1 id="brsprechstundenbuch-title" class="hidden-visually"><?php p($l->t('BR-Sprechstundenbuch')); ?></h1>
   <?php if ($zugriff): ?>
-  <div role="tablist" aria-label="<?php p($l->t('BR-Sprechstundenbuch')); ?>" id="brsprech-tabs">
-    <button type="button" role="tab" id="tab-sprechstunden" aria-selected="true" aria-controls="panel-sprechstunden"><?php p($l->t('Sprechstunden')); ?></button>
-    <button type="button" role="tab" id="tab-faelle" aria-selected="false" aria-controls="panel-faelle" tabindex="-1"><?php p($l->t('Einzelfälle')); ?></button>
-    <?php if ($isAdmin): ?>
-    <button type="button" role="tab" id="tab-einstellungen" aria-selected="false" aria-controls="panel-einstellungen" tabindex="-1"><?php p($l->t('Einstellungen')); ?></button>
-    <?php endif; ?>
+  <div id="brsprech-menueleiste">
+    <div role="tablist" aria-label="<?php p($l->t('BR-Sprechstundenbuch')); ?>" id="brsprech-tabs">
+      <button type="button" role="tab" id="tab-sprechstunden" aria-selected="true" aria-controls="panel-sprechstunden"><?php p($l->t('Sprechstunden')); ?></button>
+      <button type="button" role="tab" id="tab-faelle" aria-selected="false" aria-controls="panel-faelle" tabindex="-1"><?php p($l->t('Einzelfälle')); ?></button>
+      <?php if ($isAdmin): ?>
+      <button type="button" role="tab" id="tab-einstellungen" aria-selected="false" aria-controls="panel-einstellungen" tabindex="-1"><?php p($l->t('Einstellungen')); ?></button>
+      <?php endif; ?>
+    </div>
+    <button type="button" id="brsprech-zurueck-leiste" class="brsprech-zurueck" hidden>&larr; <?php p($l->t('Zurück zur Übersicht')); ?></button>
+    <p id="brsprechstundenbuch-status" role="status"></p>
   </div>
   <section id="panel-sprechstunden" role="tabpanel" aria-labelledby="tab-sprechstunden">
     <h2 class="hidden-visually"><?php p($l->t('Sprechstunden')); ?></h2>
@@ -31,6 +32,11 @@ $spDatum = static fn(string $date): string => (new DateTimeImmutable($date))->fo
       <p class="brsprech-toolbar">
         <button type="button" id="brsprechstundenbuch-jetzt" class="primary">+ <?php p($l->t('Ich habe jetzt Sprechstunde')); ?></button>
       </p>
+      <div class="brsprech-suche-wrap">
+        <label for="brsprech-suche"><?php p($l->t('Alle Sprechstunden durchsuchen')); ?></label>
+        <input type="search" id="brsprech-suche" autocomplete="off" placeholder="<?php p($l->t('Wann war das nochmal mit …')); ?>">
+        <div id="brsprech-suche-ergebnisse" class="brsprech-suche-ergebnisse" hidden></div>
+      </div>
       <?php if ($sprechstunden === []): ?>
       <p id="brsprechstundenbuch-empty"><?php p($l->t('Noch keine Sprechstunde erfasst.')); ?></p>
       <?php else: ?>
@@ -94,6 +100,7 @@ $spDatum = static fn(string $date): string => (new DateTimeImmutable($date))->fo
     <div id="brsprech-tags-bereich">
       <h3><?php p($l->t('Tag-Pool konfigurieren')); ?></h3>
       <p><?php p($l->t('Gemeinsamer Tag-Pool für Einträge und Einzelfälle — als Badge-Vorschläge beim Klick ins Tagfeld. Freitext-Tags sind weiterhin möglich und sammeln sich als Badge im Feld. Der Pool wird über die Capability auch anderen Apps (z. B. künftigen Protokollen) bereitgestellt.')); ?></p>
+      <p><?php p($l->t('Alle Tags aus allen Sprechstunden und Einzelfällen erscheinen hier. Entfernst du einen Tag und speicherst, wird er zentral aus allen Einträgen und Fällen gelöscht.')); ?></p>
       <div id="brsprech-tags-pool"></div>
       <p><button type="button" id="brsprech-tags-speichern" class="primary"><?php p($l->t('Tag-Pool speichern')); ?></button></p>
       <p id="brsprech-tags-status" role="status"></p>

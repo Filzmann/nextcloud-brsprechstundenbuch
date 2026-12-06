@@ -61,10 +61,15 @@ namespace {
     require_once dirname(__DIR__) . '/bootstrap.php';
 
     use OCA\BrSprechstundenbuch\Controller\AdminController;
+    use OCA\BrSprechstundenbuch\Service\AnhangLifecycleService;
     use OCA\BrSprechstundenbuch\Service\TagKonfigurationService;
     use OCA\BrSprechstundenbuch\Service\BereichsKonfigurationService;
+    use OCA\BrSprechstundenbuch\Service\BrMembershipSnapshot;
+    use OCA\BrSprechstundenbuch\Service\BrRoleGateway;
+    use OCA\BrSprechstundenbuch\Service\SprechstundenAccessService;
     use OCA\BrSprechstundenbuch\Service\SprechstundenService;
     use OCA\BrSprechstundenbuch\Tests\Support\FakeAppConfig;
+    use OCA\BrSprechstundenbuch\Tests\Support\InMemoryAnhangStorage;
     use OCA\BrSprechstundenbuch\Tests\Support\InMemorySprechstundenStore;
     use OCP\AppFramework\Http;
     use OCP\IGroupManager;
@@ -97,7 +102,23 @@ namespace {
         };
     };
     $controllerWith = static function (?string $uid, array $admins, array $params, FakeAppConfig $config, ?InMemorySprechstundenStore $store = null) use ($requestWith, $userWith, $groupsWith): AdminController {
-        return new AdminController($requestWith($params), $userWith($uid), $groupsWith($admins), new BereichsKonfigurationService($config, $store ?? new InMemorySprechstundenStore()), new TagKonfigurationService($config));
+        $store ??= new InMemorySprechstundenStore();
+        $gateway = new class extends BrRoleGateway {
+            public function __construct() {}
+            public function snapshot(): ?BrMembershipSnapshot { return null; }
+        };
+        $accessGroups = new class implements IGroupManager {
+            public function isAdmin(string $uid): bool { return false; }
+            public function isInGroup($uid, $gid): bool { return false; }
+        };
+        $sprechstunden = new SprechstundenService(
+            new SprechstundenAccessService($gateway, $accessGroups),
+            $store,
+            new BereichsKonfigurationService($config, $store),
+            new AnhangLifecycleService($store, new InMemoryAnhangStorage()),
+            new TagKonfigurationService($config),
+        );
+        return new AdminController($requestWith($params), $userWith($uid), $groupsWith($admins), new BereichsKonfigurationService($config, $store), new TagKonfigurationService($config), $sprechstunden);
     };
 
     // Positiv: Admin liest und setzt Bereiche
@@ -269,6 +290,69 @@ namespace {
     if ($controllerWith('admin', ['admin'], [], $configT)->setTags()->getStatus() !== Http::STATUS_UNPROCESSABLE_ENTITY)
     {
         throw new RuntimeException('setTags ohne tags-Param muss 422 liefern.');
+    }
+
+    // Tag-Verwaltung: alle_tags vereinigt Pool mit verwendeten Eintrags- und Fall-Tags (eine Quelle für Einstellungen + Filter)
+    $configG = new FakeAppConfig();
+    $storeG = new InMemorySprechstundenStore();
+    $storeG->insertEntry(1, ['bereich' => 'post', 'kurzinhalt' => 'Smoke', 'tags' => ['smoke', 'DPA']]);
+    $storeG->insertEntry(2, ['bereich' => 'post', 'kurzinhalt' => 'Zwei', 'tags' => ['zeile']]);
+    $storeG->insertFall(1, ['status' => 'offen', 'tags' => ['smoke', 'falltag']]);
+    $listG = $controllerWith('admin', ['admin'], [], $configG, $storeG)->listTags();
+    if ($listG->getStatus() !== 200 || ($listG->getData()['tag_pool'] ?? null) !== ['DPA', 'Einzelfall', 'ToDo'])
+    {
+        throw new RuntimeException('listTags muss weiterhin den reinen Pool unter tag_pool liefern: ' . json_encode($listG->getData()));
+    }
+    if (($listG->getData()['alle_tags'] ?? null) !== ['DPA', 'Einzelfall', 'ToDo', 'smoke', 'zeile', 'falltag'])
+    {
+        throw new RuntimeException('alle_tags muss Pool + verwendete Eintrags-/Fall-Tags liefern: ' . json_encode($listG->getData()));
+    }
+
+    // setTags mit geloeschte: entfernt den Tag zentral aus allen Einträgen und Fällen, speichert den Pool
+    $setG = $controllerWith('admin', ['admin'], ['tags' => ['DPA', 'ToDo'], 'geloeschte' => ['smoke']], $configG, $storeG)->setTags();
+    if ($setG->getStatus() !== 200 || $setG->getData()['tag_pool'] !== ['DPA', 'ToDo'] || ($setG->getData()['entfernte_tags'] ?? null) !== ['smoke' => 2])
+    {
+        throw new RuntimeException('setTags muss Pool speichern und zentral gelöschte Tags zählen: ' . json_encode($setG->getData()));
+    }
+    $e1 = $storeG->getEntryById(1);
+    $e2 = $storeG->getEntryById(2);
+    $f1 = $storeG->getFallById(1);
+    if ($e1['tags'] !== ['DPA'] || $e2['tags'] !== ['zeile'] || $f1['tags'] !== ['falltag'])
+    {
+        throw new RuntimeException('Zentrales Löschen muss den Tag aus allen Einträgen und Fällen entfernen: ' . json_encode([$e1['tags'], $e2['tags'], $f1['tags']]));
+    }
+    // idempotent: erneutes Löschen desselben Tags ändert nichts mehr
+    $setG2 = $controllerWith('admin', ['admin'], ['tags' => ['DPA', 'ToDo'], 'geloeschte' => ['smoke']], $configG, $storeG)->setTags();
+    if (($setG2->getData()['entfernte_tags'] ?? null) !== ['smoke' => 0])
+    {
+        throw new RuntimeException('Erneutes zentrales Löschen muss 0 liefern (idempotent): ' . json_encode($setG2->getData()));
+    }
+    // Validierung ohne Schreibwirkung: ungültige Löschliste oder ungültiger Pool -> 422, Datenbestand unverändert
+    $setBad = $controllerWith('admin', ['admin'], ['tags' => ['DPA'], 'geloeschte' => 'smoke'], $configG, $storeG)->setTags();
+    if ($setBad->getStatus() !== Http::STATUS_UNPROCESSABLE_ENTITY)
+    {
+        throw new RuntimeException('setTags mit nicht-array geloeschte muss 422 liefern.');
+    }
+    $setBad2 = $controllerWith('admin', ['admin'], ['tags' => [str_repeat('x', 40)], 'geloeschte' => ['zeile']], $configG, $storeG)->setTags();
+    if ($setBad2->getStatus() !== Http::STATUS_UNPROCESSABLE_ENTITY)
+    {
+        throw new RuntimeException('setTags mit ungültigem Pool muss 422 liefern.');
+    }
+    if ($storeG->getEntryById(2)['tags'] !== ['zeile'])
+    {
+        throw new RuntimeException('Bei 422 darf kein Tag gelöscht worden sein (Validierung vor Schreibwirkung).');
+    }
+    // Nicht-Admin: 403 ohne Schreibwirkung auf den Bestand
+    $storeN = new InMemorySprechstundenStore();
+    $storeN->insertEntry(1, ['bereich' => 'post', 'kurzinhalt' => 'x', 'tags' => ['smoke']]);
+    $nonAdminG = $controllerWith('bob', ['admin'], ['tags' => [], 'geloeschte' => ['smoke']], new FakeAppConfig(), $storeN)->setTags();
+    if ($nonAdminG->getStatus() !== Http::STATUS_FORBIDDEN)
+    {
+        throw new RuntimeException('Nicht-Admin muss beim zentralen Tag-Löschen 403 erhalten.');
+    }
+    if ($storeN->getEntryById(1)['tags'] !== ['smoke'])
+    {
+        throw new RuntimeException('Verweigertes zentrales Löschen darf den Bestand nicht verändern.');
     }
 
     echo "AdminControllerTest: OK\n";

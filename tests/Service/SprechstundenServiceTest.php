@@ -17,6 +17,7 @@ namespace {
     use OCA\BrSprechstundenbuch\Service\SprechstundenAccessService;
     use OCA\BrSprechstundenbuch\Service\SprechstundenDuplicateException;
     use OCA\BrSprechstundenbuch\Service\SprechstundenService;
+    use OCA\BrSprechstundenbuch\Service\TagKonfigurationService;
     use OCA\BrSprechstundenbuch\Tests\Support\FakeAppConfig;
     use OCA\BrSprechstundenbuch\Tests\Support\InMemorySprechstundenStore;
     use OCA\BrSprechstundenbuch\Service\BrMembershipSnapshot;
@@ -37,9 +38,9 @@ namespace {
         };
     };
     $validSnapshot = new BrMembershipSnapshot('br-mitglieder');
-    $serviceWith = static function (?BrMembershipSnapshot $snapshot, array $memberships, InMemorySprechstundenStore $store) use ($gatewayWith, $groupsWith): SprechstundenService {
+    $serviceWith = static function (?BrMembershipSnapshot $snapshot, array $memberships, InMemorySprechstundenStore $store, ?TagKonfigurationService $tagKonfig = null) use ($gatewayWith, $groupsWith): SprechstundenService {
         $access = new SprechstundenAccessService($gatewayWith($snapshot), $groupsWith($memberships));
-        return new SprechstundenService($access, $store, new BereichsKonfigurationService(new FakeAppConfig(), new InMemorySprechstundenStore()), new \OCA\BrSprechstundenbuch\Service\AnhangLifecycleService($store, new \OCA\BrSprechstundenbuch\Tests\Support\InMemoryAnhangStorage()));
+        return new SprechstundenService($access, $store, new BereichsKonfigurationService(new FakeAppConfig(), new InMemorySprechstundenStore()), new \OCA\BrSprechstundenbuch\Service\AnhangLifecycleService($store, new \OCA\BrSprechstundenbuch\Tests\Support\InMemoryAnhangStorage()), $tagKonfig);
     };
 
     // Positiv: BR-Mitglied legt eine Sprechstunde an, sie ist persistiert und listbar
@@ -370,6 +371,74 @@ namespace {
         }
     }
 
+    // Termin-Titel (termin_titel): wird am Eintrag gespeichert, getrimmt, leer -> null, zu lang -> abgelehnt
+    {
+        $store7 = new InMemorySprechstundenStore();
+        $svc = $serviceWith($validSnapshot, [['alice', 'br-mitglieder']], $store7);
+        $spId = (int)$svc->create('alice', '2026-12-02')['id'];
+        $e = $svc->addEntry('alice', $spId, [
+            'bereich' => 'tel',
+            'kurzinhalt' => 'Rückruf',
+            'termin_start' => '2026-12-03T10:00:00+00:00',
+            'termin_ende' => '2026-12-03T10:30:00+00:00',
+            'termin_titel' => '  Jour fixe  ',
+        ]);
+        if (($e['termin_titel'] ?? null) !== 'Jour fixe') {
+            throw new RuntimeException('termin_titel muss getrimmt gespeichert werden: ' . var_export($e['termin_titel'] ?? null, true));
+        }
+        if ($store7->getEntryById((int)$e['id'])['termin_titel'] !== 'Jour fixe') {
+            throw new RuntimeException('termin_titel muss persistiert sein.');
+        }
+        $u = $svc->updateEntry('alice', (int)$e['id'], ['termin_titel' => '']);
+        if (!array_key_exists('termin_titel', $u) || $u['termin_titel'] !== null) {
+            throw new RuntimeException('Leerer termin_titel muss null werden.');
+        }
+        $u2 = $svc->updateEntry('alice', (int)$e['id'], ['termin_titel' => 'Neuer Titel']);
+        if (($u2['termin_titel'] ?? null) !== 'Neuer Titel') {
+            throw new RuntimeException('termin_titel muss per Update änderbar sein.');
+        }
+        try {
+            $svc->addEntry('alice', $spId, ['bereich' => 'tel', 'termin_titel' => str_repeat('x', 256)]);
+            throw new RuntimeException('termin_titel über 255 Zeichen muss abgelehnt werden.');
+        } catch (InvalidArgumentException) {
+        }
+        // Eintrag ohne Termin-Titel: null statt leerer String
+        $e2 = $svc->addEntry('alice', $spId, ['bereich' => 'post', 'kurzinhalt' => 'Ohne Termin']);
+        if (array_key_exists('termin_titel', $e2) && $e2['termin_titel'] !== null) {
+            throw new RuntimeException('termin_titel muss null sein, wenn keiner gesetzt wurde.');
+        }
+    }
+
+    // Manuell angelegte Tags landen in der Tag-Verwaltung (Pool) — bei Eintrag anlegen/ändern und Fall anlegen/ändern
+    {
+        $store8 = new InMemorySprechstundenStore();
+        $tagConfig = new \OCA\BrSprechstundenbuch\Service\TagKonfigurationService(new FakeAppConfig());
+        $access8 = new SprechstundenAccessService($gatewayWith($validSnapshot), $groupsWith([['alice', 'br-mitglieder']]));
+        $svc8 = new SprechstundenService($access8, $store8, new BereichsKonfigurationService(new FakeAppConfig(), $store8), new \OCA\BrSprechstundenbuch\Service\AnhangLifecycleService($store8, new \OCA\BrSprechstundenbuch\Tests\Support\InMemoryAnhangStorage()), $tagConfig);
+        $spId8 = (int)$svc8->create('alice', '2026-12-05')['id'];
+        $svc8->addEntry('alice', $spId8, ['bereich' => 'tel', 'kurzinhalt' => 'Anruf', 'tags' => ['Stress']]);
+        if (!in_array('Stress', $tagConfig->pool(), true)) {
+            throw new RuntimeException('manuell angelegter Tag muss nach addEntry in den Pool: ' . json_encode($tagConfig->pool()));
+        }
+        $e = $svc8->addEntry('alice', $spId8, ['bereich' => 'post', 'kurzinhalt' => 'Brief']);
+        $svc8->updateEntry('alice', (int)$e['id'], ['tags' => ['Stress', 'NeuTag']]);
+        if (!in_array('NeuTag', $tagConfig->pool(), true) || count(array_keys($tagConfig->pool(), 'Stress', true)) !== 1) {
+            throw new RuntimeException('updateEntry muss neue Tags in den Pool mergen, ohne Duplikate: ' . json_encode($tagConfig->pool()));
+        }
+        $fall = $svc8->createFall('alice', $spId8, ['thema' => 'Urlaub', 'tags' => ['FallTag']]);
+        if (!in_array('FallTag', $tagConfig->pool(), true)) {
+            throw new RuntimeException('Fall-Tags müssen nach createFall in den Pool: ' . json_encode($tagConfig->pool()));
+        }
+        $svc8->updateFall('alice', (int)$fall['id'], ['tags' => ['FallTag', 'AndererFallTag']]);
+        if (!in_array('AndererFallTag', $tagConfig->pool(), true)) {
+            throw new RuntimeException('Fall-Tags müssen nach updateFall in den Pool.');
+        }
+        // ohne TagKonfig (alte Signatur): kein Fehler, kein Pool-Zugriff
+        $svcOhne = $serviceWith($validSnapshot, [['alice', 'br-mitglieder']], new InMemorySprechstundenStore());
+        $spAlt = (int)$svcOhne->create('alice', '2026-12-05')['id'];
+        $svcOhne->addEntry('alice', $spAlt, ['bereich' => 'tel', 'tags' => ['OhnePool']]);
+    }
+
     // Beteiligte und Tags als Listen (Badge-Felder), absender abgeleitet; Update nur für Schreibberechtigte
     {
         $store6 = new InMemorySprechstundenStore();
@@ -467,6 +536,54 @@ namespace {
         if ($bereiche !== $sorted) {
             throw new RuntimeException('Einträge müssen nach Bereich sortiert sein: ' . json_encode($bereiche));
         }
+    }
+
+    // alleTags: eine kanonische Vereinigung aus konfiguriertem Pool + verwendeten Eintrags- und Fall-Tags
+    $storeAT = new InMemorySprechstundenStore();
+    $configAT = new FakeAppConfig();
+    $svcAT = $serviceWith($validSnapshot, [['alice', 'br-mitglieder']], $storeAT, new TagKonfigurationService($configAT));
+    $storeAT->insertEntry(1, ['bereich' => 'post', 'kurzinhalt' => 'x', 'tags' => ['smoke']]);
+    $storeAT->insertFall(1, ['status' => 'offen', 'tags' => ['falltag', 'smoke']]);
+    $alle = $svcAT->alleTags();
+    if ($alle !== ['DPA', 'Einzelfall', 'ToDo', 'smoke', 'falltag'])
+    {
+        throw new RuntimeException('alleTags muss Pool + verwendete Tags liefern: ' . json_encode($alle));
+    }
+
+    // tagVerwaltungAktualisieren: löscht entfernte Tags zentral aus Einträgen und Fällen, speichert den Pool
+    $res = $svcAT->tagVerwaltungAktualisieren(['DPA', 'ToDo'], ['smoke']);
+    if ($res['tag_pool'] !== ['DPA', 'ToDo'] || $res['entfernte_tags'] !== ['smoke' => 2])
+    {
+        throw new RuntimeException('tagVerwaltungAktualisieren muss Pool + Lösch-Counts liefern: ' . json_encode($res));
+    }
+    if ($storeAT->getEntryById(1)['tags'] !== [] || $storeAT->getFallById(1)['tags'] !== ['falltag'])
+    {
+        throw new RuntimeException('Zentrales Löschen muss den Tag aus Eintrag und Fall entfernen.');
+    }
+    if ((new TagKonfigurationService($configAT))->pool() !== ['DPA', 'ToDo'])
+    {
+        throw new RuntimeException('Der neue Pool muss persistiert sein.');
+    }
+    // Validierung ohne Schreibwirkung: ungültige Werte werfen, Bestand bleibt unverändert
+    try
+    {
+        $svcAT->tagVerwaltungAktualisieren(['DPA'], [str_repeat('x', 40)]);
+        throw new RuntimeException('Ungültiger Lösch-Tag muss InvalidArgumentException werfen.');
+    }
+    catch (InvalidArgumentException)
+    {
+    }
+    try
+    {
+        $svcAT->tagVerwaltungAktualisieren([42], ['falltag']);
+        throw new RuntimeException('Ungültiger Pool-Eintrag muss InvalidArgumentException werfen.');
+    }
+    catch (InvalidArgumentException)
+    {
+    }
+    if ($storeAT->getFallById(1)['tags'] !== ['falltag'])
+    {
+        throw new RuntimeException('Nach gescheiterter Validierung darf nichts gelöscht worden sein.');
     }
 
     echo "SprechstundenServiceTest: OK\n";

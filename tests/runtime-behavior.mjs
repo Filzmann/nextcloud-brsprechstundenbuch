@@ -11,9 +11,9 @@ const enCatalog = JSON.parse(fs.readFileSync(new URL('../l10n/en.json', import.m
 
 const SP7 = { id: 7, member_uid: 'admin', sprechstunde_date: '2026-12-01', anlass: 'regel', start_time: '10:00', end_time: '13:00', vorbereitung: true, nachbereitung: false, bearbeiter: ['bob'], can_edit: true }
 const SP8 = { id: 8, member_uid: 'admin', sprechstunde_date: '2026-12-02', anlass: 'sonstiges', start_time: '', end_time: '', vorbereitung: false, nachbereitung: false, bearbeiter: [], can_edit: true }
-const ENTRY9 = { id: 9, sprechstunden_id: 7, bereich: 'tel', absender: 'Max, Erika', beteiligte: ['Max', 'Erika'], tags: ['urlaub'], kurzinhalt: 'Anfrage', aktion: 'Beratung', digital: false, wichtig: true, termin_start: '2026-12-01T10:00:00.000Z', termin_ende: '2026-12-01T10:30:00.000Z', anhaenge: [{ id: 5, file_name: 'brief.pdf', size: 2048 }], ergaenzungen: [{ text: 'Uhrzeit korrigiert', actor_uid: 'admin', created_at: '2026-12-02T10:00:00+00:00' }] }
+const ENTRY9 = { id: 9, sprechstunden_id: 7, bereich: 'tel', absender: 'Max, Erika', beteiligte: ['Max', 'Erika'], tags: ['urlaub'], kurzinhalt: 'Anfrage', aktion: 'Beratung', digital: false, wichtig: true, termin_start: '2026-12-01T10:00:00.000Z', termin_ende: '2026-12-01T10:30:00.000Z', termin_titel: 'Jour fixe', anhaenge: [{ id: 5, file_name: 'brief.pdf', size: 2048 }], ergaenzungen: [{ text: 'Uhrzeit korrigiert', actor_uid: 'admin', created_at: '2026-12-02T10:00:00+00:00' }] }
 const SP9 = { id: 9, member_uid: 'admin', sprechstunde_date: '2026-12-03', anlass: 'regel', start_time: '', end_time: '', vorbereitung: false, nachbereitung: false, bearbeiter: [], can_edit: false, status: 'abgeschlossen', abgeschlossen_am: '2026-12-03' }
-const FALL3 = { id: 3, sprechstunden_id: 7, eintrag_id: 9, status: 'offen', thema: 'Urlaub', kontakt_name: 'Erika', kontakt_tel: '', kontakt_email: '', betriebszugehoerigkeit: '', einsaetze: '', buero: '', einsatzbegleitung: '', information: '', bisherige_massnahmen: '', bookmarks: '', massnahmen: '', weiterleiten_an: '', uebergeben_an: '', notiz: 'Alt-Notiz', tags: ['dringend'], eintrag_ids: [9], eintrag_verlauf: [
+const FALL3 = { id: 3, sprechstunden_id: 7, sprechstunden_ids: [7], eintrag_id: 9, status: 'offen', thema: 'Urlaub', kontakt_name: 'Erika', kontakt_tel: '', kontakt_email: '', betriebszugehoerigkeit: '', einsaetze: '', buero: '', einsatzbegleitung: '', information: '', bisherige_massnahmen: '', bookmarks: '', massnahmen: 'Laufende Maßnahme', weiterleiten_an: '', uebergeben_an: '', notiz: 'Alt-Notiz', tags: ['dringend'], eintrag_ids: [9], eintrag_verlauf: [
   { eintrag_id: 8, sprechstunden_id: 7, bereich: 'post', aktion: 'dokumentiert', kurzinhalt: 'Alter Text', datum: '2026-11-30', verknuepft_am: '2026-11-30T10:00:00+00:00', removed: true },
   { eintrag_id: 9, sprechstunden_id: 7, bereich: 'tel', aktion: 'Beratung', kurzinhalt: 'Anfrage', datum: '2026-12-01', verknuepft_am: '2026-12-01T10:00:00+00:00', removed: false },
 ] }
@@ -21,7 +21,8 @@ const FALL_NEW = { id: 7, sprechstunden_id: 7, eintrag_id: 9, status: 'offen', t
 const FALL4 = { ...FALL3, id: 4, thema: 'Dienstplan', kontakt_name: 'Bob', notiz: '', tags: ['max'], eintrag_ids: [] }
 const FALL5 = { ...FALL3, id: 5, thema: 'Anruf', kontakt_name: 'Bob', notiz: 'Max anrufen', tags: [], eintrag_ids: [] }
 const FALL6 = { ...FALL3, id: 6, thema: 'QA', kontakt_name: 'Maximilian', notiz: '', tags: [], eintrag_ids: [] }
-const FALL_FIELD_NAMES = ['notiz', 'kontakt_name', 'kontakt_tel', 'kontakt_email', 'betriebszugehoerigkeit', 'einsaetze', 'buero', 'einsatzbegleitung', 'thema', 'information', 'bisherige_massnahmen', 'bookmarks', 'massnahmen', 'weiterleiten_an', 'uebergeben_an']
+const FALL_FIELD_NAMES = ['notiz', 'kontakt_name', 'kontakt_tel', 'kontakt_email', 'betriebszugehoerigkeit', 'einsaetze', 'buero', 'einsatzbegleitung', 'thema', 'information', 'bisherige_massnahmen', 'massnahmen', 'weiterleiten_an', 'uebergeben_an']
+const FALL_SECTION_TITLES = ['Einzelfall', 'Kontakt', 'Einsatz', 'Verlauf und Notizen', 'Weitergabe']
 
 function makeEl(id) {
     const classSet = new Set()
@@ -69,8 +70,8 @@ function run(locale, withTranslations, opts = {}) {
     const app = elements['brsprechstundenbuch-app']
     app.setAttribute('data-current-uid', 'admin')
     app.setAttribute('data-aktive-bereiche', JSON.stringify(['post', 'tel', 'email']))
-    app.setAttribute('data-vorschlaege', JSON.stringify({ beteiligte: ['Max', 'Erika'], tags: ['DPA', 'Einzelfall', 'ToDo', 'urlaub', 'dringend'] }))
-    app.setAttribute('data-tag-pool', JSON.stringify(['DPA', 'Einzelfall', 'ToDo']))
+    app.setAttribute('data-vorschlaege', JSON.stringify({ beteiligte: ['Max', 'Erika'], tags: ['DPA', 'Einzelfall', 'ToDo', 'urlaub', 'dringend'], aktionen: ['Beratung'] }))
+    app.setAttribute('data-alle-tags', JSON.stringify(['DPA', 'Einzelfall', 'ToDo', 'smoke']))
     if (opts.oeffnenId) app.setAttribute('data-oeffnen-id', String(opts.oeffnenId))
 
     // Tabs + Panels
@@ -92,35 +93,96 @@ function run(locale, withTranslations, opts = {}) {
     elements['brsprech-uebersicht'] = makeEl('brsprech-uebersicht')
     elements['brsprechstundenbuch-jetzt'] = makeEl('brsprechstundenbuch-jetzt')
     elements['brsprech-fall-neu'] = makeEl('brsprech-fall-neu')
+    // Übersicht: Volltextsuche über alle Sprechstunden (PDF-Export sitzt pro Sprechstunde in der Detailansicht)
+    elements['brsprech-suche'] = makeEl('brsprech-suche')
+    elements['brsprech-suche-ergebnisse'] = makeEl('brsprech-suche-ergebnisse')
+    elements['brsprech-suche-ergebnisse'].hidden = true
+    const sucheOeffnenBtn = makeEl('suche-oeffnen-7'); sucheOeffnenBtn.setAttribute('data-sp-id', '7')
+    elements['brsprech-suche-ergebnisse'].qsa['.brsprech-suche-oeffnen'] = [sucheOeffnenBtn]
+
+    // App-Menüzeile: sticky unter dem Suite-Menü (orgsuite-host), Zurück-Button in der Zeile
+    const menueleiste = makeEl('brsprech-menueleiste')
+    menueleiste.style.setProperty = (k, v) => { menueleiste.style[k] = v }
+    elements['brsprech-menueleiste'] = menueleiste
+    const orgsuiteHost = makeEl('orgsuite-host')
+    orgsuiteHost.offsetHeight = 42
+    app.children['.orgsuite-host'] = orgsuiteHost
+    const zurueckLeiste = makeEl('brsprech-zurueck-leiste')
+    zurueckLeiste.hidden = true
+    elements['brsprech-zurueck-leiste'] = zurueckLeiste
 
     // Detail-Host: Handler-Ziele werden nach dem Rendern via querySelectorAll verdrahtet
     const detailHost = makeEl('brsprech-detail-host')
     detailHost.hidden = true
     elements['brsprech-detail-host'] = detailHost
     const detailEls = {
-        zurueck: makeEl('zurueck'),
         bearbeiterPlus: makeEl('bearbeiter-plus'),
         bearbeiterEntfernen: (() => { const b = makeEl('bearb-entf'); b.setAttribute('data-uid', 'bob'); b.textContent = 'Entfernen'; return b })(),
         ereignisPlus: makeEl('ereignis-plus'),
         pen: (() => { const b = makeEl('pen-9'); b.setAttribute('data-entry-id', '9'); return b })(),
         kalender: (() => { const b = makeEl('kal-9'); b.setAttribute('data-entry-id', '9'); return b })(),
         anhang: (() => { const b = makeEl('anhang-9'); b.setAttribute('data-entry-id', '9'); b.children['.brsprech-anhang-anzahl'] = makeEl('anhang-anzahl-9'); return b })(),
-        korrektur: (() => { const b = makeEl('korr-9'); b.setAttribute('data-entry-id', '9'); return b })(),
-        fallaufnahme: (() => { const b = makeEl('fallaufn-9'); b.setAttribute('data-entry-id', '9'); return b })(),
         abschluss: (() => { const b = makeEl('abschluss-7'); b.textContent = 'Sprechstunde abschließen'; return b })(),
         loeschen: (() => { const b = makeEl('loesch-7'); b.textContent = 'Sprechstunde löschen'; return b })(),
     }
-    detailHost.qsa['.brsprech-zurueck'] = [detailEls.zurueck]
     detailHost.qsa['.brsprech-bearbeiter-plus'] = [detailEls.bearbeiterPlus]
     detailHost.qsa['.brsprech-bearbeiter-entfernen'] = [detailEls.bearbeiterEntfernen]
     detailHost.qsa['.brsprech-ereignis-plus'] = [detailEls.ereignisPlus]
     detailHost.qsa['.brsprech-eintrag-bearbeiten'] = [detailEls.pen]
     detailHost.qsa['.brsprech-kalender-btn'] = [detailEls.kalender]
     detailHost.qsa['.brsprech-anhang-btn'] = [detailEls.anhang]
-    detailHost.qsa['.brsprech-korrektur-btn'] = [detailEls.korrektur]
-    detailHost.qsa['.brsprech-fallaufnahme-btn'] = [detailEls.fallaufnahme]
     detailHost.qsa['.brsprech-abschluss-btn'] = [detailEls.abschluss]
     detailHost.qsa['.brsprech-loeschen'] = [detailEls.loeschen]
+    // Tag-Overlay-Button der Eintragszeile, Sortier-Buttons und Filterfelder im Tablehead
+    detailEls.tagOverlay = (() => { const b = makeEl('tag-overlay-9'); b.setAttribute('data-entry-id', '9'); return b })()
+    detailHost.qsa['.brsprech-tag-overlay-btn'] = [detailEls.tagOverlay]
+    detailEls.sortBtns = {}
+    for (const key of ['bereich', 'beteiligte', 'inhalt', 'tags', 'aktion', 'termin']) {
+        const b = makeEl('sort-' + key)
+        b.setAttribute('data-sort', key)
+        detailEls.sortBtns[key] = b
+    }
+    detailHost.qsa['.brsprech-sort-btn'] = Object.values(detailEls.sortBtns)
+    detailEls.filterInputs = {}
+    for (const feld of ['beteiligte', 'inhalt']) {
+        const i = makeEl('filter-' + feld)
+        i.setAttribute('data-filter', feld)
+        detailEls.filterInputs[feld] = i
+    }
+    detailHost.qsa['.brsprech-filter-input'] = Object.values(detailEls.filterInputs)
+    // Kombifelder (Tags/Aktion): Button mit aufklappbarem Checkbox-Panel als Fake-Elemente
+    detailEls.kombis = {}
+    for (const feld of ['tags', 'aktion']) {
+        const kombi = makeEl('kombi-' + feld)
+        const btn = makeEl('kombi-btn-' + feld)
+        const btnInhalt = makeEl('kombi-btn-inhalt-' + feld)
+        const panel = makeEl('kombi-panel-' + feld)
+        panel.hidden = true
+        btn.setAttribute('aria-expanded', 'false')
+        btn.children['.brsprech-kombi-btn-inhalt'] = btnInhalt
+        kombi.children['.brsprech-kombi-btn'] = btn
+        kombi.children['.brsprech-kombi-panel'] = panel
+        btn.closest = sel => (sel === '.brsprech-kombi' ? kombi : null)
+        panel.closest = sel => (sel === '.brsprech-kombi' ? kombi : null)
+        detailEls.kombis[feld] = { kombi, btn, btnInhalt, panel }
+        detailHost.children[`.brsprech-kombi[data-kombi-feld="${feld}"]`] = kombi
+    }
+    detailHost.qsa['.brsprech-kombi-btn'] = ['tags', 'aktion'].map(f => detailEls.kombis[f].btn)
+    detailEls.kombiCheckboxen = {}
+    for (const [feld, wert] of [['tags', 'dringend'], ['aktion', 'Beratung']]) {
+        const cb = makeEl('kombi-cb-' + feld)
+        cb.setAttribute('data-kombi', feld)
+        cb.value = wert
+        cb.checked = false
+        detailEls.kombiCheckboxen[feld] = cb
+    }
+    detailHost.qsa['.brsprech-kombi-option input[type="checkbox"]'] = Object.values(detailEls.kombiCheckboxen)
+    detailHost.children['.brsprech-filter-bereich'] = (() => { const s = makeEl('filter-bereich'); s.value = ''; return s })()
+    detailHost.children['.brsprech-filter-wichtig'] = (() => { const c = makeEl('filter-wichtig'); c.checked = false; return c })()
+    // PDF-Export-Buttons der Detailansicht (pro Sprechstunde: alle / nur wichtige Ereignisse)
+    detailEls.pdfAlle = (() => { const b = makeEl('pdf-alle-7'); b.setAttribute('data-sp-id', '7'); b.setAttribute('data-modus', 'alle'); return b })()
+    detailEls.pdfWichtig = (() => { const b = makeEl('pdf-wichtig-7'); b.setAttribute('data-sp-id', '7'); b.setAttribute('data-modus', 'wichtig'); return b })()
+    detailHost.qsa['.brsprech-pdf-btn'] = [detailEls.pdfAlle, detailEls.pdfWichtig]
     // Eintrags-Zeile (Detail): tr[data-entry-id] mit Mock-Edit-Feldern für den Inline-Edit-Modus
     const tr9 = makeEl('tr-9')
     tr9.setAttribute('data-entry-id', '9')
@@ -184,13 +246,15 @@ function run(locale, withTranslations, opts = {}) {
         f.closest = sel => sel === '.brsprech-fall-feld' ? wrapper : null
         d['feld-' + name] = wrapper
     }
-    const editBtns = FALL_FIELD_NAMES.map(n => {
-        const b = makeEl('edit-' + n)
-        b.setAttribute('data-field', n)
-        b.closest = sel => sel === '.brsprech-fall-feld' ? d['feld-' + n] : null
+    // Sektions-Stifte: ein Stift je FALL_SECTION (schaltet die ganze Sektion editierbar)
+    const secPens = FALL_SECTION_TITLES.map(t => {
+        const b = makeEl('sec-edit-' + t)
+        b.setAttribute('data-sec', t)
         return b
     })
-    dialogsHost.qsa['#brsprech-fall-create .brsprech-fall-feld-edit'] = editBtns
+    dialogsHost.qsa['#brsprech-fall-create .brsprech-fall-sec-edit'] = secPens
+    d.fallSpLinks = makeEl('brsprech-fall-sp-links')
+    d.fallSpLinks.hidden = true
     d.fallSp = makeEl('brsprech-fall-sp')
     d.fallEintrag = makeEl('brsprech-fall-eintrag')
     d.fallAbbrechen = makeEl('brsprech-fall-abbrechen')
@@ -219,13 +283,14 @@ function run(locale, withTranslations, opts = {}) {
     d.anhangListe = makeEl('brsprech-anhang-liste')
     d.anhangListe.qsa['.brsprech-anhang-loeschen'] = [(() => { const b = makeEl('anh-loesch-5'); b.setAttribute('data-anhang-id', '5'); return b })()]
     d.anhangDateien = makeEl('brsprech-anhang-dateien')
+    // Realverhalten nachbilden: value = '' leert die live FileList (sonst gingen Mehrfach-Uploads verloren)
+    let anhangDateienListe = []
+    let anhangDateienWert = ''
+    Object.defineProperty(d.anhangDateien, 'files', { get: () => anhangDateienListe, configurable: true })
+    Object.defineProperty(d.anhangDateien, 'value', { get: () => anhangDateienWert, set: v => { anhangDateienWert = String(v); if (v === '') anhangDateienListe.length = 0 }, configurable: true })
+    d.anhangDateien.dateienSetzen = liste => { anhangDateienListe = liste }
     d.dropzone = makeEl('brsprech-dropzone')
     d.anhangAbbrechen = makeEl('brsprech-anhang-abbrechen')
-    d.korrekturDialog = makeDialog('brsprech-korrektur-dialog')
-    d.korrekturForm = makeEl('brsprech-korrektur-form')
-    d.korrEntryId = makeEl('brsprech-korrektur-entry-id')
-    d.korrText = makeEl('brsprech-korrektur-text')
-    d.korrAbbrechen = makeEl('brsprech-korrektur-abbrechen')
     d.fallWahlDialog = makeDialog('brsprech-fall-wahl-dialog')
     d.fallSuche = makeEl('brsprech-fall-suche')
     d.fallSuggest = makeEl('brsprech-fall-suggest')
@@ -241,6 +306,9 @@ function run(locale, withTranslations, opts = {}) {
     d.fallTags = badgeContainer('brsprech-fall-tags')
     d.fallVerlauf = makeEl('brsprech-fall-verlauf')
     d.fallClose = makeEl('brsprech-fall-close')
+    d.tagsDialog = makeDialog('brsprech-tags-dialog')
+    d.tagsListe = makeEl('brsprech-tags-liste')
+    d.tagsAbbrechen = makeEl('brsprech-tags-abbrechen')
     const dialogChildren = {
         '#brsprech-bereich-loeschen-dialog': d.loeschDialog,
         '#brsprech-bereich-loeschen-form': d.loeschForm,
@@ -272,6 +340,7 @@ function run(locale, withTranslations, opts = {}) {
         '#brsprech-fall-dialog': d.fallDialog,
         '#brsprech-fall-create': d.fallForm,
         '#brsprech-fall-sp': d.fallSp,
+        '#brsprech-fall-sp-links': d.fallSpLinks,
         '#brsprech-fall-eintrag': d.fallEintrag,
         '#brsprech-fall-abbrechen': d.fallAbbrechen,
         '#brsprech-kalender-dialog': d.kalenderDialog,
@@ -291,11 +360,6 @@ function run(locale, withTranslations, opts = {}) {
         '#brsprech-anhang-dateien': d.anhangDateien,
         '.brsprech-dropzone': d.dropzone,
         '#brsprech-anhang-abbrechen': d.anhangAbbrechen,
-        '#brsprech-korrektur-dialog': d.korrekturDialog,
-        '#brsprech-korrektur-form': d.korrekturForm,
-        '#brsprech-korrektur-entry-id': d.korrEntryId,
-        '#brsprech-korrektur-text': d.korrText,
-        '#brsprech-korrektur-abbrechen': d.korrAbbrechen,
         '#brsprech-fall-wahl-dialog': d.fallWahlDialog,
         '#brsprech-fall-suche': d.fallSuche,
         '#brsprech-fall-suggest': d.fallSuggest,
@@ -308,6 +372,9 @@ function run(locale, withTranslations, opts = {}) {
         '#brsprech-fall-tags': d.fallTags,
         '#brsprech-fall-verlauf': d.fallVerlauf,
         '#brsprech-fall-close': d.fallClose,
+        '#brsprech-tags-dialog': d.tagsDialog,
+        '#brsprech-tags-liste': d.tagsListe,
+        '#brsprech-tags-abbrechen': d.tagsAbbrechen,
     }
     Object.assign(dialogsHost.children, dialogChildren)
 
@@ -364,6 +431,7 @@ function run(locale, withTranslations, opts = {}) {
         window.t = (appId, key) => (appId === 'brsprechstundenbuch' && enCatalog[key]) ? enCatalog[key] : key
     }
     const fetches = []
+    let anhangIdCounter = 6
     const ok = body => ({ ok: true, status: 200, json: async () => body })
     const context = {
         window,
@@ -398,7 +466,8 @@ function run(locale, withTranslations, opts = {}) {
             fetches.push({ url, init })
             const method = init && init.method ? init.method : 'GET'
             if (opts.fetchResponse) return opts.fetchResponse
-            if (method === 'GET' && url.includes('/api/sprechstunden/7/eintraege')) return ok({ eintraege: [JSON.parse(JSON.stringify(ENTRY9))] })
+            if (method === 'GET' && url.includes('/api/sprechstunden/7/eintraege')) return ok({ eintraege: opts.eintraege7 ? JSON.parse(JSON.stringify(opts.eintraege7)) : [JSON.parse(JSON.stringify(ENTRY9))] })
+            if (method === 'GET' && url.includes('/api/suche')) return ok({ treffer: [{ sprechstunde: { id: 7, sprechstunde_date: '2026-12-01', member_uid: 'admin', anlass: 'regel', start_time: '10:00', end_time: '13:00', bearbeiter: [] }, eintraege: [{ ...JSON.parse(JSON.stringify(ENTRY9)), kurzinhalt: 'Urlaubsantrag eingegangen' }] }] })
             if (method === 'GET' && url.includes('/api/sprechstunden/8/eintraege')) return ok({ eintraege: [] })
             if (method === 'GET' && url.includes('/api/sprechstunden/9/eintraege')) return ok({ eintraege: [JSON.parse(JSON.stringify(ENTRY9))] })
             if (method === 'GET' && url.endsWith('/api/kalender')) return ok({ kalender: [{ uri: 'personal', display_name: 'Persönlich', shared: false, color: '#0082c9' }, { uri: 'team', display_name: 'Teamkalender', shared: true, color: '#ff8800' }] })
@@ -418,7 +487,11 @@ function run(locale, withTranslations, opts = {}) {
                 return ok({ aktive_bereiche: ['post', 'tel', 'email'], bereiche: [], archivierte_labels: {}, umgebucht: {} })
             }
             if (opts.failWrite && method !== 'GET') return { ok: false, status: 422, json: async () => ({ error: 'Ein Feld ist ungültig oder zu lang.' }) }
-            if (method === 'POST' && url.includes('/anhaenge')) return ok({ anhang: { id: 6 } })
+            if (method === 'POST' && url.includes('/anhaenge')) {
+                const f = init && init.body && typeof init.body.get === 'function' ? init.body.get('file') : null
+                anhangIdCounter += 1
+                return ok({ anhang: { id: anhangIdCounter, file_name: f && f.name ? String(f.name) : 'datei', size: f && f.size ? f.size : 1 } })
+            }
             if (method === 'POST' && url.endsWith('/eintraege')) return ok({ eintrag: { id: 11 } })
             if (method === 'POST' && /\/api\/sprechstunden$/.test(url)) return ok({ sprechstunde: { id: 42 } })
             return ok({})
@@ -432,14 +505,16 @@ function run(locale, withTranslations, opts = {}) {
 
 const tick = async (n = 3) => { for (let i = 0; i < n; i++) await new Promise(resolve => setTimeout(resolve, 0)) }
 
-// 1. Render: Statustext aus Katalog (en) bzw. deutscher Quelltext (de)
+// 1. Kein initialer Statustext mehr (Header/„Seite betriebsbereit“ entfernt); Menüzeile misst Suite-Offset, Zurück-Button startet hidden
 {
     const { elements } = run('en-GB', true)
-    assert.ok(elements['brsprechstundenbuch-status'].textContent.includes('page ready'))
+    assert.equal(elements['brsprechstundenbuch-status'].textContent, '', 'Statuszeile startet leer (kein "Seite betriebsbereit" mehr)')
+    assert.equal(elements['brsprech-menueleiste'].style['--brsprech-suite-top'], '50px', 'sticky-Offset der Menüzeile = Suite-Menü-Höhe (42) + 8px margin')
+    assert.equal(elements['brsprech-zurueck-leiste'].hidden, true, 'Zurück-Button in der Menüzeile startet hidden')
 }
 {
     const { elements } = run('de-DE', false)
-    assert.ok(elements['brsprechstundenbuch-status'].textContent.includes('Seite betriebsbereit'))
+    assert.equal(elements['brsprechstundenbuch-status'].textContent, '', 'Statuszeile startet leer (de)')
 }
 
 // 2. Tabs: drei Tabs, Klick und Pfeiltasten
@@ -490,17 +565,28 @@ const tick = async (n = 3) => { for (let i = 0; i < n; i++) await new Promise(re
     const rowStart = r.detailHost.innerHTML.indexOf('<tr data-entry-id="9" class="brsprech-zeile">')
     const rowEnd = r.detailHost.innerHTML.indexOf('</tr>', rowStart)
     const rowHtml = r.detailHost.innerHTML.slice(rowStart, rowEnd)
-    for (const sel of ['brsprech-kalender-btn', 'brsprech-anhang-btn', 'brsprech-eintrag-bearbeiten', 'brsprech-korrektur-btn', 'brsprech-fallaufnahme-btn']) {
-        assert.ok(rowHtml.includes(sel), `einzeilige Eintragszeile enthält ${sel}`)
-    }
-    assert.ok(rowHtml.includes('brsprech-anhang-btn brsprech-hat-anhaenge'), 'Anhang-Icon ist als „hat Anhänge“ markiert')
-    assert.ok(rowHtml.includes('brsprech-anhang-anzahl'), 'Anhang-Icon trägt die Anzahl als Badge')
-    assert.ok(rowHtml.includes('brsprech-anhang-icon'), 'Anhang-Icon ist ein inline SVG (in NC 35 existiert .icon-attachment nicht)')
+    assert.ok(rowHtml.includes('brsprech-eintrag-bearbeiten'), 'einzeilige Eintragszeile enthält den Stift (Bearbeiten)')
+    assert.ok(!rowHtml.includes('brsprech-korrektur-btn'), 'kein Korrektur-Button mehr (Korrigieren = Bearbeiten)')
+    assert.ok(!rowHtml.includes('brsprech-fallaufnahme-btn'), 'kein Fallaufnahme-Button hinten mehr (reicht vorn beim Inhalt)')
+    // Lese-Zeile rendert KEINE Termin-/Anhang-Buttons — die erscheinen erst im Edit-Modus (Stift gedrückt)
+    assert.ok(!rowHtml.includes('brsprech-kalender-btn'), 'Lese-Zeile ohne Termin-Button')
+    assert.ok(!rowHtml.includes('brsprech-anhang-btn'), 'Lese-Zeile ohne Anhang-Button (nur Download-Links)')
+    assert.ok(rowHtml.includes('brsprech-anhang-link') && rowHtml.includes('brief.pdf') && rowHtml.includes('/api/anhaenge/5'), 'Lese-Ansicht: hochgeladener Anhang erscheint als Download-Link in der Zeile: ' + rowHtml.slice(0, 400))
+    // Lese-Ansicht: Termin als "dd.mm.YY HH:ii <Titel>" in der Termin-Zelle
+    assert.ok(rowHtml.includes('brsprech-termin-text'), 'Lese-Ansicht: Termin-Zelle enthält sichtbaren Termin-Text')
+    assert.ok(/\d{2}\.\d{2}\.\d{2} \d{2}:\d{2}/.test(rowHtml), 'Termin-Text im Format dd.mm.YY HH:ii: ' + rowHtml.match(/brsprech-termin-text[^<]*<[^>]*>([^<]*)/)?.[1])
+    assert.ok(rowHtml.includes('01.12.26') && rowHtml.includes('Jour fixe'), 'Termin-Text zeigt Datum (kurzes Jahr) und Titel: ' + (rowHtml.match(/brsprech-termin-text">([^<]*)/)?.[1] || ''))
+    // Terminende am selben Tag nur als Uhrzeit: "dd.mm.YY HH:ii–HH:ii"
+    const terminText = rowHtml.match(/brsprech-termin-text">([^<]*)/)?.[1] || ''
+    assert.ok(/\d{2}\.\d{2}\.\d{2} \d{2}:\d{2}–\d{2}:\d{2} Jour fixe/.test(terminText), 'Terminende am selben Tag nur als Uhrzeit: ' + terminText)
     assert.ok(r.detailHost.innerHTML.includes('Uhrzeit korrigiert') && r.detailHost.innerHTML.includes('Korrektur von admin'), 'Ergänzungen (Korrekturen) werden in der Zeile angezeigt')
     assert.ok(r.detailHost.innerHTML.includes('brsprech-abschluss-btn'), 'Toolbar enthält Abschluss-Button (offen + can_edit)')
-    r.detailEls.zurueck.listeners.click()
+    assert.equal(r.elements['brsprech-zurueck-leiste'].hidden, false, 'Zurück-Button in der Menüzeile ist in der Detailansicht sichtbar')
+    assert.ok(!r.detailHost.innerHTML.includes('brsprech-zurueck'), 'Detailansicht rendert keinen eigenen Zurück-Button mehr')
+    r.elements['brsprech-zurueck-leiste'].listeners.click()
     assert.equal(r.detailHost.hidden, true)
     assert.equal(r.elements['brsprech-uebersicht'].hidden, false)
+    assert.equal(r.elements['brsprech-zurueck-leiste'].hidden, true, 'Zurück-Button verschwindet nach closeDetail wieder')
 }
 
 // 5. ?oeffnen=<id> öffnet die Detailansicht automatisch
@@ -534,6 +620,11 @@ const tick = async (n = 3) => { for (let i = 0; i < n; i++) await new Promise(re
     assert.equal(tr.getAttribute('data-entry-id'), 'neu')
     assert.ok(tr.innerHTML.includes('brsprech-edit-bereich') && tr.innerHTML.includes('brsprech-anhang-btn') && tr.innerHTML.includes('brsprech-edit-save'), 'Edit-Zeile ist einzeilig: Felder + Anhang-Button + Speichern in einer Zeile')
     assert.ok(!tr.innerHTML.includes('brsprech-edit-dateien'), 'kein Datei-Input mehr in der Zeile (Upload nur noch im Anhang-Overlay)')
+    // Inhalts-Zelle: Textfeld 5-zeilig und volle Breite, Wichtig-Checkbox + Fallaufnahme-Button darüber
+    assert.ok(tr.innerHTML.includes('rows="5"'), 'Inhalts-Textfeld ist 5-zeilig')
+    assert.ok(tr.innerHTML.includes('brsprech-edit-inhalt-kopf'), 'Inhalts-Zelle hat eine Kopfzeile über dem Textfeld')
+    assert.ok(tr.innerHTML.indexOf('brsprech-edit-wichtig') < tr.innerHTML.indexOf('brsprech-edit-kurzinhalt'), 'Wichtig-Checkbox steht über dem Textfeld')
+    assert.ok(tr.innerHTML.indexOf('brsprech-edit-zu-fallaufnahme') < tr.innerHTML.indexOf('brsprech-edit-kurzinhalt'), 'Fallaufnahme-Button steht über dem Textfeld')
     assert.equal(tr.children['.brsprech-edit-bereich'].value, 'post', 'Bereich-Default ist erster aktiver Bereich')
     assert.equal(tr.children['.brsprech-edit-kurzinhalt'].value, '')
     tr.children['.brsprech-edit-bereich'].value = 'tel'
@@ -830,19 +921,22 @@ const tick = async (n = 3) => { for (let i = 0; i < n; i++) await new Promise(re
     const r = run('de-DE', false)
     r.oeffnenButtons[0].listeners.click()
     await tick()
+    r.detailEls.pen.listeners.click()
+    await tick()
+    assert.ok(r.tr9.innerHTML.includes('brsprech-kalender-icon'), 'Edit-Zeile (Stift gedrückt): Trigger ist kleines Kalender-Icon (inline SVG)')
+    assert.ok(r.tr9.innerHTML.includes('title="Termin bearbeiten"'), 'Trigger hat Tooltip „Termin bearbeiten“')
     r.detailEls.kalender.listeners.click()
     await tick()
     assert.ok(r.d.kalenderDialog.modalShown)
     assert.ok(r.d.kalenderDialog.style.position === 'fixed' && !!r.d.kalenderDialog.style.left && !!r.d.kalenderDialog.style.top, 'Kalender-Overlay öffnet nahe am Button (fixed + left/top aus Button-Rechteck)')
     assert.equal(r.d['kal-entry-id'].value, '9')
-    assert.equal(r.d['kal-summary'].value, 'Anfrage')
+    assert.equal(r.d['kal-summary'].value, 'Jour fixe', 'Kalender-Overlay vorbefüllt den Titel aus termin_titel (Fallback Kurzinhalt)')
     // Calendar-Editor-Optik: Kopf mit Farbpunkt + Kalender-Dropdown, großes Titel-Feld, Von/Bis-Zeilen
     assert.ok(r.dialogsHost.innerHTML.includes('brsprech-kalender-kopf'), 'Kopfzeile mit Farbpunkt + Kalender-Auswahl')
     assert.ok(r.dialogsHost.innerHTML.includes('brsprech-kalender-titel'), 'großes Titel-Feld')
     assert.ok(r.dialogsHost.innerHTML.includes('placeholder="Titel"'), 'Titel-Platzhalter')
     assert.ok(r.dialogsHost.innerHTML.includes('brsprech-kalender-zeile'), 'Von/Bis-Zeilen')
-    assert.ok(r.detailHost.innerHTML.includes('brsprech-kalender-icon'), 'Trigger ist kleines Kalender-Icon (inline SVG)')
-    assert.ok(r.detailHost.innerHTML.includes('title="Termin bearbeiten ('), 'Trigger hat Tooltip inkl. Termin-Zeit')
+    assert.ok(!r.detailHost.innerHTML.includes('brsprech-kalender-icon'), 'Lese-Zeile ohne Kalender-Icon (erst nach Stift)')
     // Vorbefüllung aus dem Eintragstermin (2026-12-01T10:00:00Z)
     const dt = new Date('2026-12-01T10:00:00.000Z')
     const p = n => String(n).padStart(2, '0')
@@ -869,10 +963,11 @@ const tick = async (n = 3) => { for (let i = 0; i < n; i++) await new Promise(re
     const putTermin = r.fetches.find(f => f.init && f.init.method === 'PUT' && f.url.includes('/api/eintraege/9'))
     assert.ok(putTermin, 'Overlay-Submit speichert den Termin zuerst am Eintrag (PUT)')
     assert.equal(JSON.parse(putTermin.init.body).termin_start, new Date('2026-12-02T09:00').toISOString(), 'PUT-Termin-Start')
+    assert.equal(JSON.parse(putTermin.init.body).termin_titel, 'Jour fixe', 'PUT übergibt den Termin-Titel (termin_titel) zum Speichern am Eintrag')
     const post = r.fetches.find(f => f.init && f.init.method === 'POST' && f.url.includes('/kalendertermin'))
     assert.ok(post && post.url.includes('/api/eintraege/9/kalendertermin'))
     const body = JSON.parse(post.init.body)
-    assert.equal(body.summary, 'Anfrage')
+    assert.equal(body.summary, 'Jour fixe')
     assert.equal(body.start, new Date('2026-12-02T09:00').toISOString())
     assert.equal(body.ende, new Date('2026-12-03T08:00').toISOString(), 'Bis-Datum ist eigenes Feld')
     assert.equal(body.calendar_uri, 'team')
@@ -1031,27 +1126,8 @@ const tick = async (n = 3) => { for (let i = 0; i < n; i++) await new Promise(re
     assert.ok(r.detailHost.innerHTML.includes('Abgeschlossen am 03.12.2026'), 'Abschlussdatum in den Metadaten: ' + r.detailHost.innerHTML.slice(0, 400))
     assert.ok(!r.detailHost.innerHTML.includes('brsprech-abschluss-btn'), 'kein Abschluss-Button mehr')
     assert.ok(!r.detailHost.innerHTML.includes('brsprech-eintrag-bearbeiten'), 'kein Stift mehr (can_edit=false nach Abschluss)')
-    assert.ok(r.detailHost.innerHTML.includes('brsprech-korrektur-btn'), 'Korrektur bleibt nach Abschluss möglich')
+    assert.ok(!r.detailHost.innerHTML.includes('brsprech-korrektur-btn'), 'kein Korrektur-Button mehr (Korrigieren = Bearbeiten)')
     assert.ok(!r.detailHost.innerHTML.includes('brsprech-ereignis-plus'), 'kein +Ereignis mehr')
-}
-
-// 27. Korrektur: Overlay am Button, POST /korrektur mit Text, Redirect
-{
-    const r = run('de-DE', false)
-    r.oeffnenButtons[0].listeners.click()
-    await tick()
-    r.detailEls.korrektur.listeners.click()
-    await tick()
-    assert.ok(r.d.korrekturDialog.modalShown, 'Korrektur-Overlay öffnet sich')
-    assert.ok(r.d.korrekturDialog.style.position === 'fixed', 'Korrektur-Overlay nahe am Button')
-    assert.equal(r.d.korrEntryId.value, '9')
-    r.d.korrText.value = 'Text präzisiert'
-    await r.d.korrekturForm.listeners.submit({ preventDefault: () => {} })
-    await tick()
-    const post = r.fetches.find(f => f.init && f.init.method === 'POST' && f.url.includes('/api/eintraege/9/korrektur'))
-    assert.ok(post, 'POST auf /api/eintraege/9/korrektur')
-    assert.equal(JSON.parse(post.init.body).text, 'Text präzisiert')
-    assert.ok(r.context.window.location.href.includes('?oeffnen=7'), 'Redirect ins Detail')
 }
 
 // 28. Fallaufnahme: Bestehenden Fall aus der Suche wählen -> Formular mit Präfill, aktuellem Text + Datum an der Notiz -> PUT + POST /faelle/{id}/eintraege
@@ -1059,7 +1135,9 @@ const tick = async (n = 3) => { for (let i = 0; i < n; i++) await new Promise(re
     const r = run('de-DE', false)
     r.oeffnenButtons[0].listeners.click()
     await tick()
-    r.detailEls.fallaufnahme.listeners.click()
+    r.detailEls.pen.listeners.click()
+    await tick()
+    r.tr9.children['.brsprech-edit-zu-fallaufnahme'].listeners.click()
     await tick()
     assert.ok(r.d.fallWahlDialog.modalShown, 'Wahl-Overlay öffnet sich am Fallaufnahme-Button der Zeile')
     assert.ok(r.fetches.some(f => /\/api\/faelle$/.test(f.url) && (!f.init || !f.init.method)), 'Fälle werden per GET geladen')
@@ -1097,7 +1175,7 @@ const tick = async (n = 3) => { for (let i = 0; i < n; i++) await new Promise(re
     assert.ok(r.context.window.location.href.includes('?oeffnen=7'))
 }
 
-// 28b. Overlay-Wechsel: erst Anhang-Overlay, dann Korrektur — das erste Overlay wird geschlossen (kein „permanent offen“)
+// 28b. Overlay-Wechsel: erst Anhang-Overlay, dann Tag-Overlay — das erste Overlay wird geschlossen (kein „permanent offen“)
 {
     const r = run('de-DE', false)
     r.oeffnenButtons[0].listeners.click()
@@ -1105,9 +1183,9 @@ const tick = async (n = 3) => { for (let i = 0; i < n; i++) await new Promise(re
     r.detailEls.anhang.listeners.click()
     await tick()
     assert.ok(r.d.anhangDialog.modalShown)
-    r.detailEls.korrektur.listeners.click()
+    r.detailEls.tagOverlay.listeners.click()
     await tick()
-    assert.ok(r.d.korrekturDialog.modalShown, 'Korrektur-Overlay offen')
+    assert.ok(r.d.tagsDialog.modalShown, 'Tag-Overlay offen')
     assert.ok(r.d.anhangDialog.closed === true, 'Anhang-Overlay wurde beim Öffnen des nächsten geschlossen')
 }
 
@@ -1119,7 +1197,7 @@ const tick = async (n = 3) => { for (let i = 0; i < n; i++) await new Promise(re
     r.detailEls.anhang.listeners.click()
     await tick()
     const html = r.dialogsHost.innerHTML
-    const anhangPart = html.slice(html.indexOf('id="brsprech-anhang-dialog"'), html.indexOf('id="brsprech-korrektur-dialog"'))
+    const anhangPart = html.slice(html.indexOf('id="brsprech-anhang-dialog"'), html.indexOf('id="brsprech-fall-wahl-dialog"'))
     assert.ok((anhangPart.match(/brsprech-overlay-close/g) || []).length === 1, 'genau ein Close-Button im Anhang-Overlay')
     assert.ok(anhangPart.includes('brsprech-close-icon'), 'Close-Button nutzt inline SVG (sichtbar, kein repeat-X)')
     assert.ok(!anhangPart.includes('icon-close'), 'kein icon-close (renderte in NC 35 doppelt) im Anhang-Overlay')
@@ -1130,7 +1208,9 @@ const tick = async (n = 3) => { for (let i = 0; i < n; i++) await new Promise(re
     const r = run('de-DE', false)
     r.oeffnenButtons[0].listeners.click()
     await tick()
-    r.detailEls.fallaufnahme.listeners.click()
+    r.detailEls.pen.listeners.click()
+    await tick()
+    r.tr9.children['.brsprech-edit-zu-fallaufnahme'].listeners.click()
     await tick()
     const wahlHtml = r.dialogsHost.innerHTML.slice(r.dialogsHost.innerHTML.indexOf('id="brsprech-fall-wahl-dialog"'))
     assert.ok(wahlHtml.includes('role="combobox"'), 'Suche ist Combobox')
@@ -1152,7 +1232,9 @@ const tick = async (n = 3) => { for (let i = 0; i < n; i++) await new Promise(re
     const r = run('de-DE', false)
     r.oeffnenButtons[0].listeners.click()
     await tick()
-    r.detailEls.fallaufnahme.listeners.click()
+    r.detailEls.pen.listeners.click()
+    await tick()
+    r.tr9.children['.brsprech-edit-zu-fallaufnahme'].listeners.click()
     await tick()
     r.d.fallSuche.value = 'Max'
     r.d.fallSuche.listeners.input()
@@ -1175,7 +1257,9 @@ const tick = async (n = 3) => { for (let i = 0; i < n; i++) await new Promise(re
     const r = run('de-DE', false)
     r.oeffnenButtons[0].listeners.click()
     await tick()
-    r.detailEls.fallaufnahme.listeners.click()
+    r.detailEls.pen.listeners.click()
+    await tick()
+    r.tr9.children['.brsprech-edit-zu-fallaufnahme'].listeners.click()
     await tick()
     r.d.fallSuche.listeners.input()
     const btns = r.d.fallSuggest.qsa['button']
@@ -1191,12 +1275,55 @@ const tick = async (n = 3) => { for (let i = 0; i < n; i++) await new Promise(re
     assert.equal(r.d.fallId.value, '3', 'Fall-ID des markierten Vorschlags gesetzt')
 }
 
-// 28g. Fall-Formular ist strukturiert auf der Seite verteilt: Sektionen + Grid + read-only Verlauf-Block
+// 28g. Fallaufnahme-Overlay bleibt komplett im Viewport — auch mit aufgeklapptem Such-Dropdown und Button unten am Rand
 {
     const r = run('de-DE', false)
     r.oeffnenButtons[0].listeners.click()
     await tick()
-    r.detailEls.fallaufnahme.listeners.click()
+    r.detailEls.pen.listeners.click()
+    await tick()
+    const btn = r.tr9.children['.brsprech-edit-zu-fallaufnahme']
+    // Button sitzt unten am Viewport-Rand (vh=800 im Harness)
+    btn.getBoundingClientRect = () => ({ left: 100, top: 700, right: 132, bottom: 732, width: 32, height: 32 })
+    // Dropdown ist offen und ragt über den Dialog hinaus (offsetParent im Harness nicht gesetzt -> Basis 0)
+    r.d.fallSuggest.hidden = false
+    r.d.fallSuggest.offsetTop = 150
+    r.d.fallSuggest.offsetHeight = 320
+    r.d.fallWahlDialog.qsa['.brsprech-fall-suggest'] = [r.d.fallSuggest]
+    btn.listeners.click()
+    await tick()
+    const d = r.d.fallWahlDialog
+    const top = parseInt(d.style.top, 10)
+    const left = parseInt(d.style.left, 10)
+    const dh = Math.max(240, 150 + 320) // Dialoghoehe inkl. aufgeklapptem Dropdown
+    assert.ok(d.style.position === 'fixed', 'Overlay position: fixed')
+    assert.ok(top >= 8 && top + dh <= 800 - 8, `Overlay inkl. Dropdown komplett im Viewport (top=${top}, effektiv=${dh}, vh=800)`)
+    assert.ok(left >= 8 && left + 360 <= 1280 - 8, `Overlay horizontal im Viewport (left=${left})`)
+    // Dropdown wird beim Tippen neu eingeklemmt: Dialog rutscht nach oben, bleibt im Viewport
+    r.d.fallSuche.value = 'x'
+    r.d.fallSuche.listeners.input()
+    const top2 = parseInt(d.style.top, 10)
+    assert.ok(top2 >= 8 && top2 + dh <= 800 - 8, `nach Dropdown-Update weiter im Viewport (top=${top2})`)
+    // Szenario "zu hoch fürs Viewport": Dialog-Höhe wird gedeckelt, damit nichts über den Rand läuft
+    r.d.fallWahlDialog.offsetHeight = 790
+    btn.getBoundingClientRect = () => ({ left: 100, top: 700, right: 132, bottom: 732, width: 32, height: 32 })
+    btn.listeners.click()
+    await tick()
+    const top3 = parseInt(d.style.top, 10)
+    assert.equal(top3, 8, 'bei zu hohem Overlay hart oben eingeklemmt')
+    assert.equal(d.style.maxHeight, '784px', 'Dialog-Höhe auf Viewport gedeckelt (vh - 2*8)')
+    assert.ok(top3 + 784 <= 800 - 8, 'gedeckeltes Overlay ragt nicht mehr über den Viewport')
+    assert.ok(r.d.fallSuggest.style.maxHeight !== undefined && r.d.fallSuggest.style.maxHeight !== '', 'Dropdown-Höhe wird mitgedeckelt: ' + r.d.fallSuggest.style.maxHeight)
+}
+
+// 28h. Fall-Formular ist strukturiert auf der Seite verteilt: Sektionen + Grid + read-only Verlauf-Block
+{
+    const r = run('de-DE', false)
+    r.oeffnenButtons[0].listeners.click()
+    await tick()
+    r.detailEls.pen.listeners.click()
+    await tick()
+    r.tr9.children['.brsprech-edit-zu-fallaufnahme'].listeners.click()
     await tick()
     const html = r.dialogsHost.innerHTML
     const fallPart = html.slice(html.indexOf('id="brsprech-fall-dialog"'))
@@ -1204,41 +1331,49 @@ const tick = async (n = 3) => { for (let i = 0; i < n; i++) await new Promise(re
         assert.ok(fallPart.includes(needle), `Fall-Formular enthält ${needle}`)
     }
     assert.ok((fallPart.match(/brsprech-fall-sec/g) || []).length >= 6, 'mindestens 6 Sektionen (inkl. Verlauf)')
-    assert.ok((fallPart.match(/brsprech-breit/g) || []).length >= 5, 'Textareas spannen die volle Breite')
+    assert.ok((fallPart.match(/brsprech-breit/g) || []).length >= 4, 'Textareas spannen die volle Breite')
     // jeder FALL_FIELD genau einmal im Formular
     for (const name of FALL_FIELD_NAMES) {
         assert.equal((fallPart.match(new RegExp(`name="${name}"`, 'g')) || []).length, 1, `Feld ${name} genau einmal`)
     }
 }
 
-// 28h. Gefüllte Fall-Felder als Text mit Edit-Icon (read-only), leere direkt editierbar; Edit-Icon schaltet um; Submit sendet alle Werte
+// 28h. Sektionen read-only (gefüllte Felder als Text), „Maßnahmen“ immer offen, Stift je Sektion schaltet die Sektion frei; Submit sendet alle Werte
 {
     const r = run('de-DE', false)
     r.oeffnenButtons[0].listeners.click()
     await tick()
-    r.detailEls.fallaufnahme.listeners.click()
+    r.detailEls.pen.listeners.click()
+    await tick()
+    r.tr9.children['.brsprech-edit-zu-fallaufnahme'].listeners.click()
     await tick()
     await r.d.fallSuggest.qsa['button[data-fall-id]'][0].listeners.click()
     await tick()
     assert.ok(r.d.fallDialog.modalShown)
     const feldThema = r.d['feld-thema']
     const feldTel = r.d['feld-kontakt_tel']
+    const feldMassnahmen = r.d['feld-massnahmen']
     const themaEl = r.d.fallForm.children['[name="thema"]']
     const telEl = r.d.fallForm.children['[name="kontakt_tel"]']
-    // FALL3: thema='Urlaub' (gefüllt), kontakt_tel='' (leer)
+    const massnahmenEl = r.d.fallForm.children['[name="massnahmen"]']
+    // FALL3: thema='Urlaub' (gefüllt), kontakt_tel='' (leer), massnahmen='Laufende Maßnahme' (gefüllt)
     assert.equal(feldThema.children['.brsprech-fall-lesen'].hidden, false, 'gefülltes Feld: Lesen-Ansicht sichtbar')
     assert.equal(themaEl.hidden, true, 'gefülltes Feld: Input versteckt')
     assert.equal(feldThema.children['.brsprech-fall-wert'].textContent, 'Urlaub', 'Wert wird als Text angezeigt')
-    assert.ok(fallPartHatEditIcons(r), 'jedes Feld hat ein Edit-Icon')
+    assert.ok(fallPartHatSecPens(r), 'jede Sektion hat einen Stift')
     assert.equal(feldTel.children['.brsprech-fall-lesen'].hidden, true, 'leeres Feld: keine Lesen-Ansicht')
     assert.equal(telEl.hidden, false, 'leeres Feld: Input direkt sichtbar')
-    // Edit-Icon schaltet das Feld frei
-    const btns = dialogsHostEditBtns(r)
-    const themaBtn = btns.find(b => b.getAttribute('data-field') === 'thema')
-    themaBtn.listeners.click()
-    assert.equal(feldThema.children['.brsprech-fall-lesen'].hidden, true, 'nach Edit-Klick: Lesen-Ansicht weg')
-    assert.equal(themaEl.hidden, false, 'nach Edit-Klick: Input sichtbar')
-    assert.equal(themaEl.focused, true, 'nach Edit-Klick: Input fokussiert')
+    // „Maßnahmen“ ist immer offen — auch gefüllt und ohne Sektions-Stift
+    assert.equal(massnahmenEl.hidden, false, 'Maßnahmen-Textfeld ist immer sichtbar')
+    assert.equal(feldMassnahmen.children['.brsprech-fall-lesen'].hidden, true, 'Maßnahmen: keine Lesen-Ansicht')
+    // Stift der Sektion „Einzelfall“ schaltet die ganze Sektion frei
+    dialogsHostSecPens(r).find(b => b.getAttribute('data-sec') === 'Einzelfall').listeners.click()
+    assert.equal(feldThema.children['.brsprech-fall-lesen'].hidden, true, 'nach Stift-Klick: Lesen-Ansicht weg')
+    assert.equal(themaEl.hidden, false, 'nach Stift-Klick: Input sichtbar')
+    assert.equal(themaEl.focused, true, 'nach Stift-Klick: Input fokussiert')
+    // andere Sektionen bleiben read-only (gefüllte Felder)
+    assert.equal(r.d['feld-notiz'].children['.brsprech-fall-lesen'].hidden, false, 'Sektion „Verlauf und Notizen“ bleibt read-only (notiz gefüllt)')
+    assert.equal(r.d.fallForm.children['[name="notiz"]'].hidden, true, 'notiz-Input bleibt versteckt')
     // Submit sendet alle Felder — bearbeitetes und nicht aufgeschlossenes unverändert mit
     themaEl.value = 'Urlaub neu'
     await r.d.fallForm.listeners.submit({ preventDefault: () => {} })
@@ -1248,6 +1383,38 @@ const tick = async (n = 3) => { for (let i = 0; i < n; i++) await new Promise(re
     assert.equal(body.thema, 'Urlaub neu', 'bearbeiteter Wert im PUT')
     assert.equal(body.notiz, 'Alt-Notiz', 'nicht aufgeschlossenes Feld wird unverändert mitgesendet')
     assert.equal(body.kontakt_tel, '', 'leeres Feld wird als leer mitgesendet')
+    assert.ok(!('bookmarks' in body), 'Bookmarks-Feld wird nicht mehr gesendet (in Tags zusammengeführt)')
+}
+
+// 28j. Verknüpfung zur Sprechstunde: wahl-POST enthält sprechstunden_id, Formular zeigt verknüpfte Sprechstunden; neuer Fall startet mit allen Sektionen offen
+{
+    const r = run('de-DE', false)
+    r.oeffnenButtons[0].listeners.click()
+    await tick()
+    r.detailEls.pen.listeners.click()
+    await tick()
+    r.tr9.children['.brsprech-edit-zu-fallaufnahme'].listeners.click()
+    await tick()
+    await r.d.fallSuggest.qsa['button[data-fall-id]'][0].listeners.click()
+    await tick()
+    // Direkte Verknüpfung aus der Sprechstunde 7 heraus: POST enthält sprechstunden_id
+    const assign = r.fetches.find(f => f.init && f.init.method === 'POST' && f.url.includes('/api/faelle/3/eintraege'))
+    assert.ok(assign, 'Wahl-Overlay verknüpft serverseitig (POST)')
+    assert.equal(JSON.parse(assign.init.body).sprechstunden_id, 7, 'POST enthält sprechstunden_id der öffnenden Sprechstunde')
+    assert.equal(JSON.parse(assign.init.body).eintrag_id, 9, 'POST enthält eintrag_id (analog verknüpfter Eintrag)')
+    // Formular zeigt die verknüpften Sprechstunden read-only
+    assert.equal(r.d.fallSpLinks.hidden, false, 'Verknüpfungs-Hinweis sichtbar')
+    assert.ok(r.d.fallSpLinks.textContent.includes('Verknüpfte Sprechstunden'), 'Hinweis listet verknüpfte Sprechstunden: ' + r.d.fallSpLinks.textContent)
+    assert.equal(r.d.fallSp.value, '7', 'Sprechstunden-Select zeigt die öffnende Sprechstunde')
+    assert.equal(r.d.fallSp.disabled, true, 'bestehender Fall: Select disabled')
+    // neuer Fall (erster Kontakt): alle Sektionen offen
+    const r2 = run('de-DE', false)
+    r2.elements['brsprech-fall-neu'].listeners.click()
+    await tick()
+    assert.ok(r2.d.fallDialog.modalShown, 'neuer Fall öffnet das Formular')
+    for (const name of FALL_FIELD_NAMES) {
+        assert.equal(r2.d.fallForm.children['[name="' + name + '"]'].hidden, false, `neuer Fall: Feld ${name} direkt editierbar`)
+    }
 }
 // 28i. Blur-Save: Verlässt ein entsperrtes Feld, wird der Fall gespeichert (PUT) und das Feld wieder read-only;
 // zusätzlicher Speichern-Button speichert alle Felder, ohne das Formular zu schließen
@@ -1255,7 +1422,9 @@ const tick = async (n = 3) => { for (let i = 0; i < n; i++) await new Promise(re
     const r = run('de-DE', false)
     r.oeffnenButtons[0].listeners.click()
     await tick()
-    r.detailEls.fallaufnahme.listeners.click()
+    r.detailEls.pen.listeners.click()
+    await tick()
+    r.tr9.children['.brsprech-edit-zu-fallaufnahme'].listeners.click()
     await tick()
     await r.d.fallSuggest.qsa['button[data-fall-id]'][0].listeners.click()
     await tick()
@@ -1265,8 +1434,8 @@ const tick = async (n = 3) => { for (let i = 0; i < n; i++) await new Promise(re
     const themaEl = r.d.fallForm.children['[name="thema"]']
     const telEl = r.d.fallForm.children['[name="kontakt_tel"]']
     const puts = () => r.fetches.filter(f => f.init && f.init.method === 'PUT' && /\/api\/faelle\/3$/.test(f.url))
-    // Feld entsperren, Wert ändern, Feld verlassen -> PUT + wieder read-only
-    dialogsHostEditBtns(r).find(b => b.getAttribute('data-field') === 'thema').listeners.click()
+    // Sektion entsperren (Stift), Wert ändern, Feld verlassen -> PUT + wieder read-only
+    dialogsHostSecPens(r).find(b => b.getAttribute('data-sec') === 'Einzelfall').listeners.click()
     themaEl.value = 'Urlaub 2027'
     await themaEl.listeners.blur()
     await tick()
@@ -1295,11 +1464,11 @@ const tick = async (n = 3) => { for (let i = 0; i < n; i++) await new Promise(re
     assert.equal(r.elements['brsprechstundenbuch-status'].textContent, 'Einzelfall gespeichert.', 'Statusmeldung nach Speichern-Button')
     assert.ok(!r.context.reloaded && r.d.fallDialog.open === true, 'Speichern-Button schließt das Formular nicht')
 }
-function fallPartHatEditIcons(r) {
-    return (r.dialogsHost.innerHTML.match(/brsprech-fall-feld-edit/g) || []).length >= FALL_FIELD_NAMES.length
+function fallPartHatSecPens(r) {
+    return (r.dialogsHost.innerHTML.match(/brsprech-fall-sec-edit/g) || []).length >= FALL_SECTION_TITLES.length
 }
-function dialogsHostEditBtns(r) {
-    return r.dialogsHost.qsa['#brsprech-fall-create .brsprech-fall-feld-edit'] || []
+function dialogsHostSecPens(r) {
+    return r.dialogsHost.qsa['#brsprech-fall-create .brsprech-fall-sec-edit'] || []
 }
 
 // 29. Anhang-Overlay: Drag'n'Drop lädt direkt auf die existente Eintrags-ID hoch, Icon-Zustand (Anzahl) aktualisiert sich
@@ -1333,7 +1502,11 @@ function dialogsHostEditBtns(r) {
     const namen = suggest.appended.map(li => li.appended[0] && li.appended[0].textContent)
     assert.ok(namen.includes('DPA') && namen.includes('Einzelfall') && namen.includes('ToDo'), 'Start-Vorschläge DPA/Einzelfall/ToDo erscheinen: ' + JSON.stringify(namen))
     assert.ok(!namen.includes('urlaub'), 'bereits gesetzte Tags erscheinen nicht doppelt als Vorschlag')
-    suggest.appended.find(li => li.appended[0].textContent === 'DPA').appended[0].listeners.click()
+    const dpaBtn = suggest.appended.find(li => li.appended[0].textContent === 'DPA').appended[0]
+    let blurVerhindert = false
+    if (dpaBtn.listeners.mousedown) dpaBtn.listeners.mousedown({ preventDefault: () => { blurVerhindert = true } })
+    assert.ok(blurVerhindert, 'mousedown auf dem Vorschlags-Badge verhindert preventDefault (kein blur des Inputs, Click landet sicher)')
+    dpaBtn.listeners.click()
     assert.equal(badges.appended.length, 2, 'angeklickter Vorschlag landet als Badge im Feld')
     assert.equal(badges.appended[1].getAttribute('data-value'), 'DPA')
     assert.equal(suggest.hidden, true, 'Vorschläge klappen nach dem Hinzufügen zu')
@@ -1353,7 +1526,9 @@ function dialogsHostEditBtns(r) {
     const r = run('de-DE', false)
     r.oeffnenButtons[0].listeners.click()
     await tick()
-    r.detailEls.fallaufnahme.listeners.click()
+    r.detailEls.pen.listeners.click()
+    await tick()
+    r.tr9.children['.brsprech-edit-zu-fallaufnahme'].listeners.click()
     await tick()
     await r.d.fallSuggest.qsa['button[data-fall-id]'][0].listeners.click()
     await tick()
@@ -1375,22 +1550,318 @@ function dialogsHostEditBtns(r) {
     assert.deepEqual(JSON.parse(put.init.body).tags, ['dringend', 'ToDo'], 'Fall-PUT enthält die Tags')
 }
 
-// 31. Einstellungen: gemeinsamer Tag-Pool-Editor aus data-tag-pool vorbefüllt; Speichern -> POST /api/admin/tags {tags:[...]} + Reload
+// 31. Einstellungen: Tag-Verwaltung zeigt ALLE Tags (data-alle-tags); Speichern -> POST /api/admin/tags {tags, geloeschte} + Reload
 {
     const r = run('de-DE', false)
     const feld = r.elements['brsprech-tags-pool'].children['.brsprech-badge-input']
-    assert.equal(feld.children['.brsprech-badges'].appended.length, 3, 'Tag-Pool vorbefüllt (DPA/Einzelfall/ToDo)')
+    assert.equal(feld.children['.brsprech-badges'].appended.length, 4, 'alle Tags vorbefüllt (DPA/Einzelfall/ToDo/smoke)')
     const input = feld.children['.brsprech-badge-text']
     input.value = 'NeuTag'
     input.listeners.keydown({ key: 'Enter', preventDefault: () => {} })
-    assert.equal(feld.children['.brsprech-badges'].appended.length, 4, 'neuer Tag sammelt sich als Badge')
+    assert.equal(feld.children['.brsprech-badges'].appended.length, 5, 'neuer Tag sammelt sich als Badge')
     await r.elements['brsprech-tags-speichern'].listeners.click()
     await tick()
     const post = r.fetches.find(f => f.init && f.init.method === 'POST' && f.url.includes('/api/admin/tags'))
     assert.ok(post, 'Tag-Pool-Speichern sendet POST /api/admin/tags')
     const body = JSON.parse(post.init.body)
-    assert.deepEqual(body.tags, ['DPA', 'Einzelfall', 'ToDo', 'NeuTag'], 'Pool inkl. Freitext-Tag im flachen Payload')
+    assert.deepEqual(body.tags, ['DPA', 'Einzelfall', 'ToDo', 'smoke', 'NeuTag'], 'alle Tags inkl. Freitext-Tag im flachen Payload')
+    assert.deepEqual(body.geloeschte, [], 'ohne entfernte Badges ist geloeschte leer')
     assert.ok(r.context.window.location.href.includes('/apps/brsprechstundenbuch/'), 'Erfolgreiches Speichern lädt die Seite neu (href=' + r.context.window.location.href + ')')
+}
+
+// 31b. Einstellungen: entfernter Tag landet in geloeschte (zentrales Löschen serverseitig)
+{
+    const r = run('de-DE', false)
+    const badgesHost = r.elements['brsprech-tags-pool'].children['.brsprech-badge-input'].children['.brsprech-badges']
+    const smokeBadge = badgesHost.appended.find(b => b.getAttribute('data-value') === 'smoke')
+    assert.ok(smokeBadge, 'smoke-Badge ist vorbefüllt')
+    smokeBadge.appended[0].click() // ×-Button des Badges
+    assert.equal(badgesHost.appended.length, 3, 'Badge entfernt')
+    await r.elements['brsprech-tags-speichern'].listeners.click()
+    await tick()
+    const post = r.fetches.find(f => f.init && f.init.method === 'POST' && f.url.includes('/api/admin/tags'))
+    const body = JSON.parse(post.init.body)
+    assert.deepEqual(body.geloeschte, ['smoke'], 'entfernter Tag wird als geloeschte gesendet')
+    assert.deepEqual(body.tags, ['DPA', 'Einzelfall', 'ToDo'], 'tags enthält den entfernten Tag nicht mehr')
+}
+
+// 32. Sprechstunde startet immer mit einer leeren Ereigniszeile; +Ereignis-Button auch unter der Tabelle
+{
+    const r = run('de-DE', false)
+    r.oeffnenButtons[0].listeners.click()
+    await tick()
+    // ohne Klick auf + hängt die leere Edit-Zeile bereits an
+    assert.equal(r.eintraegeTbody.appended.length, 1, 'leere Ereigniszeile startet automatisch mit der Sprechstunde')
+    assert.equal(r.eintraegeTbody.appended[0].getAttribute('data-entry-id'), 'neu')
+    // +Ereignis-Button oben UND unter der Tabelle
+    const plusCount = (r.detailHost.innerHTML.match(/brsprech-ereignis-plus/g) || []).length
+    assert.equal(plusCount, 2, 'zwei +Ereignis-Buttons (oben + unten): ' + plusCount)
+    const tableIdx = r.detailHost.innerHTML.indexOf('brsprech-eintraege-table')
+    const lastPlusIdx = r.detailHost.innerHTML.lastIndexOf('brsprech-ereignis-plus')
+    assert.ok(lastPlusIdx > tableIdx, 'unterer +Ereignis-Button sitzt unter der Tabelle')
+    // erneuter Klick legt keine zweite leere Zeile an, sondern fokussiert die vorhandene
+    r.detailEls.ereignisPlus.listeners.click()
+    await tick()
+    assert.equal(r.eintraegeTbody.appended.length, 1, 'kein Duplikat der leeren Zeile beim erneuten Klick')
+    assert.ok(r.eintraegeTbody.appended[0].children['.brsprech-edit-kurzinhalt'].focused, 'vorhandene leere Zeile wird fokussiert')
+}
+// 32b. Abgeschlossene Sprechstunde (can_edit=false) startet ohne leere Zeile
+{
+    const r = run('de-DE', false, { oeffnenId: 9 })
+    await tick()
+    assert.equal(r.detailHost.id, 'brsprech-sp-9')
+    assert.equal(r.eintraegeTbody.appended.length, 0, 'nicht bearbeitbare Sprechstunde startet ohne leere Ereigniszeile')
+    assert.ok(!r.detailHost.innerHTML.includes('brsprech-ereignis-plus'), 'kein +Ereignis-Button ohne Schreibrecht')
+}
+
+// 33. Tag-Cloud bleibt in der Zeile (Scrollbalken per CSS), Overlay über der Tabelle zeigt alle Tags
+{
+    const r = run('de-DE', false)
+    r.oeffnenButtons[0].listeners.click()
+    await tick()
+    const rowStart = r.detailHost.innerHTML.indexOf('<tr data-entry-id="9" class="brsprech-zeile">')
+    const rowEnd = r.detailHost.innerHTML.indexOf('</tr>', rowStart)
+    const rowHtml = r.detailHost.innerHTML.slice(rowStart, rowEnd)
+    assert.ok(rowHtml.includes('brsprech-tag-cloud'), 'Tag-Cloud sitzt in der Zeile (brsprech-tag-cloud)')
+    assert.ok(rowHtml.includes('brsprech-tag-overlay-btn'), 'Tag-Overlay-Button in der Zeile')
+    r.detailEls.tagOverlay.listeners.click()
+    await tick()
+    assert.ok(r.d.tagsDialog.modalShown, 'Tag-Overlay öffnet sich')
+    assert.ok(r.d.tagsDialog.style.position === 'fixed', 'Tag-Overlay liegt als Overlay über der Tabelle (position: fixed)')
+    assert.ok(r.d.tagsListe.innerHTML.includes('urlaub'), 'Overlay listet alle Tags des Eintrags: ' + r.d.tagsListe.innerHTML)
+}
+
+// 34. Sortierung und Filter im Tablehead der Ereignistabelle
+{
+    const E20 = { id: 20, sprechstunden_id: 7, bereich: 'post', absender: '', beteiligte: [], tags: [], kurzinhalt: 'Beta-Eintrag', aktion: '', digital: true, wichtig: false, termin_start: '', termin_ende: '', anhaenge: [], ergaenzungen: [] }
+    const E21 = { id: 21, sprechstunden_id: 7, bereich: 'tel', absender: 'Max', beteiligte: ['Max'], tags: ['dringend'], kurzinhalt: 'Alpha-Eintrag', aktion: 'Beratung', digital: true, wichtig: true, termin_start: '2026-12-05T10:00:00.000Z', termin_ende: '2026-12-05T11:00:00.000Z', anhaenge: [], ergaenzungen: [] }
+    const r = run('de-DE', false, { eintraege7: [E20, E21] })
+    r.oeffnenButtons[0].listeners.click()
+    await tick()
+    // Tablehead: Sortier-Buttons + Filterzeile
+    assert.ok(r.detailHost.innerHTML.includes('brsprech-kopf-zeile'), 'Kopfzeile mit Sortier-Buttons')
+    assert.ok(r.detailHost.innerHTML.includes('brsprech-filter-zeile'), 'Filterzeile im Tablehead')
+    assert.ok(r.detailHost.innerHTML.includes('data-sort="termin"') && r.detailHost.innerHTML.includes('data-sort="bereich"') && r.detailHost.innerHTML.includes('data-sort="beteiligte"'), 'Sortier-Buttons für Zeit/Bereich/Beteiligte u. a.')
+    // Default: Serverreihenfolge (id aufsteigend) -> 20 vor 21
+    assert.ok(r.detailHost.innerHTML.indexOf('data-entry-id="20"') < r.detailHost.innerHTML.indexOf('data-entry-id="21"'), 'Default-Reihenfolge: id aufsteigend')
+    // Sortieren nach Inhalt aufsteigend: Alpha (21) vor Beta (20)
+    r.detailEls.sortBtns.inhalt.listeners.click()
+    await tick()
+    assert.ok(r.detailHost.innerHTML.indexOf('data-entry-id="21"') < r.detailHost.innerHTML.indexOf('data-entry-id="20"'), 'Sortierung Inhalt aufsteigend: Alpha vor Beta')
+    assert.ok(r.detailHost.innerHTML.includes('aria-sort="ascending"'), 'aria-sort signalisiert Richtung')
+    // 再 Klick: absteigend
+    r.detailEls.sortBtns.inhalt.listeners.click()
+    await tick()
+    assert.ok(r.detailHost.innerHTML.indexOf('data-entry-id="20"') < r.detailHost.innerHTML.indexOf('data-entry-id="21"'), 'erneuter Klick sortiert absteigend')
+    // Sortieren nach Termin (Zeit): Eintrag ohne Termin bleibt hinten (in beiden Richtungen)
+    r.detailEls.sortBtns.termin.listeners.click()
+    await tick()
+    assert.ok(r.detailHost.innerHTML.indexOf('data-entry-id="21"') < r.detailHost.innerHTML.indexOf('data-entry-id="20"'), 'Termin aufsteigend: Eintrag mit Termin zuerst, ohne Termin zuletzt')
+    r.detailEls.sortBtns.termin.listeners.click()
+    await tick()
+    assert.ok(r.detailHost.innerHTML.indexOf('data-entry-id="21"') < r.detailHost.innerHTML.indexOf('data-entry-id="20"'), 'Termin absteigend: ohne Termin bleibt hinten')
+    // Filter Inhalt: nur noch Alpha sichtbar — dabei wird NICHT das ganze Detail neu gerendert
+    // (Tablehead/Filterfeld bleibt unangetastet -> Fokus im Filterfeld bleibt erhalten)
+    const htmlVorher = r.detailHost.innerHTML
+    r.detailEls.filterInputs.inhalt.value = 'alpha'
+    r.detailEls.filterInputs.inhalt.listeners.input()
+    await tick()
+    assert.ok(r.eintraegeTbody.innerHTML.includes('data-entry-id="21"') && !r.eintraegeTbody.innerHTML.includes('data-entry-id="20"'), 'Textfilter blendet Beta in den Tabellenzeilen aus: ' + r.eintraegeTbody.innerHTML.slice(0, 200))
+    assert.equal(r.detailHost.innerHTML, htmlVorher, 'Filter-Eingabe rendert das Detail NICHT neu (Tablehead/Filterfeld bleibt stehen, Fokus bleibt erhalten)')
+    // Filter "nur wichtige": Alpha ist wichtig -> bleibt sichtbar
+    r.detailHost.children['.brsprech-filter-wichtig'].checked = true
+    r.detailHost.children['.brsprech-filter-wichtig'].listeners.change()
+    await tick()
+    assert.ok(r.eintraegeTbody.innerHTML.includes('data-entry-id="21"'), 'wichtiger Eintrag bleibt bei Filter „nur wichtige“ sichtbar')
+    // Filter zurücksetzen: Beta wieder da, wichtig-Filter aus
+    r.detailEls.filterInputs.inhalt.value = ''
+    r.detailEls.filterInputs.inhalt.listeners.input()
+    await tick()
+    r.detailHost.children['.brsprech-filter-wichtig'].checked = false
+    r.detailHost.children['.brsprech-filter-wichtig'].listeners.change()
+    await tick()
+    assert.ok(r.eintraegeTbody.innerHTML.includes('data-entry-id="20"') && r.eintraegeTbody.innerHTML.includes('data-entry-id="21"'), 'Filter zurückgesetzt: beide Einträge sichtbar')
+    // Bereichs-Filter über das Select
+    r.detailHost.children['.brsprech-filter-bereich'].value = 'tel'
+    r.detailHost.children['.brsprech-filter-bereich'].listeners.change()
+    await tick()
+    assert.ok(r.eintraegeTbody.innerHTML.includes('data-entry-id="21"') && !r.eintraegeTbody.innerHTML.includes('data-entry-id="20"'), 'Bereichs-Filter zeigt nur tel-Einträge')
+    // Erneutes Tippen im selben Filterfeld: weiterhin kein Voll-Rerender (Fokusverlust-Regression)
+    const htmlVorher2 = r.detailHost.innerHTML
+    r.detailEls.filterInputs.inhalt.value = 'alph'
+    r.detailEls.filterInputs.inhalt.listeners.input()
+    await tick()
+    assert.equal(r.detailHost.innerHTML, htmlVorher2, 'auch das zweite Zeichen im Filterfeld rendert das Detail nicht neu')
+    assert.ok(!r.eintraegeTbody.innerHTML.includes('data-entry-id="20"') && r.eintraegeTbody.innerHTML.includes('data-entry-id="21"'), 'Filter weiterhin aktiv')
+}
+
+// 35. Volltextsuche über alle Sprechstunden: GET /api/suche, Trefferliste mit Highlight + Öffnen ins Detail
+{
+    const r = run('de-DE', false)
+    const suche = r.elements['brsprech-suche']
+    const erg = r.elements['brsprech-suche-ergebnisse']
+    suche.value = 'Urlaub'
+    suche.listeners.input()
+    await new Promise(res => setTimeout(res, 400))
+    assert.ok(r.fetches.some(f => /\/api\/suche\?q=Urlaub/.test(f.url) && (!f.init || !f.init.method)), 'Suche geht als GET /api/suche?q=…: ' + JSON.stringify(r.fetches.map(f => f.url)))
+    assert.equal(erg.hidden, false, 'Ergebnisliste wird eingeblendet')
+    assert.ok(erg.innerHTML.includes('eingegangen'), 'Treffer wird gelistet: ' + erg.innerHTML.slice(0, 300))
+    assert.ok(erg.innerHTML.includes('<mark>Urlaub</mark>'), 'Suchbegriff wird im Treffer gehighlightet: ' + erg.innerHTML.slice(0, 300))
+    assert.ok(erg.innerHTML.includes('brsprech-suche-oeffnen'), 'Treffer-Gruppe hat Öffnen-Button')
+    erg.qsa['.brsprech-suche-oeffnen'][0].listeners.click()
+    await tick()
+    assert.ok(r.fetches.some(f => f.url.includes('/api/sprechstunden/7/eintraege')), 'Öffnen lädt das Detail der Sprechstunde')
+    assert.equal(r.detailHost.id, 'brsprech-sp-7')
+    // zu kurzer Begriff: keine Anfrage, Liste zu
+    suche.value = 'x'
+    suche.listeners.input()
+    await new Promise(res => setTimeout(res, 400))
+    assert.equal(erg.hidden, true, 'unter 2 Zeichen wird nicht gesucht und die Liste zugemacht')
+}
+
+// 36. PDF-Export pro Sprechstunde in der Detailansicht: alle / nur wichtige Ereignisse als Download
+{
+    const r = run('de-DE', false)
+    r.oeffnenButtons[0].listeners.click()
+    await tick()
+    const pdfCount = (r.detailHost.innerHTML.match(/brsprech-pdf-btn/g) || []).length
+    assert.equal(pdfCount, 2, 'Detailansicht hat zwei PDF-Buttons (alle / nur wichtige): ' + pdfCount)
+    r.detailEls.pdfAlle.listeners.click()
+    assert.ok(r.context.window.location.href.includes('/api/sprechstunden/7/export/pdf?modus=alle'), 'PDF alle Ereignisse dieser Sprechstunde: ' + r.context.window.location.href)
+    r.context.window.location.href = ''
+    r.detailEls.pdfWichtig.listeners.click()
+    assert.ok(r.context.window.location.href.includes('/api/sprechstunden/7/export/pdf?modus=wichtig'), 'PDF nur wichtige Ereignisse: ' + r.context.window.location.href)
+}
+
+// 37. Kombifelder Tags/Aktion in der Filterzeile: Multi-Select mit Checkboxen, ohne Voll-Rerender des Details
+{
+    const E20 = { id: 20, sprechstunden_id: 7, bereich: 'post', absender: '', beteiligte: [], tags: [], kurzinhalt: 'Beta-Eintrag', aktion: '', digital: true, wichtig: false, termin_start: '', termin_ende: '', anhaenge: [], ergaenzungen: [] }
+    const E21 = { id: 21, sprechstunden_id: 7, bereich: 'tel', absender: 'Max', beteiligte: ['Max'], tags: ['dringend'], kurzinhalt: 'Alpha-Eintrag', aktion: 'Beratung', digital: true, wichtig: true, termin_start: '2026-12-05T10:00:00.000Z', termin_ende: '2026-12-05T11:00:00.000Z', anhaenge: [], ergaenzungen: [] }
+    const r = run('de-DE', false, { eintraege7: [E20, E21] })
+    r.oeffnenButtons[0].listeners.click()
+    await tick()
+    // Kombifelder sitzen im Tablehead, Freitext-Filter für tags/aktion sind entfallen
+    assert.ok(r.detailHost.innerHTML.includes('brsprech-kombi" data-kombi-feld="tags"'), 'Tag-Kombifeld im Tablehead')
+    assert.ok(r.detailHost.innerHTML.includes('brsprech-kombi" data-kombi-feld="aktion"'), 'Aktions-Kombifeld im Tablehead')
+    assert.ok(r.detailHost.innerHTML.includes('data-kombi="tags" value="dringend"'), 'Tag-Option „dringend“ in der Checkbox-Liste')
+    assert.ok(r.detailHost.innerHTML.includes('data-kombi="aktion" value="Beratung"'), 'verwendete Aktion „Beratung“ in der Checkbox-Liste')
+    assert.ok(!r.detailHost.innerHTML.includes('data-filter="tags"') && !r.detailHost.innerHTML.includes('data-filter="aktion"'), 'keine Freitext-Filter mehr für Tags/Aktion')
+    // Button klappt das Panel auf und wieder zu
+    const kombiTags = r.detailEls.kombis.tags
+    assert.equal(kombiTags.panel.hidden, true, 'Panel startet zugeklappt')
+    kombiTags.btn.listeners.click()
+    assert.equal(kombiTags.panel.hidden, false, 'Klick auf Kombi-Button klappt Panel auf')
+    assert.equal(kombiTags.btn.getAttribute('aria-expanded'), 'true', 'aria-expanded signalisiert offenes Panel')
+    kombiTags.btn.listeners.click()
+    assert.equal(kombiTags.panel.hidden, true, 'erneuter Klick klappt Panel zu')
+    assert.equal(kombiTags.btn.getAttribute('aria-expanded'), 'false')
+    // Checkbox setzen filtert die Tabellenzeilen — ohne das Detail (Tablehead) neu zu rendern
+    const htmlVorher = r.detailHost.innerHTML
+    const cbTags = r.detailEls.kombiCheckboxen.tags
+    cbTags.checked = true
+    cbTags.listeners.change()
+    await tick()
+    assert.ok(r.eintraegeTbody.innerHTML.includes('data-entry-id="21"') && !r.eintraegeTbody.innerHTML.includes('data-entry-id="20"'), 'Tag-Filter „dringend“ blendet E20 in den Tabellenzeilen aus: ' + r.eintraegeTbody.innerHTML.slice(0, 200))
+    assert.equal(r.detailHost.innerHTML, htmlVorher, 'Kombi-Filter rendert das Detail NICHT neu (Fokus bleibt erhalten)')
+    assert.ok(kombiTags.btnInhalt.innerHTML.includes('dringend'), 'Kombi-Button zeigt gewählten Tag als Badge: ' + kombiTags.btnInhalt.innerHTML)
+    // Aktions-Filter dazu: E21 hat Aktion „Beratung“ -> bleibt sichtbar
+    const cbAktion = r.detailEls.kombiCheckboxen.aktion
+    cbAktion.checked = true
+    cbAktion.listeners.change()
+    await tick()
+    assert.ok(r.eintraegeTbody.innerHTML.includes('data-entry-id="21"') && !r.eintraegeTbody.innerHTML.includes('data-entry-id="20"'), 'Tag+Aktion kombiniert: nur E21 sichtbar')
+    assert.ok(r.detailEls.kombis.aktion.btnInhalt.innerHTML.includes('Beratung'), 'Aktions-Button zeigt Badge „Beratung“')
+    // Tag-Checkbox wieder aus: nur Aktions-Filter aktiv -> E21 bleibt, E20 nicht
+    cbTags.checked = false
+    cbTags.listeners.change()
+    await tick()
+    assert.ok(r.eintraegeTbody.innerHTML.includes('data-entry-id="21"') && !r.eintraegeTbody.innerHTML.includes('data-entry-id="20"'), 'nur Aktions-Filter aktiv: E21 sichtbar, E20 nicht')
+    assert.ok(kombiTags.btnInhalt.innerHTML.includes('Alle') && !kombiTags.btnInhalt.innerHTML.includes('dringend'), 'Tag-Button-Badge fällt auf „Alle“ zurück: ' + kombiTags.btnInhalt.innerHTML)
+    // Auch Aktion aus -> beide Einträge wieder sichtbar
+    cbAktion.checked = false
+    cbAktion.listeners.change()
+    await tick()
+    assert.ok(r.eintraegeTbody.innerHTML.includes('data-entry-id="20"') && r.eintraegeTbody.innerHTML.includes('data-entry-id="21"'), 'alle Kombi-Filter aus: beide Einträge sichtbar')
+}
+
+// 38. Mehrfach-Upload pro Ereignis (Drag'n'Drop + Datei-Picker) und Download-Links in der Lese-Zeile
+{
+    const r = run('de-DE', false)
+    r.oeffnenButtons[0].listeners.click()
+    await tick()
+    // Lese-Zeile: vorhandener Anhang als Download-Link
+    assert.ok(r.detailHost.innerHTML.includes('brsprech-anhang-link') && r.detailHost.innerHTML.includes('brief.pdf') && r.detailHost.innerHTML.includes('/api/anhaenge/5'), 'Lese-Zeile: Anhang als Download-Link (GET /api/anhaenge/{id})')
+    // Anhang-Overlay öffnen, 3 Dateien auf einmal droppen
+    r.detailEls.anhang.listeners.click()
+    await tick()
+    r.d.dropzone.listeners.drop({ preventDefault: () => {}, dataTransfer: { files: [new File(['a'], 'a.txt'), new File(['b'], 'b.pdf'), new File(['c'], 'c.jpg')] } })
+    await tick(10)
+    const uploads = r.fetches.filter(f => f.init && f.init.method === 'POST' && f.url.includes('/api/eintraege/9/anhaenge'))
+    assert.equal(uploads.length, 3, 'alle 3 gedroppten Dateien werden hochgeladen (ein POST pro Datei): ' + uploads.length)
+    const links = (r.d.anhangListe.innerHTML.match(/brsprech-anhang-link/g) || []).length
+    assert.equal(links, 4, 'Overlay-Liste zeigt vorhandenen + 3 neue Anhänge als Links: ' + links)
+    assert.ok(r.d.anhangListe.innerHTML.includes('a.txt') && r.d.anhangListe.innerHTML.includes('b.pdf') && r.d.anhangListe.innerHTML.includes('c.jpg'), 'alle Dateinamen in der Liste')
+    assert.equal(r.detailEls.anhang.children['.brsprech-anhang-anzahl'].textContent, '4', 'Badge zählt alle Anhänge des Eintrags')
+    assert.ok(r.elements['brsprechstundenbuch-status'].textContent.includes('3 Anhänge wurden hochgeladen'), 'Status meldet Mehrfach-Upload: ' + r.elements['brsprechstundenbuch-status'].textContent)
+    // Datei-Picker in einer NEUEN (noch nicht gespeicherten) Zeile: value='' nach change darf die
+    // bereits erfasste FileList nicht leeren, sonst gingen die Uploads nach dem Autosave verloren
+    r.detailEls.ereignisPlus.listeners.click()
+    await tick()
+    const tr = r.eintraegeTbody.appended[0]
+    tr.children['.brsprech-edit-kurzinhalt'].value = 'Dateien-Test'
+    await tr.children['.brsprech-anhang-btn'].listeners.click()
+    await tick()
+    r.d.anhangDateien.dateienSetzen([new File(['x'], 'x.txt'), new File(['y'], 'y.txt')])
+    r.d.anhangDateien.listeners.change()
+    await tick(10)
+    const autosave = r.fetches.find(f => f.init && f.init.method === 'POST' && f.url.endsWith('/api/sprechstunden/7/eintraege'))
+    assert.ok(autosave, 'Autosave legt die neue Zeile vor dem Upload an')
+    const uploadsNeu = r.fetches.filter(f => f.init && f.init.method === 'POST' && f.url.includes('/api/eintraege/11/anhaenge'))
+    assert.equal(uploadsNeu.length, 2, 'Picker-Mehrfachauswahl in neuer Zeile lädt BEIDE Dateien (FileList wird nicht geleert): ' + uploadsNeu.length)
+}
+
+// 39. Terminbereich: Ende am selben Tag nur als Uhrzeit, bei Tageswechsel volles Datum
+{
+    const E30 = { id: 30, sprechstunden_id: 7, bereich: 'tel', absender: '', beteiligte: [], tags: [], kurzinhalt: 'Selber Tag', aktion: '', digital: true, wichtig: false, termin_start: '2026-12-05T10:00:00.000Z', termin_ende: '2026-12-05T11:30:00.000Z', termin_titel: '', anhaenge: [], ergaenzungen: [] }
+    const E31 = { id: 31, sprechstunden_id: 7, bereich: 'tel', absender: '', beteiligte: [], tags: [], kurzinhalt: 'Ueber Nacht', aktion: '', digital: true, wichtig: false, termin_start: '2026-12-05T22:00:00.000Z', termin_ende: '2026-12-06T01:00:00.000Z', termin_titel: '', anhaenge: [], ergaenzungen: [] }
+    const r = run('de-DE', false, { eintraege7: [E30, E31] })
+    r.oeffnenButtons[0].listeners.click()
+    await tick()
+    const html = r.detailHost.innerHTML
+    const texte = [...html.matchAll(/brsprech-termin-text">([^<]*)/g)].map(m => m[1])
+    assert.equal(texte.length, 2, 'beide Termine werden als Text gerendert')
+    // gleicher lokaler Tag: Ende nur HH:ii
+    assert.ok(/\d{2}\.\d{2}\.\d{2} \d{2}:\d{2}–\d{2}:\d{2}$/.test(texte[0]), 'Ende am selben Tag nur als Uhrzeit: ' + texte[0])
+    // Tageswechsel: Ende mit vollem Datum
+    assert.ok(/\d{2}\.\d{2}\.\d{2} \d{2}:\d{2}–\d{2}\.\d{2}\.\d{2} \d{2}:\d{2}$/.test(texte[1]), 'Ende am Folgetag mit vollem Datum: ' + texte[1])
+}
+
+// 40. Termin-/Anhang-Buttons erst im Edit-Modus (Stift gedrückt): Lese-Zeile ohne Buttons, Edit-Zeile mit Buttons
+{
+    const r = run('de-DE', false, { oeffnenId: 9 })
+    await tick()
+    assert.equal(r.detailHost.id, 'brsprech-sp-9')
+    const rowStart = r.detailHost.innerHTML.indexOf('<tr data-entry-id="9" class="brsprech-zeile">')
+    assert.ok(rowStart !== -1, 'Eintragszeile wird gerendert')
+    const rowHtml = r.detailHost.innerHTML.slice(rowStart, r.detailHost.innerHTML.indexOf('</tr>', rowStart))
+    assert.ok(rowHtml.includes('brsprech-termin-text') && rowHtml.includes('Jour fixe'), 'Lese-Ansicht zeigt den Termin-Text weiterhin')
+    assert.ok(rowHtml.includes('brsprech-anhang-link') && rowHtml.includes('brief.pdf'), 'Lese-Ansicht zeigt Anhang-Download-Links weiterhin')
+    assert.ok(!rowHtml.includes('brsprech-kalender-btn'), 'Lese-Zeile ohne Termin-Button (erst nach Stift)')
+    assert.ok(!rowHtml.includes('brsprech-anhang-btn'), 'Lese-Zeile ohne Anhang-Button (erst nach Stift)')
+    assert.ok(!rowHtml.includes('brsprech-eintrag-bearbeiten'), 'kein Bearbeiten-Button ohne can_edit')
+    assert.ok(!r.detailHost.innerHTML.includes('brsprech-ereignis-plus'), 'kein +Ereignis-Button ohne can_edit')
+    // can_edit=true, aber Stift noch nicht gedrückt: Lese-Zeile weiter ohne Termin-/Anhang-Buttons
+    const r2 = run('de-DE', false, { oeffnenId: 7 })
+    await tick()
+    const rowStart2 = r2.detailHost.innerHTML.indexOf('<tr data-entry-id="9" class="brsprech-zeile">')
+    const rowHtml2 = r2.detailHost.innerHTML.slice(rowStart2, r2.detailHost.innerHTML.indexOf('</tr>', rowStart2))
+    assert.ok(rowHtml2.includes('brsprech-eintrag-bearbeiten'), 'Bearbeiten-Stift ist bei can_edit sichtbar')
+    assert.ok(!rowHtml2.includes('brsprech-kalender-btn') && !rowHtml2.includes('brsprech-anhang-btn'), 'Lese-Zeile auch bei can_edit ohne Termin-/Anhang-Button')
+    // Stift drücken -> Edit-Zeile rendert Termin- und Anhang-Button
+    r2.detailEls.pen.listeners.click()
+    await tick()
+    assert.ok(r2.tr9.innerHTML.includes('brsprech-kalender-btn'), 'Edit-Zeile (Stift gedrückt) enthält den Termin-Button')
+    assert.ok(r2.tr9.innerHTML.includes('brsprech-anhang-btn'), 'Edit-Zeile (Stift gedrückt) enthält den Anhang-Button')
 }
 
 console.log('runtime-behavior: OK')

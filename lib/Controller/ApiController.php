@@ -11,6 +11,7 @@ use OCA\BrSprechstundenbuch\Service\KalenderEventException;
 use OCA\BrSprechstundenbuch\Service\KalenderTerminService;
 use OCA\BrSprechstundenbuch\Service\SprechstundenAccessDeniedException;
 use OCA\BrSprechstundenbuch\Service\SprechstundenDuplicateException;
+use OCA\BrSprechstundenbuch\Service\SprechstundenPdfService;
 use OCA\BrSprechstundenbuch\Service\SprechstundenService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
@@ -29,7 +30,7 @@ final class ApiController extends Controller
         private SprechstundenService $sprechstunden,
         private AnhangService $anhaenge,
         private KalenderTerminService $kalenderTermine,
-        private \OCA\BrSprechstundenbuch\Service\TagKonfigurationService $tagKonfig,
+        private SprechstundenPdfService $pdfExport,
     )
     {
         parent::__construct(Application::APP_ID, $request);
@@ -341,13 +342,22 @@ final class ApiController extends Controller
             return new JSONResponse(['error' => 'Nicht angemeldet.'], Http::STATUS_UNAUTHORIZED);
         }
         $eintragId = $this->request->getParam('eintrag_id');
-        if (!is_numeric($eintragId))
+        if ($eintragId !== null && !is_numeric($eintragId))
         {
             return new JSONResponse(['error' => 'Die Eintrags-ID ist nicht zulässig.'], Http::STATUS_UNPROCESSABLE_ENTITY);
         }
+        $sprechstundenId = $this->request->getParam('sprechstunden_id');
+        if ($sprechstundenId !== null && !is_numeric($sprechstundenId))
+        {
+            return new JSONResponse(['error' => 'Die Sprechstunden-ID ist nicht zulässig.'], Http::STATUS_UNPROCESSABLE_ENTITY);
+        }
+        if ($eintragId === null && $sprechstundenId === null)
+        {
+            return new JSONResponse(['error' => 'Es muss ein Eintrag oder eine Sprechstunde verknüpft werden.'], Http::STATUS_UNPROCESSABLE_ENTITY);
+        }
         try
         {
-            $fall = $this->sprechstunden->assignEntryToFall($uid, (int)$eintragId, $id);
+            $fall = $this->sprechstunden->assignEntryToFall($uid, $eintragId !== null ? (int)$eintragId : null, $id, $sprechstundenId !== null ? (int)$sprechstundenId : null);
             return new JSONResponse(['fall' => $fall]);
         }
         catch (SprechstundenAccessDeniedException $e)
@@ -562,13 +572,78 @@ final class ApiController extends Controller
         try
         {
             $vorschlaege = $this->sprechstunden->vorschlaege($uid);
-            $used = array_merge($vorschlaege['tags'], $this->sprechstunden->listAllFallTags());
-            $vorschlaege['tags'] = $this->tagKonfig->vorschlaege($used);
+            // eine kanonische Quelle: Pool + verwendete Tags aller Sprechstunden
+            $vorschlaege['tags'] = $this->sprechstunden->alleTags();
             return new JSONResponse($vorschlaege);
         }
         catch (SprechstundenAccessDeniedException $e)
         {
             return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_FORBIDDEN);
+        }
+    }
+
+    /**
+     * Volltextsuche über alle Sprechstunden („wann war das nochmal mit …“):
+     * GET /api/suche?q=… liefert Treffer gruppiert pro Sprechstunde.
+     */
+    #[NoAdminRequired]
+    #[NoCSRFRequired]
+    public function suche(): JSONResponse
+    {
+        $uid = $this->currentUid();
+        if ($uid === null)
+        {
+            return new JSONResponse(['error' => 'Nicht angemeldet.'], Http::STATUS_UNAUTHORIZED);
+        }
+        $q = $this->request->getParam('q');
+        if (!is_string($q))
+        {
+            return new JSONResponse(['error' => 'Der Suchbegriff ist nicht zulässig.'], Http::STATUS_UNPROCESSABLE_ENTITY);
+        }
+        try
+        {
+            return new JSONResponse(['treffer' => $this->sprechstunden->suche($uid, $q)]);
+        }
+        catch (SprechstundenAccessDeniedException $e)
+        {
+            return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_FORBIDDEN);
+        }
+        catch (InvalidArgumentException $e)
+        {
+            return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_UNPROCESSABLE_ENTITY);
+        }
+    }
+
+    /**
+     * PDF-Export der Ereignisse einer Sprechstunde (alle oder nur wichtige):
+     * GET /api/sprechstunden/{id}/export/pdf?modus=alle|wichtig liefert den Download.
+     */
+    #[NoAdminRequired]
+    #[NoCSRFRequired]
+    public function exportPdf(int $id): DataDownloadResponse|JSONResponse
+    {
+        $uid = $this->currentUid();
+        if ($uid === null)
+        {
+            return new JSONResponse(['error' => 'Nicht angemeldet.'], Http::STATUS_UNAUTHORIZED);
+        }
+        $modus = $this->request->getParam('modus', SprechstundenPdfService::MODUS_ALLE);
+        if (!is_string($modus))
+        {
+            return new JSONResponse(['error' => 'Der Export-Modus ist nicht zulässig.'], Http::STATUS_UNPROCESSABLE_ENTITY);
+        }
+        try
+        {
+            $pdf = $this->pdfExport->exportForSprechstunde($uid, $id, $modus);
+            return new DataDownloadResponse($pdf['content'], $pdf['filename'], $pdf['contentType']);
+        }
+        catch (SprechstundenAccessDeniedException $e)
+        {
+            return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_FORBIDDEN);
+        }
+        catch (InvalidArgumentException $e)
+        {
+            return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_UNPROCESSABLE_ENTITY);
         }
     }
 

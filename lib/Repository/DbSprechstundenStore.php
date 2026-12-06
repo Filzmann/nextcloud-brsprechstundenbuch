@@ -188,7 +188,7 @@ final class DbSprechstundenStore implements SprechstundenStore
 
     private const TABLE_ENTRIES = 'brsprech_eintraege';
 
-    private const ENTRY_COLUMNS = ['id', 'sprechstunden_id', 'bereich', 'absender', 'beteiligte', 'tags', 'kurzinhalt', 'aktion', 'digital', 'wichtig', 'termin_start', 'termin_ende', 'kalender_event_uid', 'ergaenzungen', 'created_at'];
+    private const ENTRY_COLUMNS = ['id', 'sprechstunden_id', 'bereich', 'absender', 'beteiligte', 'tags', 'kurzinhalt', 'aktion', 'digital', 'wichtig', 'termin_start', 'termin_ende', 'termin_titel', 'kalender_event_uid', 'ergaenzungen', 'created_at'];
 
     public function insertEntry(int $sprechstundenId, array $entry): array
     {
@@ -247,10 +247,78 @@ final class DbSprechstundenStore implements SprechstundenStore
         return $this->distinctJsonValues(self::TABLE_FAELLE, 'tags');
     }
 
+    public function removeTagGlobal(string $tag): int
+    {
+        $changed = 0;
+        foreach ($this->listAll() as $sprechstunde)
+        {
+            $sprechstundenId = (int)$sprechstunde['id'];
+            $changed += (int)$this->withSprechstundeLock($sprechstundenId, function () use ($sprechstundenId, $tag): int {
+                $n = 0;
+                foreach ($this->listEntriesForSprechstunde($sprechstundenId) as $entry)
+                {
+                    $tags = is_array($entry['tags'] ?? null) ? $entry['tags'] : [];
+                    if (in_array($tag, $tags, true))
+                    {
+                        $this->updateEntry((int)$entry['id'], ['tags' => $this->ohneTag($tags, $tag)]);
+                        $n++;
+                    }
+                }
+                foreach ($this->listFaelleForSprechstunde($sprechstundenId) as $fall)
+                {
+                    $tags = is_array($fall['tags'] ?? null) ? $fall['tags'] : [];
+                    if (in_array($tag, $tags, true))
+                    {
+                        $this->updateFall((int)$fall['id'], ['tags' => $this->ohneTag($tags, $tag)]);
+                        $n++;
+                    }
+                }
+                return $n;
+            });
+        }
+        // entkoppelte Fälle (sprechstunden_id NULL) ebenfalls zentral bereinigen
+        foreach ($this->listAllFaelle() as $fall)
+        {
+            if ($fall['sprechstunden_id'] !== null)
+            {
+                continue;
+            }
+            $tags = is_array($fall['tags'] ?? null) ? $fall['tags'] : [];
+            if (in_array($tag, $tags, true))
+            {
+                $this->updateFall((int)$fall['id'], ['tags' => $this->ohneTag($tags, $tag)]);
+                $changed++;
+            }
+        }
+        return $changed;
+    }
+
+    /** @param list<mixed> $tags @return list<string> */
+    private function ohneTag(array $tags, string $tag): array
+    {
+        return array_values(array_filter($tags, static fn ($t): bool => $t !== $tag));
+    }
+
     /** @return list<string> */
     public function listAllBeteiligte(): array
     {
         return $this->distinctJsonValues(self::TABLE_ENTRIES, 'beteiligte');
+    }
+
+    /** @return list<string> */
+    public function listAllAktionen(): array
+    {
+        $qb = $this->db->getQueryBuilder();
+        $rows = $qb->select('aktion')
+            ->from(self::TABLE_ENTRIES)
+            ->where($qb->expr()->isNotNull('aktion'))
+            ->andWhere($qb->expr()->neq('aktion', $qb->createNamedParameter('', IQueryBuilder::PARAM_STR)))
+            ->groupBy('aktion')
+            ->executeQuery()
+            ->fetchAllAssociative();
+        $list = array_values(array_map(static fn (array $row): string => (string)$row['aktion'], $rows));
+        sort($list, SORT_STRING | SORT_FLAG_CASE);
+        return $list;
     }
 
     /** @return list<string> */
@@ -293,6 +361,16 @@ final class DbSprechstundenStore implements SprechstundenStore
         return $this->getEntryById($eintragId);
     }
 
+    public function setEntryTerminTitel(int $eintragId, ?string $titel): ?array
+    {
+        $qb = $this->db->getQueryBuilder();
+        $qb->update(self::TABLE_ENTRIES)
+            ->set('termin_titel', $qb->createNamedParameter($titel, IQueryBuilder::PARAM_STR))
+            ->where($qb->expr()->eq('id', $qb->createNamedParameter($eintragId, IQueryBuilder::PARAM_INT)))
+            ->executeStatement();
+        return $this->getEntryById($eintragId);
+    }
+
     public function listEntriesForSprechstunde(int $sprechstundenId): array
     {
         $qb = $this->db->getQueryBuilder();
@@ -300,6 +378,29 @@ final class DbSprechstundenStore implements SprechstundenStore
             ->from(self::TABLE_ENTRIES)
             ->where($qb->expr()->eq('sprechstunden_id', $qb->createNamedParameter($sprechstundenId, IQueryBuilder::PARAM_INT)))
             ->orderBy('id', 'ASC')
+            ->executeQuery()
+            ->fetchAllAssociative();
+        return array_map(fn(array $row): array => $this->normalizeEntry($row), $rows);
+    }
+
+    public function searchEntries(string $q): array
+    {
+        $like = '%' . addcslashes($q, '\\%_') . '%';
+        $qb = $this->db->getQueryBuilder();
+        $or = $qb->expr()->orX(
+            $qb->expr()->iLike('e.kurzinhalt', $qb->createNamedParameter($like)),
+            $qb->expr()->iLike('e.aktion', $qb->createNamedParameter($like)),
+            $qb->expr()->iLike('e.absender', $qb->createNamedParameter($like)),
+            $qb->expr()->iLike('e.beteiligte', $qb->createNamedParameter($like)),
+            $qb->expr()->iLike('e.tags', $qb->createNamedParameter($like)),
+            $qb->expr()->iLike('e.termin_titel', $qb->createNamedParameter($like)),
+        );
+        $rows = $qb->select(...[...array_map(static fn (string $column): string => 'e.' . $column, self::ENTRY_COLUMNS), 's.sprechstunde_date', 's.member_uid', 's.anlass'])
+            ->from(self::TABLE_ENTRIES, 'e')
+            ->innerJoin('e', self::TABLE, 's', $qb->expr()->eq('e.sprechstunden_id', 's.id'))
+            ->where($or)
+            ->orderBy('s.sprechstunde_date', 'DESC')
+            ->addOrderBy('e.id', 'DESC')
             ->executeQuery()
             ->fetchAllAssociative();
         return array_map(fn(array $row): array => $this->normalizeEntry($row), $rows);
@@ -396,11 +497,12 @@ final class DbSprechstundenStore implements SprechstundenStore
 
     private const TABLE_FAELLE = 'brsprech_faelle';
 
-    private const FALL_COLUMNS = ['id', 'sprechstunden_id', 'eintrag_id', 'status', 'tags', 'statusverlauf', 'eintrag_ids', 'eintrag_verlauf', 'kontakt_name', 'kontakt_tel', 'kontakt_email', 'betriebszugehoerigkeit', 'einsaetze', 'buero', 'einsatzbegleitung', 'thema', 'notiz', 'information', 'bisherige_massnahmen', 'bookmarks', 'massnahmen', 'weiterleiten_an', 'uebergeben_an', 'created_at', 'updated_at'];
+    private const FALL_COLUMNS = ['id', 'sprechstunden_id', 'sprechstunden_ids', 'eintrag_id', 'status', 'tags', 'statusverlauf', 'eintrag_ids', 'eintrag_verlauf', 'kontakt_name', 'kontakt_tel', 'kontakt_email', 'betriebszugehoerigkeit', 'einsaetze', 'buero', 'einsatzbegleitung', 'thema', 'notiz', 'information', 'bisherige_massnahmen', 'bookmarks', 'massnahmen', 'weiterleiten_an', 'uebergeben_an', 'created_at', 'updated_at'];
 
     public function insertFall(int $sprechstundenId, array $fall): array
     {
         $fall['sprechstunden_id'] = $sprechstundenId;
+        $fall['sprechstunden_ids'] = $fall['sprechstunden_ids'] ?? [$sprechstundenId];
         $qb = $this->db->getQueryBuilder();
         $values = [];
         foreach ($fall as $key => $value)
@@ -659,7 +761,7 @@ final class DbSprechstundenStore implements SprechstundenStore
                 $row[$key] = (int)$row[$key];
             }
         }
-        foreach (['tags', 'statusverlauf', 'eintrag_ids', 'eintrag_verlauf'] as $key)
+        foreach (['tags', 'statusverlauf', 'eintrag_ids', 'eintrag_verlauf', 'sprechstunden_ids'] as $key)
         {
             if (isset($row[$key]) && is_string($row[$key]))
             {
@@ -669,6 +771,23 @@ final class DbSprechstundenStore implements SprechstundenStore
             elseif (!isset($row[$key]) || $row[$key] === null)
             {
                 $row[$key] = [];
+            }
+        }
+        // Verknüpfungsliste: ohne gespeicherte Liste gilt die Ursprungs-Sprechstunde
+        if ($row['sprechstunden_ids'] === [] && $row['sprechstunden_id'] !== null)
+        {
+            $row['sprechstunden_ids'] = [$row['sprechstunden_id']];
+        }
+        // Bookmarks sind Tags: Legacy-Bookmarks-Feld wird in die Tags zusammengeführt (idempotent)
+        if (isset($row['bookmarks']) && is_string($row['bookmarks']) && trim($row['bookmarks']) !== '')
+        {
+            foreach (preg_split('/[,;\n]+/u', $row['bookmarks']) ?: [] as $b)
+            {
+                $b = trim((string)$b);
+                if ($b !== '' && !in_array($b, $row['tags'], true))
+                {
+                    $row['tags'][] = $b;
+                }
             }
         }
         foreach (['created_at', 'updated_at'] as $key)
@@ -715,6 +834,14 @@ final class DbSprechstundenStore implements SprechstundenStore
             {
                 $row[$key] = $row[$key]->setTimezone(new DateTimeZone('UTC'))->format(DATE_ATOM);
             }
+        }
+        if (!array_key_exists('termin_titel', $row) || $row['termin_titel'] === null)
+        {
+            $row['termin_titel'] = null;
+        }
+        else
+        {
+            $row['termin_titel'] = (string)$row['termin_titel'];
         }
         return $row;
     }

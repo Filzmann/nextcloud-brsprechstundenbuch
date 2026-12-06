@@ -14,9 +14,10 @@
         "BR-Mitglied-UID als erfassende Person der Sprechstunde",
         "Verknüpfung zu einem Einzelfall",
         "Anlass, Uhrzeiten sowie Vor-/Nachbereitung der Sprechstunde (regulärer Slot montags/freitags 10-13 Uhr, mittwochs 12-15 Uhr; Nachbereitung der BR-Sitzung als eigener Anlass)",
-        "Optionaler Termin je Eintrag (Start/Ende, UTC) und die Kalender-Event-UID nach Übertragung in den Nextcloud-Kalender des ausführenden Nutzers",
+        "Optionaler Termin je Eintrag (Start/Ende, UTC, Betreff/Titel des Termins) und die Kalender-Event-UID nach Übertragung in den Nextcloud-Kalender des ausführenden Nutzers",
         "Anhang-Metadaten je Eintrag (Dateiname, MIME-Typ, Größe, hochladende Person); Binärdaten liegen in der AppData-Ablage der App",
-        "Eingeladene Bearbeiter-UIDs je Sprechstunde (nur BR-Mitglieder, Einladung ausschließlich durch den Ersteller)"
+        "Eingeladene Bearbeiter-UIDs je Sprechstunde (nur BR-Mitglieder, Einladung ausschließlich durch den Ersteller)",
+        "Gemeinsamer Tag-Pool in AppConfig (tag_pool_v1) für die Tag-Vorschläge; verwendete Tags aus Einträgen und Fällen (auch manuell angelegte) werden automatisch in den Pool übernommen; über die Admin-Einstellungen (Tag-Verwaltung) kann jeder Tag zentral aus Pool, Einträgen und Fällen gelöscht werden (manuelle Löschung durch Gremium/Admin, Zweck: Pflege der Tag-Liste)"
       ],
       "data_subjects": [
         "Beschäftigte und sonstige Personen, die in der Sprechstunde ein Anliegen vortragen (Absender/Beteiligte)",
@@ -24,7 +25,10 @@
       ],
       "purposes": [
         "Dokumentation der in der BR-Sprechstunde bearbeiteten Anliegen mit ausgeführter Aktion/Ablage",
-        "Nachweis und Bericht für die Protokolle der folgenden BR-Sitzung"
+        "Nachweis und Bericht für die Protokolle der folgenden BR-Sitzung",
+        "PDF-Export der Ereignisse einer Sprechstunde (alle oder nur als wichtig markierte) als Download für Sitzungsprotokolle",
+        "Wiederfinden von Einträgen über alle Sprechstunden per Volltextsuche (Kurzinhalt, Aktion, Absender, Beteiligte, Tags, Termin-Titel)",
+        "Tag-Vorschläge (Badge-Klick) aus dem gemeinsamen Tag-Pool und den verwendeten Tags"
       ],
       "access_roles": [
         "Alle BR-Mitglieder (lesend) für alle Sprechstunden, Einträge, Anhänge und Einzelfälle",
@@ -34,7 +38,8 @@
         {
           "category": "BR-Mitglieder",
           "allowed_disclosures": [
-            "Sprechstundenberichte der eigenen Sprechstunden für Sitzungsprotokolle"
+            "Sprechstundenberichte der eigenen Sprechstunden für Sitzungsprotokolle",
+            "PDF-Export der Ereignisse einer Sprechstunde (alle oder nur wichtige) und Suchergebnisse als Download bzw. Anzeige durch BR-Mitglieder"
           ],
           "conditions": [
             "Serverseitige Mitgliedschaftsprüfung der app-lokal gewählten nativen Nextcloud-Gruppe",
@@ -108,7 +113,7 @@
         "business_owner": "Betriebsrat"
       },
       "data_categories": [
-        "Einzelfall-Akte: Notiz, Datum, Name/Kontakt/Tel./E-Mail der ratsuchenden Person, Status, Betriebszugehörigkeit, Einsätze, Büro, Einsatzbegleitung, Thema/Fragestellung, Information, bisherige Maßnahmen, Bookmarks, Maßnahmen, weiterleiten an, übergeben an"
+        "Einzelfall-Akte: Notiz, Datum, Name/Kontakt/Tel./E-Mail der ratsuchenden Person, Status, Betriebszugehörigkeit, Einsätze, Büro, Einsatzbegleitung, Thema/Fragestellung, Information, bisherige Maßnahmen, Maßnahmen, weiterleiten an, übergeben an, Tags (Bookmarks sind Tags und werden in tags zusammengeführt; Legacy-Spalte bookmarks wird nur lesend gemergt), Verknüpfungsliste der Sprechstunden (sprechstunden_ids)"
       ],
       "data_subjects": [
         "Beschäftigte, zu denen ein Einzelfall aus der Sprechstunde angelegt wird"

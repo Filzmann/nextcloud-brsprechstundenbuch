@@ -55,7 +55,14 @@ Der weitere fachliche Zielzustand ist in `README.md` und `ROADMAP.md` beschriebe
   automatisch); die Einzelfall-Vorlage umfasst Notiz/Datum, Name/Kontakt/Tel./
   E-Mail, Status, Betriebszugehörigkeit, Einsätze (aktuell/evtl. alt),
   Büro, Einsatzbegleitung, Thema/Fragestellung, Information, bisherige
-  Maßnahmen, Bookmarks, Maßnahmen, weiterleiten an, übergeben an.
+  Maßnahmen, Maßnahmen, weiterleiten an, übergeben an, Tags. Bookmarks sind
+  Tags und werden in `tags` zusammengeführt (Legacy-Spalte `bookmarks` wird
+  nur lesend gemergt). Die Verknüpfung zur Sprechstunde kommt über die
+  Sprechstunde, aus der geöffnet wird (`sprechstunden_ids`, additive Migration
+  `Version000009Date202612090009`); beim Hinzufügen einer neuen Sprechstunde
+  wandern Maßnahmen aus älteren Sprechstunden nach „Bisherige Maßnahmen“.
+  Sektionen des Fallformulars sind per Stift einzeln entsperrbar; „Maßnahmen“
+  ist immer offen.
 - **Sprechstundenberichte** werden als vorausgefüllte (Sub-)TOPs unter „Bericht
   aus den Sprechstunden“ in brtop für die Sitzung nach der Sprechstunde übergeben
   (Entscheidung 28.11.2026; Cross-App-Vertrag folgt).

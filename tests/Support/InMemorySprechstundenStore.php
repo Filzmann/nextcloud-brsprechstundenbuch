@@ -190,6 +190,27 @@ final class InMemorySprechstundenStore implements SprechstundenStore {
         return $list;
     }
 
+    public function removeTagGlobal(string $tag): int {
+        $changed = 0;
+        foreach ($this->entries as $spId => $list) {
+            foreach ($list as $i => $entry) {
+                $tags = (array)($entry['tags'] ?? []);
+                if (in_array($tag, $tags, true)) {
+                    $this->entries[$spId][$i]['tags'] = array_values(array_filter($tags, static fn($t) => $t !== $tag));
+                    $changed++;
+                }
+            }
+        }
+        foreach ($this->faelle as $id => $fall) {
+            $tags = (array)($fall['tags'] ?? []);
+            if (in_array($tag, $tags, true)) {
+                $this->faelle[$id]['tags'] = array_values(array_filter($tags, static fn($t) => $t !== $tag));
+                $changed++;
+            }
+        }
+        return $changed;
+    }
+
     /** @return list<string> */
     public function listAllBeteiligte(): array {
         $values = [];
@@ -198,6 +219,19 @@ final class InMemorySprechstundenStore implements SprechstundenStore {
                 foreach ((array)($entry['beteiligte'] ?? []) as $b) {
                     if (is_string($b) && $b !== '') $values[$b] = true;
                 }
+            }
+        }
+        $list = array_keys($values);
+        sort($list, SORT_STRING | SORT_FLAG_CASE);
+        return $list;
+    }
+
+    public function listAllAktionen(): array {
+        $values = [];
+        foreach ($this->entries as $list) {
+            foreach ($list as $entry) {
+                $a = trim((string)($entry['aktion'] ?? ''));
+                if ($a !== '') $values[$a] = true;
             }
         }
         $list = array_keys($values);
@@ -218,8 +252,51 @@ final class InMemorySprechstundenStore implements SprechstundenStore {
         return null;
     }
 
+    public function setEntryTerminTitel(int $eintragId, ?string $titel): ?array {
+        foreach ($this->entries as $spId => $list) {
+            foreach ($list as $i => $entry) {
+                if ((int)$entry['id'] === $eintragId) {
+                    $entry['termin_titel'] = $titel;
+                    $this->entries[$spId][$i] = $entry;
+                    return $entry;
+                }
+            }
+        }
+        return null;
+    }
+
     public function listEntriesForSprechstunde(int $sprechstundenId): array {
         return array_values($this->entries[$sprechstundenId] ?? []);
+    }
+
+    public function searchEntries(string $q): array {
+        $needle = strtolower(trim($q));
+        $matches = [];
+        foreach ($this->entries as $spId => $list) {
+            $sp = $this->rows[$spId] ?? [];
+            foreach ($list as $entry) {
+                $haystack = strtolower(implode(' ', array_filter([
+                    (string)($entry['kurzinhalt'] ?? ''),
+                    (string)($entry['aktion'] ?? ''),
+                    (string)($entry['absender'] ?? ''),
+                    implode(' ', (array)($entry['beteiligte'] ?? [])),
+                    implode(' ', (array)($entry['tags'] ?? [])),
+                    (string)($entry['termin_titel'] ?? ''),
+                ])));
+                if ($needle !== '' && str_contains($haystack, $needle)) {
+                    $matches[] = $entry + [
+                        'sprechstunde_date' => $sp['sprechstunde_date'] ?? null,
+                        'member_uid' => $sp['member_uid'] ?? null,
+                        'anlass' => $sp['anlass'] ?? null,
+                    ];
+                }
+            }
+        }
+        usort($matches, static function (array $a, array $b): int {
+            $cmp = strcmp((string)($b['sprechstunde_date'] ?? ''), (string)($a['sprechstunde_date'] ?? ''));
+            return $cmp !== 0 ? $cmp : ((int)$b['id'] <=> (int)$a['id']);
+        });
+        return $matches;
     }
 
     /** @return array<string, int> */
@@ -293,7 +370,9 @@ final class InMemorySprechstundenStore implements SprechstundenStore {
     public function insertFall(int $sprechstundenId, array $fall): array {
         $fall['id'] = $this->nextFallId++;
         $fall['sprechstunden_id'] = $sprechstundenId;
+        $fall['sprechstunden_ids'] = $fall['sprechstunden_ids'] ?? [$sprechstundenId];
         $fall['tags'] = $fall['tags'] ?? [];
+        $fall['bookmarks'] = $fall['bookmarks'] ?? ''; // Legacy-Spalte, DB-Default ''
         $fall['statusverlauf'] = $fall['statusverlauf'] ?? [];
         $fall['eintrag_ids'] = $fall['eintrag_ids'] ?? [];
         $fall['eintrag_verlauf'] = $fall['eintrag_verlauf'] ?? [];
@@ -301,8 +380,24 @@ final class InMemorySprechstundenStore implements SprechstundenStore {
         return $fall;
     }
 
+    /** Leseseitige Normalisierung: sprechstunden_ids-Fallback + Bookmarks werden in Tags zusammengeführt. */
+    private function normalizeFall(array $fall): array {
+        if (!isset($fall['sprechstunden_ids']) || !is_array($fall['sprechstunden_ids']) || $fall['sprechstunden_ids'] === []) {
+            $fall['sprechstunden_ids'] = $fall['sprechstunden_id'] !== null ? [$fall['sprechstunden_id']] : [];
+        }
+        $tags = is_array($fall['tags'] ?? null) ? $fall['tags'] : [];
+        if (isset($fall['bookmarks']) && is_string($fall['bookmarks']) && trim($fall['bookmarks']) !== '') {
+            foreach (preg_split('/[,;\n]+/u', $fall['bookmarks']) ?: [] as $b) {
+                $b = trim((string)$b);
+                if ($b !== '' && !in_array($b, $tags, true)) $tags[] = $b;
+            }
+        }
+        $fall['tags'] = $tags;
+        return $fall;
+    }
+
     public function getFallById(int $id): ?array {
-        return $this->faelle[$id] ?? null;
+        return isset($this->faelle[$id]) ? $this->normalizeFall($this->faelle[$id]) : null;
     }
 
     public function updateFall(int $id, array $changes): array {
@@ -312,11 +407,11 @@ final class InMemorySprechstundenStore implements SprechstundenStore {
     }
 
     public function listFaelleForSprechstunde(int $sprechstundenId): array {
-        return array_values(array_filter($this->faelle, static fn(array $f): bool => (int)$f['sprechstunden_id'] === $sprechstundenId));
+        return array_values(array_map(fn(array $f): array => $this->normalizeFall($f), array_filter($this->faelle, static fn(array $f): bool => (int)$f['sprechstunden_id'] === $sprechstundenId)));
     }
 
     public function listAllFaelle(): array {
-        return array_values($this->faelle);
+        return array_values(array_map(fn(array $f): array => $this->normalizeFall($f), $this->faelle));
     }
 
     /** @return list<string> */

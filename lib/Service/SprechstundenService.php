@@ -25,6 +25,7 @@ final class SprechstundenService
         'absender' => 255,
         'kurzinhalt' => 2000,
         'aktion' => 255,
+        'termin_titel' => 255,
     ];
 
     public function __construct(
@@ -32,8 +33,24 @@ final class SprechstundenService
         private SprechstundenStore $store,
         private BereichsKonfigurationService $bereiche,
         private AnhangLifecycleService $anhaenge,
+        private ?TagKonfigurationService $tagKonfig = null,
     )
     {
+    }
+
+    /**
+     * Manuell angelegte Tags landen in der Tag-Verwaltung (Pool), damit sie als
+     * Vorschläge wieder auftauchen. Ohne konfiguriertes TagKonfig (z. B. Tests) no-op.
+     *
+     * @param list<mixed> $tags
+     */
+    private function mergeTagsIntoPool(array $tags): void
+    {
+        if ($this->tagKonfig === null || $tags === [])
+        {
+            return;
+        }
+        $this->tagKonfig->mergeIntoPool($tags);
     }
 
     /**
@@ -278,7 +295,9 @@ final class SprechstundenService
             $entry = $this->validateEntryFields($data);
             $entry['kalender_event_uid'] = null;
             $entry['created_at'] = new DateTimeImmutable('now', new DateTimeZone('UTC'));
-            return $this->store->insertEntry($sprechstundenId, $entry);
+            $stored = $this->store->insertEntry($sprechstundenId, $entry);
+            $this->mergeTagsIntoPool($stored['tags'] ?? []);
+            return $stored;
         });
     }
 
@@ -305,8 +324,10 @@ final class SprechstundenService
             $merged = array_merge($existing, $data);
             $entry = $this->validateEntryFields($merged);
             $entry['kalender_event_uid'] = $existing['kalender_event_uid'] ?? null;
-            return $this->store->updateEntry($eintragId, $entry)
+            $updated = $this->store->updateEntry($eintragId, $entry)
                 ?? throw new \DomainException('Eintrag nicht gefunden.');
+            $this->mergeTagsIntoPool($updated['tags'] ?? []);
+            return $updated;
         });
     }
 
@@ -355,6 +376,14 @@ final class SprechstundenService
         }
         $entry['termin_start'] = $terminStart;
         $entry['termin_ende'] = $terminEnde;
+        // Optionaler Betreff des Termins (aus dem Kalender-Overlay); leer -> null
+        $terminTitel = $data['termin_titel'] ?? null;
+        if ($terminTitel !== null && (!is_string($terminTitel) || strlen($terminTitel) > self::LIMITS['termin_titel']))
+        {
+            throw new InvalidArgumentException('Ein Feld ist ungültig oder zu lang.');
+        }
+        $terminTitel = is_string($terminTitel) ? trim($terminTitel) : null;
+        $entry['termin_titel'] = $terminTitel === '' ? null : $terminTitel;
         return $entry;
     }
 
@@ -409,13 +438,56 @@ final class SprechstundenService
         return $entries;
     }
 
-    /** @return array{beteiligte: list<string>, tags: list<string>} bekannte Werte für Badge-Felder */
+    /**
+     * Volltextsuche über alle Sprechstunden („wann war das nochmal mit …“):
+     * BR-Mitglieder durchsuchen Kurzinhalt, Aktion, Absender, Beteiligte und
+     * Tags aller Einträge. Ergebnis gruppiert pro Sprechstunde (neueste zuerst),
+     * jede Gruppe mit Sprechstunden-Metadaten und den treffenden Einträgen.
+     * @return list<array{sprechstunde: array<string, mixed>, eintraege: list<array<string, mixed>>}>
+     */
+    public function suche(string $memberUid, string $q): array
+    {
+        $this->assertBrMember($memberUid);
+        $q = trim($q);
+        if (strlen($q) < 2)
+        {
+            throw new InvalidArgumentException('Die Suche benötigt mindestens 2 Zeichen.');
+        }
+        $gruppen = [];
+        foreach ($this->store->searchEntries($q) as $row)
+        {
+            $spId = (int)$row['sprechstunden_id'];
+            if (!isset($gruppen[$spId]))
+            {
+                $sp = $this->store->getById($spId);
+                $gruppen[$spId] = [
+                    'sprechstunde' => [
+                        'id' => $spId,
+                        'sprechstunde_date' => (string)($row['sprechstunde_date'] ?? ($sp['sprechstunde_date'] ?? '')),
+                        'member_uid' => (string)($row['member_uid'] ?? ($sp['member_uid'] ?? '')),
+                        'anlass' => (string)($row['anlass'] ?? ($sp['anlass'] ?? 'sonstiges')),
+                        'start_time' => $sp['start_time'] ?? null,
+                        'end_time' => $sp['end_time'] ?? null,
+                        'bearbeiter' => $this->store->listEditorsForSprechstunde($spId),
+                    ],
+                    'eintraege' => [],
+                ];
+            }
+            $entry = $row;
+            $entry['anhaenge'] = $this->store->listAnhaengeForEintrag((int)$entry['id']);
+            $gruppen[$spId]['eintraege'][] = $entry;
+        }
+        return array_values($gruppen);
+    }
+
+    /** @return array{beteiligte: list<string>, tags: list<string>, aktionen: list<string>} bekannte Werte für Badge-/Kombifelder */
     public function vorschlaege(string $memberUid): array
     {
         $this->assertBrMember($memberUid);
         return [
             'beteiligte' => $this->store->listAllBeteiligte(),
             'tags' => $this->store->listAllTags(),
+            'aktionen' => $this->store->listAllAktionen(),
         ];
     }
 
@@ -423,6 +495,68 @@ final class SprechstundenService
     public function listAllFallTags(): array
     {
         return $this->store->listAllFallTags();
+    }
+
+    /**
+     * Alle Tags aller Sprechstunden: konfigurierter Pool plus tatsächlich
+     * verwendete Tags aus Einträgen und Fallakten. Das ist die eine kanonische
+     * Vereinigung für Einstellungen (Tag-Verwaltung), Filter und Badge-Vorschläge.
+     *
+     * @return list<string>
+     */
+    public function alleTags(): array
+    {
+        $used = array_merge($this->store->listAllTags(), $this->store->listAllFallTags());
+        if ($this->tagKonfig === null)
+        {
+            $clean = [];
+            foreach ($used as $tag)
+            {
+                if (is_string($tag) && $tag !== '')
+                {
+                    $clean[$tag] = true;
+                }
+            }
+            $list = array_keys($clean);
+            sort($list, SORT_STRING | SORT_FLAG_CASE);
+            return $list;
+        }
+        return $this->tagKonfig->vorschlaege($used);
+    }
+
+    /**
+     * Tag-Verwaltung (Einstellungen): speichert den Pool und löscht die explizit
+     * entfernten Tags zentral aus allen Einträgen und Fallakten aller Sprechstunden.
+     * Darf nur über admin-geschützte Endpunkte aufgerufen werden (deny by default
+     * liegt im AdminController). Validiert zuerst ohne Schreibwirkung; schlägt die
+     * Validierung fehl, bleibt der Datenbestand unverändert.
+     *
+     * @param list<mixed> $tags neuer Tag-Pool
+     * @param list<mixed> $geloeschte Tags, die in den Einstellungen entfernt wurden
+     * @return array{tag_pool: list<string>, entfernte_tags: array<string, int>}
+     */
+    public function tagVerwaltungAktualisieren(array $tags, array $geloeschte): array
+    {
+        if ($this->tagKonfig === null)
+        {
+            throw new InvalidArgumentException('Die Tag-Verwaltung ist nicht konfiguriert.');
+        }
+        $pool = $this->tagKonfig->validatePool($tags);
+        $clean = [];
+        foreach ($geloeschte as $tag)
+        {
+            if (!is_string($tag) || trim($tag) === '' || strlen($tag) > TagKonfigurationService::MAX_ITEM)
+            {
+                throw new InvalidArgumentException('Ein Tag ist ungültig.');
+            }
+            $clean[trim($tag)] = true;
+        }
+        $entfernt = [];
+        foreach (array_keys($clean) as $tag)
+        {
+            $entfernt[$tag] = $this->store->removeTagGlobal($tag);
+        }
+        return ['tag_pool' => $this->tagKonfig->speichernPool($pool), 'entfernte_tags' => $entfernt];
     }
 
     /** Erlaubte Statuswerte der Einzelfall-Akte. */
@@ -449,7 +583,6 @@ final class SprechstundenService
         'notiz' => 4000,
         'information' => 4000,
         'bisherige_massnahmen' => 4000,
-        'bookmarks' => 2000,
         'massnahmen' => 4000,
     ];
 
@@ -479,6 +612,8 @@ final class SprechstundenService
             $fall['statusverlauf'] = [];
             $fall['eintrag_ids'] = [];
             $fall['eintrag_verlauf'] = [];
+            // Verknüpfung zur Sprechstunde: Liste, startet mit der anlegenden Sprechstunde
+            $fall['sprechstunden_ids'] = [$sprechstundenId];
             if ($fall['eintrag_id'] !== null)
             {
                 $entry = $this->store->getEntryById((int)$fall['eintrag_id']);
@@ -490,7 +625,9 @@ final class SprechstundenService
             }
             $fall['created_at'] = $now;
             $fall['updated_at'] = $now;
-            return $this->store->insertFall($sprechstundenId, $fall);
+            $storedFall = $this->store->insertFall($sprechstundenId, $fall);
+            $this->mergeTagsIntoPool($storedFall['tags'] ?? []);
+            return $storedFall;
         });
     }
 
@@ -515,6 +652,25 @@ final class SprechstundenService
         $work = function () use ($memberUid, $fallId, $changes): array
         {
             $fall = $this->assertFallAccess($memberUid, $fallId);
+            // Bookmarks sind Tags: Legacy-Bookmarks-Feld wird in die Tags zusammengeführt
+            if (array_key_exists('bookmarks', $changes))
+            {
+                $extra = [];
+                if (is_string($changes['bookmarks']))
+                {
+                    foreach (preg_split('/[,;\n]+/u', $changes['bookmarks']) ?: [] as $b)
+                    {
+                        $b = trim((string)$b);
+                        if ($b !== '')
+                        {
+                            $extra[] = $b;
+                        }
+                    }
+                }
+                $base = is_array($changes['tags'] ?? null) ? $changes['tags'] : (is_array($fall['tags'] ?? null) ? $fall['tags'] : []);
+                $changes['tags'] = array_merge($base, $extra);
+                unset($changes['bookmarks']);
+            }
             $allowed = array_keys(self::FALL_LIMITS);
             $filtered = [];
             foreach ($allowed as $field)
@@ -530,7 +686,9 @@ final class SprechstundenService
                 $validated['tags'] = $this->validateTags($changes['tags']);
             }
             $validated['updated_at'] = new DateTimeImmutable('now', new DateTimeZone('UTC'));
-            return $this->store->updateFall((int)$fall['id'], $validated);
+            $updatedFall = $this->store->updateFall((int)$fall['id'], $validated);
+            $this->mergeTagsIntoPool($updatedFall['tags'] ?? []);
+            return $updatedFall;
         };
         if ($existing['sprechstunden_id'] !== null)
         {
@@ -575,47 +733,95 @@ final class SprechstundenService
     }
 
     /**
-     * Verknüpft einen Eintrag mit einer Fallakte (idempotent, ohne Duplikate).
+     * Verknüpft einen Eintrag und/oder eine Sprechstunde mit einer Fallakte
+     * (idempotent, ohne Duplikate). Die Verknüpfung zur Sprechstunde kommt über die
+     * Sprechstunde, aus der geöffnet wird: Wird ein alter Einzelfall aus einer neuen
+     * Sprechstunde geöffnet, wird diese zur Verknüpfungsliste (sprechstunden_ids)
+     * hinzugefügt. Dabei wandern Maßnahmen aus älteren Sprechstunden nach
+     * "Bisherige Maßnahmen" (massnahmen wird dafür geleert). Analog wird der
+     * verknüpfte Eintrag in eintrag_ids/eintrag_verlauf aufgenommen.
+     *
      * @return array<string, mixed> die aktualisierte Fallakte
      */
-    public function assignEntryToFall(string $memberUid, int $eintragId, int $fallId): array
+    public function assignEntryToFall(string $memberUid, ?int $eintragId, int $fallId, ?int $sprechstundenId = null): array
     {
         $fall = $this->assertFallAccess($memberUid, $fallId);
-        $entry = $this->store->getEntryById($eintragId);
-        if ($entry === null)
+        if ($eintragId === null && $sprechstundenId === null)
+        {
+            throw new InvalidArgumentException('Es muss ein Eintrag oder eine Sprechstunde verknüpft werden.');
+        }
+        $entry = $eintragId !== null ? $this->store->getEntryById($eintragId) : null;
+        if ($eintragId !== null && $entry === null)
         {
             throw new SprechstundenAccessDeniedException('Nur BR-Mitglieder dürfen Fälle bearbeiten.');
         }
-        $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
-        $ids = array_map('intval', is_array($fall['eintrag_ids'] ?? null) ? $fall['eintrag_ids'] : []);
-        if (!in_array($eintragId, $ids, true))
+        $spId = $sprechstundenId ?? ($entry !== null ? (int)$entry['sprechstunden_id'] : null);
+        if ($sprechstundenId !== null)
         {
-            $ids[] = $eintragId;
-        }
-        // Chronologischer Verlauf: Text des Eintrags mit Datum bleibt in der Fallakte erhalten
-        $verlauf = is_array($fall['eintrag_verlauf'] ?? null) ? $fall['eintrag_verlauf'] : [];
-        $found = false;
-        foreach ($verlauf as $i => $v)
-        {
-            if (isset($v['eintrag_id']) && (int)$v['eintrag_id'] === $eintragId)
+            $this->assertCanEdit($memberUid, $sprechstundenId);
+            if ($entry !== null && (int)$entry['sprechstunden_id'] !== $sprechstundenId)
             {
-                $verlauf[$i]['removed'] = false;
-                $verlauf[$i]['kurzinhalt'] = (string)($entry['kurzinhalt'] ?? ($v['kurzinhalt'] ?? ''));
-                $verlauf[$i]['bereich'] = (string)($entry['bereich'] ?? ($v['bereich'] ?? ''));
-                $verlauf[$i]['aktion'] = (string)($entry['aktion'] ?? ($v['aktion'] ?? ''));
-                $verlauf[$i]['verknuepft_am'] = $now->format(DATE_ATOM);
-                $found = true;
+                throw new InvalidArgumentException('Der Eintrag gehört nicht zu dieser Sprechstunde.');
             }
         }
-        if (!$found)
+        $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+        // Verknüpfungsliste der Sprechstunden (sprechstunden_id bleibt die Ursprungs-Sprechstunde)
+        $spIds = array_map('intval', is_array($fall['sprechstunden_ids'] ?? null) ? $fall['sprechstunden_ids'] : []);
+        if ($fall['sprechstunden_id'] !== null)
         {
-            $verlauf[] = $this->entryVerlaufSnapshot($entry, $now);
+            $spIds[] = (int)$fall['sprechstunden_id'];
         }
-        return $this->store->updateFall((int)$fall['id'], [
-            'eintrag_ids' => $ids,
-            'eintrag_verlauf' => $verlauf,
+        $spIds = array_values(array_unique($spIds));
+        $neueSprechstunde = $spId !== null && !in_array($spId, $spIds, true);
+        if ($neueSprechstunde)
+        {
+            $spIds[] = $spId;
+        }
+        $changes = [
+            'sprechstunden_ids' => $spIds,
             'updated_at' => $now,
-        ]);
+        ];
+        if ($neueSprechstunde)
+        {
+            // Maßnahmen aus älteren Sprechstunden wandern nach "Bisherige Maßnahmen"
+            $massnahmen = trim((string)($fall['massnahmen'] ?? ''));
+            if ($massnahmen !== '')
+            {
+                $bisherige = trim((string)($fall['bisherige_massnahmen'] ?? ''));
+                $changes['bisherige_massnahmen'] = $bisherige === '' ? $massnahmen : $bisherige . "\n" . $massnahmen;
+                $changes['massnahmen'] = '';
+            }
+        }
+        if ($entry !== null)
+        {
+            $ids = array_map('intval', is_array($fall['eintrag_ids'] ?? null) ? $fall['eintrag_ids'] : []);
+            if (!in_array($eintragId, $ids, true))
+            {
+                $ids[] = $eintragId;
+            }
+            // Chronologischer Verlauf: Text des Eintrags mit Datum bleibt in der Fallakte erhalten
+            $verlauf = is_array($fall['eintrag_verlauf'] ?? null) ? $fall['eintrag_verlauf'] : [];
+            $found = false;
+            foreach ($verlauf as $i => $v)
+            {
+                if (isset($v['eintrag_id']) && (int)$v['eintrag_id'] === $eintragId)
+                {
+                    $verlauf[$i]['removed'] = false;
+                    $verlauf[$i]['kurzinhalt'] = (string)($entry['kurzinhalt'] ?? ($v['kurzinhalt'] ?? ''));
+                    $verlauf[$i]['bereich'] = (string)($entry['bereich'] ?? ($v['bereich'] ?? ''));
+                    $verlauf[$i]['aktion'] = (string)($entry['aktion'] ?? ($v['aktion'] ?? ''));
+                    $verlauf[$i]['verknuepft_am'] = $now->format(DATE_ATOM);
+                    $found = true;
+                }
+            }
+            if (!$found)
+            {
+                $verlauf[] = $this->entryVerlaufSnapshot($entry, $now);
+            }
+            $changes['eintrag_ids'] = $ids;
+            $changes['eintrag_verlauf'] = $verlauf;
+        }
+        return $this->store->updateFall((int)$fall['id'], $changes);
     }
 
     /**

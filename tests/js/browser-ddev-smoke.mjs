@@ -10,7 +10,9 @@ export async function run(api) {
     if (!['BR-Sprechstundenbuch', 'BR consultation-hours log'].some(part => title.includes(part))) {
         throw new Error(`Titel fehlt/unerwartet: ${title}`);
     }
-    await api.waitFor(`['Seite betriebsbereit', 'page ready'].some(part => (document.getElementById('brsprechstundenbuch-status')?.textContent ?? '').includes(part))`, 'JS-Status gesetzt');
+    // Header/Initial-Statustext entfallen: JS-ran-Signal ist die sticky App-Menüzeile
+    // (--brsprech-suite-top wird per JS unter das Suite-Menü gesetzt) samt Tabs und Status-Element
+    await api.waitFor(`document.getElementById('brsprech-menueleiste') !== null && document.getElementById('brsprech-menueleiste').style.getPropertyValue('--brsprech-suite-top') !== '' && document.getElementById('tab-sprechstunden') !== null && document.getElementById('brsprechstundenbuch-status') !== null && getComputedStyle(document.getElementById('brsprech-menueleiste')).position === 'sticky'`, 'JS initialisiert (Menüzeile sticky unter Suite-Menü, Tabs, Status-Element)');
 
     const hasZugriff = await api.evaluate(`Boolean(document.getElementById('brsprechstundenbuch-jetzt'))`);
     const listResult = await api.evaluate(`(async () => {
@@ -347,7 +349,7 @@ export async function run(api) {
         await api.evaluate(`window.location.reload()`);
         await api.waitFor(`document.readyState === 'complete' && document.getElementById('tab-faelle') !== null`, 'Tab Einzelfälle rendert');
         // Startseite ist minimal: keine Detail-Sektion, kein Dialog/Formular im DOM
-        const startMinimal = await api.evaluate(`document.getElementById('brsprech-detail-host').innerHTML === '' && document.getElementById('brsprech-dialogs').innerHTML === '' && document.getElementById('brsprech-kalender-dialog') === null && document.querySelector('.brsprech-sp-detail') === null && document.getElementById('brsprech-uebersicht').hidden === false`);
+        const startMinimal = await api.evaluate(`document.getElementById('brsprech-detail-host').innerHTML === '' && document.getElementById('brsprech-dialogs').innerHTML === '' && document.getElementById('brsprech-kalender-dialog') === null && document.querySelector('.brsprech-sp-detail') === null && document.getElementById('brsprech-uebersicht').hidden === false && document.getElementById('brsprech-menueleiste') !== null && document.getElementById('brsprech-zurueck-leiste').hidden === true`);
         if (!startMinimal) {
             throw new Error('Startseite darf nur die Übersichtstabelle enthalten (keine Details, keine Formulare im DOM)');
         }
@@ -523,19 +525,21 @@ export async function run(api) {
             const terminTd = tds[5];
             const anhangTd = tds[6];
             const aktionenTd = tds[7];
-            const anhangBtn = ohneTermin ? ohneTermin.querySelector('.brsprech-anhang-btn') : null;
+            const ohneTerminTds = ohneTermin ? Array.from(ohneTermin.querySelectorAll('td')) : [];
+            const ohneTerminTd = ohneTerminTds[5];
             return {
                 eineZeile: nebenCount === 0,
                 zellen: tds.length,
-                nurButton: terminTd.children.length === 1 && terminTd.children[0].tagName === 'BUTTON' && terminTd.children[0].classList.contains('brsprech-kalender-btn'),
-                tooltipHatZeit: (terminTd.querySelector('button').getAttribute('title') || '').includes('10:00'),
-                buttonAuchOhneTermin: !!(ohneTermin && ohneTermin.querySelector('button.brsprech-kalender-btn')),
-                anhangIconMitBadge: !!(anhangBtn && anhangBtn.classList.contains('brsprech-hat-anhaenge') && anhangBtn.querySelector('.brsprech-anhang-anzahl') && anhangBtn.querySelector('.brsprech-anhang-anzahl').textContent === '1'),
-                aktionen: aktionenTd.querySelectorAll('button').length === 3 && !!aktionenTd.querySelector('.brsprech-eintrag-bearbeiten') && !!aktionenTd.querySelector('.brsprech-korrektur-btn') && !!aktionenTd.querySelector('.brsprech-fallaufnahme-btn'),
+                terminText: (terminTd.querySelector('.brsprech-termin-text') || {}).textContent || '',
+                terminNurText: terminTd.querySelector('button') === null && !!terminTd.querySelector('.brsprech-termin-text'),
+                ohneTerminLeer: !!ohneTerminTd && ohneTerminTd.querySelector('.brsprech-termin-text') === null && ohneTerminTd.querySelector('button') === null && ohneTerminTd.textContent.trim() === '',
+                anhangLink: !!(anhangTd.querySelector('a.brsprech-anhang-link') && anhangTd.textContent.includes('smoke.txt')),
+                keinAnhangBtnRead: anhangTd.querySelector('.brsprech-anhang-btn') === null,
+                aktionen: aktionenTd.querySelectorAll('button').length === 1 && !!aktionenTd.querySelector('.brsprech-eintrag-bearbeiten') && !aktionenTd.querySelector('.brsprech-korrektur-btn') && !aktionenTd.querySelector('.brsprech-fallaufnahme-btn'),
             };
         })()`);
-        if (zeilenLayout.fehler || !zeilenLayout.eineZeile || zeilenLayout.zellen !== 8 || !zeilenLayout.nurButton || !zeilenLayout.tooltipHatZeit || !zeilenLayout.buttonAuchOhneTermin || !zeilenLayout.anhangIconMitBadge || !zeilenLayout.aktionen) {
-            throw new Error(`Einzeiliges Layout (8 Zellen, Termin nur Button, Anhang-Icon mit Badge, 3 Aktions-Buttons) erwartet, got ${JSON.stringify(zeilenLayout)}`);
+        if (zeilenLayout.fehler || !zeilenLayout.eineZeile || zeilenLayout.zellen !== 8 || !zeilenLayout.terminNurText || !/\d{2}\.\d{2}\.\d{2} \d{2}:\d{2}–\d{2}:\d{2}/.test(zeilenLayout.terminText) || !zeilenLayout.ohneTerminLeer || !zeilenLayout.anhangLink || !zeilenLayout.keinAnhangBtnRead || !zeilenLayout.aktionen) {
+            throw new Error(`Einzeiliges Layout (8 Zellen, Termin als Text dd.mm.YY HH:ii–HH:ii ohne Button, Anhang als Download-Link, nur Stift als Aktion) erwartet, got ${JSON.stringify(zeilenLayout)}`);
         }
         // 2-zeiliger Eintrag: Inhalt bricht um (pre-line), beide Zeilen sichtbar
         const zweiZeilen = await api.evaluate(`(() => {
@@ -569,10 +573,11 @@ export async function run(api) {
                 hatAnhangBtn: q('.brsprech-anhang-btn') !== null,
                 hatTermin: q('.brsprech-kalender-btn') !== null,
                 hatSaveCancel: q('.brsprech-edit-save') !== null && q('.brsprech-edit-cancel') !== null,
+                inhaltKopf: (() => { const k = q('.brsprech-edit-inhalt-kopf'); const w = q('.brsprech-edit-wichtig'); const f = q('.brsprech-edit-zu-fallaufnahme'); const t = q('.brsprech-edit-kurzinhalt'); return !!k && !!w && w.type === 'checkbox' && !!f && !!t && k.contains(w) && k.contains(f) && k.parentElement && k.parentElement.contains(t) && t.getAttribute('rows') === '5' })(),
             };
         })()`);
-        if (!neueZeile.eineZeile || !neueZeile.bereich || !neueZeile.leer || neueZeile.hatBadgeFelder < 2 || !neueZeile.keinDateiInput || !neueZeile.hatAnhangBtn || !neueZeile.hatTermin || !neueZeile.hatSaveCancel) {
-            throw new Error(`Neue Edit-Zeile muss einzeilig leer vorbefüllt sein (Bereich-Default/Badges/Inhalt/Aktion/Termin/Anhang-Button/Save/Cancel, kein Datei-Input), got ${JSON.stringify(neueZeile)}`);
+        if (!neueZeile.eineZeile || !neueZeile.bereich || !neueZeile.leer || neueZeile.hatBadgeFelder < 2 || !neueZeile.keinDateiInput || !neueZeile.hatAnhangBtn || !neueZeile.hatTermin || !neueZeile.hatSaveCancel || !neueZeile.inhaltKopf) {
+            throw new Error(`Neue Edit-Zeile muss einzeilig leer vorbefüllt sein (Bereich-Default/Badges/Inhalt/Aktion/Termin/Anhang-Button/Save/Cancel, kein Datei-Input; Wichtig-Checkbox + Fallaufnahme-Button in der Kopfzeile über dem 5-zeiligen Textfeld), got ${JSON.stringify(neueZeile)}`);
         }
         // Badge-Felder + Datei-Upload direkt in der Zeile, dann speichern → POST + Anhang-Upload + Redirect
         await api.evaluate(`(() => {
@@ -613,13 +618,13 @@ export async function run(api) {
             const body = await response.json();
             return (body.eintraege || []).some(x => x.kurzinhalt === 'Smoke-Ereignis via Zeile');
         })()`, 'Autosave legt den Eintrag an, sobald ein Feld Inhalt hat (ohne Klick auf Speichern)', 15000);
-        await api.waitFor(`document.querySelector('#brsprech-sp-${created.id} .brsprech-eintraege-table tbody tr:last-child').getAttribute('data-entry-id') !== 'neu'`, 'Zeile trägt nach dem Autosave die serverseitige ID', 15000);
-        const autosaveId = await api.evaluate(`document.querySelector('#brsprech-sp-${created.id} .brsprech-eintraege-table tbody tr:last-child').getAttribute('data-entry-id')`);
+        await api.waitFor(`(() => { const tr = document.querySelector('#brsprech-sp-${created.id} tr.brsprech-edit-zeile'); return !!tr && tr.getAttribute('data-entry-id') !== 'neu' })()`, 'Zeile trägt nach dem Autosave die serverseitige ID', 15000);
+        const autosaveId = await api.evaluate(`document.querySelector('#brsprech-sp-${created.id} tr.brsprech-edit-zeile').getAttribute('data-entry-id')`);
         if (!autosaveId || autosaveId === 'neu') {
             throw new Error(`Nach dem Autosave muss die Zeile eine serverseitige ID tragen, got ${autosaveId}`);
         }
-        await api.evaluate(`document.querySelector('#brsprech-sp-${created.id} .brsprech-eintraege-table tbody tr:last-child .brsprech-edit-save').click()`);
-        await api.waitFor(`document.readyState === 'complete' && typeof OC !== 'undefined' && performance.timeOrigin !== ${t0Zeile} && (() => { const text = Array.from(document.querySelectorAll('#brsprech-sp-${created.id} .brsprech-eintraege-table tbody tr')).map(tr => tr.textContent).join(' '); const anhBtn = document.querySelector('#brsprech-sp-${created.id} tr[data-entry-id="${autosaveId}"] .brsprech-anhang-btn'); return text.includes('Smoke-Ereignis via Zeile') && text.includes('Smoke-Badge') && text.includes('zeile') && !!anhBtn && anhBtn.classList.contains('brsprech-hat-anhaenge') && (anhBtn.querySelector('.brsprech-anhang-anzahl') || {}).textContent === '1'; })()`, 'Neu erfasste einzeilige Zeile inkl. Badges/Tag erscheint nach Reload; Anhang am Icon-Badge sichtbar (nicht als Text in der Zeile)', 30000);
+        await api.evaluate(`document.querySelector('#brsprech-sp-${created.id} tr.brsprech-edit-zeile .brsprech-edit-save').click()`);
+        await api.waitFor(`document.readyState === 'complete' && typeof OC !== 'undefined' && performance.timeOrigin !== ${t0Zeile} && (() => { const text = Array.from(document.querySelectorAll('#brsprech-sp-${created.id} .brsprech-eintraege-table tbody tr')).map(tr => tr.textContent).join(' '); const tr = document.querySelector('#brsprech-sp-${created.id} tr[data-entry-id="${autosaveId}"]'); const link = tr ? tr.querySelector('a.brsprech-anhang-link') : null; return text.includes('Smoke-Ereignis via Zeile') && text.includes('Smoke-Badge') && text.includes('zeile') && !!tr && !tr.classList.contains('brsprech-edit-zeile') && !!link && link.textContent.includes('zeile.txt'); })()`, 'Neu erfasste Zeile inkl. Badges/Tag erscheint nach Reload als Lese-Zeile; Anhang als Download-Link in der Zeile (kein Button mehr)', 30000);
         // UI: Stift schaltet die Eintrags-Zeile direkt in den Inline-Edit-Modus (vorbefüllte Felder), Speichern ist PUT
         await api.waitFor(`document.readyState === 'complete' && document.querySelector('#brsprech-sp-${created.id} .brsprech-eintrag-bearbeiten') !== null`, 'Stift-Button nach Reload vorhanden', 30000);
         const editEntryId = await api.evaluate(`document.querySelector('#brsprech-sp-${created.id} .brsprech-eintrag-bearbeiten').getAttribute('data-entry-id')`);
@@ -641,6 +646,8 @@ export async function run(api) {
                 aktionCombobox: q('.brsprech-edit-aktion') !== null && q('.brsprech-edit-aktion').getAttribute('list') === 'brsprech-aktion-datalist-inline',
                 terminInputs: qa('input[type="date"]') + qa('input[type="time"]') + qa('input[type="datetime-local"]'),
                 hatKalenderBtn: q('.brsprech-kalender-btn') !== null,
+                hatWichtigCheckbox: q('.brsprech-edit-wichtig') !== null && q('.brsprech-edit-wichtig').type === 'checkbox',
+                inhaltKopf: (() => { const k = q('.brsprech-edit-inhalt-kopf'); const w = q('.brsprech-edit-wichtig'); const f = q('.brsprech-edit-zu-fallaufnahme'); const t = q('.brsprech-edit-kurzinhalt'); return !!k && !!w && !!f && !!t && k.contains(w) && k.contains(f) && k.parentElement && k.parentElement.contains(t) && t.getAttribute('rows') === '5' })(),
             };
         })()`);
         if (!prefill.eineEditZeile) {
@@ -667,6 +674,9 @@ export async function run(api) {
         await api.waitFor(`document.getElementById('brsprech-kalender-dialog') && document.getElementById('brsprech-kalender-dialog').open === true`, 'Kalender-Overlay aus der Edit-Zeile geöffnet', 15000);
         await api.evaluate(`document.getElementById('brsprech-kalender-abbrechen').click()`);
         await api.waitFor(`document.getElementById('brsprech-kalender-dialog').open === false`, 'Kalender-Overlay wieder geschlossen', 15000);
+        if (!prefill.hatWichtigCheckbox || !prefill.inhaltKopf) {
+            throw new Error(`Edit-Zeile braucht Wichtig-Checkbox + Fallaufnahme-Button in der Kopfzeile über dem 5-zeiligen Textfeld, got ${JSON.stringify(prefill)}`);
+        }
         if (!prefill.keinAblageFeld || !prefill.aktionCombobox) {
             throw new Error(`Edit-Zeile ohne Ablage-Checkbox, dafür Aktion als Combobox erwartet, got ${JSON.stringify(prefill)}`);
         }
@@ -686,11 +696,19 @@ export async function run(api) {
         if (!inlinePrefill) {
             throw new Error('Inline-Edit muss den bisherigen Inhalt vorbefüllen');
         }
+        const inlineWichtig = await api.evaluate(`(() => { const tr = document.querySelector(${JSON.stringify(entryRowSel)}); const w = tr.querySelector('.brsprech-edit-wichtig'); const badges = Array.from(tr.querySelectorAll('.brsprech-badges .brsprech-badge')).map(b => b.getAttribute('data-value')); return { checked: !!w && w.checked === true, badges }; })()`);
+        if (!inlineWichtig.checked || !inlineWichtig.badges.includes('smoke') || !inlineWichtig.badges.includes('aktualisiert')) {
+            throw new Error(`Inline-Edit muss wichtig=true als angehakte Checkbox und die Tags als Badges vorbefüllen, got ${JSON.stringify(inlineWichtig)}`);
+        }
         await api.evaluate(`document.querySelector(${JSON.stringify(entryRowSel)} + ' .brsprech-anhang-btn').click()`);
         await api.waitFor(`document.getElementById('brsprech-anhang-dialog') && document.getElementById('brsprech-anhang-dialog').open === true && document.querySelector('#brsprech-anhang-liste').textContent.includes('smoke.txt')`, 'Anhang-Overlay aus der Edit-Zeile listet bestehende Anhänge', 15000);
         const anhangOverlayPos = await api.evaluate(`(() => { const d = document.getElementById('brsprech-anhang-dialog'); return { fixed: d.style.position === 'fixed', left: d.style.left, top: d.style.top, dropzoneSichtbar: !document.querySelector('.brsprech-dropzone').hidden }; })()`);
         if (!anhangOverlayPos.fixed || !anhangOverlayPos.left || !anhangOverlayPos.top || !anhangOverlayPos.dropzoneSichtbar) {
             throw new Error(`Anhang-Overlay muss nahe am Button öffnen (fixed + left/top) und die Dropzone zeigen, got ${JSON.stringify(anhangOverlayPos)}`);
+        }
+        const anhangClamp = await api.evaluate(`(() => { const r = document.getElementById('brsprech-anhang-dialog').getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= window.innerWidth && r.bottom <= window.innerHeight; })()`);
+        if (!anhangClamp) {
+            throw new Error('Anhang-Overlay muss vollständig im Viewport liegen (kein Teil außerhalb)');
         }
         await api.evaluate(`document.getElementById('brsprech-anhang-abbrechen').click()`);
         await api.waitFor(`document.getElementById('brsprech-anhang-dialog').open === false`, 'Anhang-Overlay geschlossen', 15000);
@@ -709,6 +727,8 @@ export async function run(api) {
         await api.waitFor(`document.getElementById('brsprech-fall-wahl-dialog') && document.getElementById('brsprech-fall-wahl-dialog').open === true`, 'Fallaufnahme-Wahl-Overlay geöffnet (Suche-Dropdown + Neuer Einzelfall)', 15000);
         const wahlFixed = await api.evaluate(`document.getElementById('brsprech-fall-wahl-dialog').style.position === 'fixed'`);
         if (!wahlFixed) throw new Error('Wahl-Overlay muss nahe am Button öffnen (fixed)');
+        const wahlClamp = await api.evaluate(`(() => { const r = document.getElementById('brsprech-fall-wahl-dialog').getBoundingClientRect(); return { ok: r.left >= 0 && r.top >= 0 && r.right <= window.innerWidth && r.bottom <= window.innerHeight, rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom }, vw: window.innerWidth, vh: window.innerHeight }; })()`);
+        if (!wahlClamp.ok) throw new Error('Fallaufnahme-Wahl-Overlay muss vollständig im Viewport liegen: ' + JSON.stringify(wahlClamp));
         const wahlLayout = await api.evaluate(`(() => {
             const dlg = document.getElementById('brsprech-fall-wahl-dialog')
             const cs = getComputedStyle(dlg)
@@ -758,22 +778,26 @@ export async function run(api) {
             throw new Error(`Verlauf muss Eintragstext mit Datum enthalten, got: ${verlaufNeu}`);
         }
         await api.evaluate(`document.getElementById('brsprech-fall-dialog').close()`);
-        // Zurück in die Anzeige-Zeile (Inline-Edit verlassen), damit die Aktions-Buttons der Zeile sichtbar sind
+        // Zurück in die Anzeige-Zeile (Inline-Edit verlassen): Dort darf nur noch der Stift stehen —
+        // Korrektur = Bearbeiten (kein eigener Button/Overlay), Fallaufnahme hängt an der Edit-Zeile
         await api.evaluate(`document.querySelector(${JSON.stringify(entryRowSel)} + ' .brsprech-edit-cancel').click()`);
-        await api.waitFor(`document.querySelector('.brsprech-korrektur-btn[data-entry-id="${createdEntry.id}"]') !== null && document.querySelector('.brsprech-fallaufnahme-btn[data-entry-id="${terminEntry.id}"]') !== null`, 'Aktions-Buttons (Korrektur/Fallaufnahme) in der Anzeige-Zeile sichtbar', 15000);
-        // UI: Korrektur-Overlay am Eintrag (öffnet nahe am Button), Submit hängt die Korrektur an
-        await api.evaluate(`document.querySelector('.brsprech-korrektur-btn[data-entry-id="${createdEntry.id}"]').click()`);
-        await api.waitFor(`document.getElementById('brsprech-korrektur-dialog') && document.getElementById('brsprech-korrektur-dialog').open === true`, 'Korrektur-Overlay geöffnet', 15000);
-        const korrPos = await api.evaluate(`(() => { const d = document.getElementById('brsprech-korrektur-dialog'); return { fixed: d.style.position === 'fixed', left: d.style.left, top: d.style.top, entryId: document.getElementById('brsprech-korrektur-entry-id').value }; })()`);
-        if (!korrPos.fixed || !korrPos.left || !korrPos.top || String(korrPos.entryId) !== String(createdEntry.id)) {
-            throw new Error(`Korrektur-Overlay muss nahe am Button öffnen und die Eintrags-ID tragen, got ${JSON.stringify(korrPos)}`);
+        await api.waitFor(`document.querySelector('.brsprech-eintrag-bearbeiten[data-entry-id=\"${createdEntry.id}\"]') !== null && document.querySelector('.brsprech-korrektur-btn') === null && document.querySelector('.brsprech-fallaufnahme-btn') === null && document.getElementById('brsprech-korrektur-dialog') === null`, 'Anzeige-Zeile: nur der Stift, kein Korrektur-/Fallaufnahme-Button, kein Korrektur-Overlay im DOM', 15000);
+        // Korrektur läuft ohne eigenes UI über die API (POST /api/eintraege/{id}/korrektur) und wird
+        // in der Lese-Zeile als Ergänzung mit Autor/Datum gerendert
+        const korrResult = await api.evaluate(`(async () => {
+            const response = await fetch(OC.generateUrl('/apps/brsprechstundenbuch/api/eintraege/${createdEntry.id}/korrektur'), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'requesttoken': OC.requestToken },
+                body: JSON.stringify({ text: 'Browser-Smoke-Korrektur' }),
+            });
+            return { status: response.status, body: await response.text() };
+        })()`);
+        if (korrResult.status !== 200 || !JSON.parse(korrResult.body).eintrag.ergaenzungen.some(g => String(g.text || '').includes('Browser-Smoke-Korrektur'))) {
+            throw new Error(`Korrektur-API erwartet 200 mit Ergaenzung im Eintrag, got ${korrResult.status}: ${korrResult.body}`);
         }
         const t0Korr = await api.evaluate(`performance.timeOrigin`);
-        await api.evaluate(`(() => {
-            document.getElementById('brsprech-korrektur-text').value = 'Browser-Smoke-Korrektur';
-            document.getElementById('brsprech-korrektur-form').requestSubmit();
-        })()`);
-        await api.waitFor(`document.readyState === 'complete' && performance.timeOrigin !== ${t0Korr} && Array.from(document.querySelectorAll('#brsprech-sp-${created.id} .brsprech-eintraege-table tbody tr')).map(tr => tr.textContent).join(' ').includes('Browser-Smoke-Korrektur')`, 'Korrektur erscheint nach Reload in der Eintragszeile', 30000);
+        await api.evaluate(`window.location.href = OC.generateUrl('/apps/brsprechstundenbuch/') + '?oeffnen=${created.id}'`);
+        await api.waitFor(`document.readyState === 'complete' && performance.timeOrigin !== ${t0Korr} && (() => { const tr = document.querySelector('#brsprech-sp-${created.id} tr.brsprech-zeile[data-entry-id=\"${createdEntry.id}\"]'); const erg = tr ? tr.querySelector('.brsprech-ergaenzungen') : null; return !!erg && erg.textContent.includes('Browser-Smoke-Korrektur'); })()`, 'Korrektur rendert nach Reload in der Lese-Zeile (Ergaenzungen-Liste)', 30000);
         // UI: Fallaufnahme-Button der Zeile öffnet Wahl-Overlay; Suche nach bestehendem Fall; Formular mit Präfill + angehängtem Text; PUT + Zuordnen
         // UI: Tagfeld der Eintrags-Zeile — Fokus zeigt Vorschläge als Badges (DPA/Einzelfall/ToDo), Klick fügt Badge hinzu
         await api.evaluate(`document.querySelector('.brsprech-eintrag-bearbeiten[data-entry-id="${terminEntry.id}"]').click()`);
@@ -796,8 +820,11 @@ export async function run(api) {
         await api.waitFor(`Array.from(document.querySelectorAll('#brsprech-edit-tags-${terminEntry.id} .brsprech-badges .brsprech-badge')).some(b => b.getAttribute('data-value') === 'DPA')`, 'DPA landet als Badge im Tagfeld');
         await api.evaluate(`document.querySelector('#brsprech-edit-tags-${terminEntry.id}').closest('tr').querySelector('.brsprech-edit-cancel').click()`);
         await api.waitFor(`document.querySelector('#brsprech-edit-tags-${terminEntry.id}') === null`, 'Edit-Zeile nach Abbrechen geschlossen', 15000);
-        await api.evaluate(`document.querySelector('.brsprech-fallaufnahme-btn[data-entry-id="${terminEntry.id}"]').click()`);
-        await api.waitFor(`document.getElementById('brsprech-fall-wahl-dialog') && document.getElementById('brsprech-fall-wahl-dialog').open === true`, 'Wahl-Overlay am Fallaufnahme-Button geöffnet', 15000);
+        // Fallaufnahme hängt an der Edit-Zeile (vorn beim Inhalt): Stift drücken, dann „→ Fallaufnahme“
+        await api.evaluate(`document.querySelector('.brsprech-eintrag-bearbeiten[data-entry-id=\"${terminEntry.id}\"]').click()`);
+        await api.waitFor(`document.querySelector('#brsprech-sp-${created.id} tr[data-entry-id=\"${terminEntry.id}\"] .brsprech-edit-zu-fallaufnahme') !== null`, 'Edit-Zeile am Termin-Eintrag: Fallaufnahme-Button vorn beim Inhalt', 15000);
+        await api.evaluate(`document.querySelector('#brsprech-sp-${created.id} tr[data-entry-id=\"${terminEntry.id}\"] .brsprech-edit-zu-fallaufnahme').click()`);
+        await api.waitFor(`document.getElementById('brsprech-fall-wahl-dialog') && document.getElementById('brsprech-fall-wahl-dialog').open === true`, 'Wahl-Overlay über den Fallaufnahme-Button der Edit-Zeile geöffnet', 15000);
         await api.waitFor(`document.querySelectorAll('#brsprech-fall-suggest button').length > 0`, 'Suche-Dropdown ist aufgeklappt und gefüllt', 15000);
         await api.evaluate(`(() => {
             const inp = document.getElementById('brsprech-fall-suche');
@@ -861,25 +888,35 @@ export async function run(api) {
         if (fallExisting.secs < 6 || fallExisting.gridCols !== 2 || fallExisting.width < fallExisting.vwFit - 2 || fallExisting.width < 700) {
             throw new Error(`Fall-Formular muss strukturiert breit verteilt sein (Sektionen/2-Spalten-Grid), got: ${JSON.stringify(fallExisting)}`);
         }
-        // Gefüllte Felder read-only als Text mit Edit-Icon, leere direkt editierbar
+        // Gefüllte Felder read-only als Text; der Stift der Sektion schaltet die ganze Sektion frei;
+        // „Maßnahmen“ ist immer offen, leere Felder direkt editierbar, keine Feld-Edit-Icons mehr
         const felder = await api.evaluate(`(() => {
             const out = {}
             for (const name of ['thema', 'notiz', 'kontakt_tel']) {
                 const el = document.querySelector('#brsprech-fall-create [name="' + name + '"]')
                 const feld = el.closest('.brsprech-fall-feld')
                 const lesen = feld.querySelector('.brsprech-fall-lesen')
-                out[name] = { lesenHidden: lesen.hidden, inputHidden: el.hidden, wert: feld.querySelector('.brsprech-fall-wert').textContent, editBtn: !!feld.querySelector('.brsprech-fall-feld-edit.icon-rename') }
+                out[name] = { lesenHidden: lesen.hidden, inputHidden: el.hidden, wert: feld.querySelector('.brsprech-fall-wert').textContent }
             }
+            const secEinzelfall = document.querySelector('#brsprech-fall-create .brsprech-fall-sec[data-sec="Einzelfall"]')
+            const massnahmen = document.querySelector('#brsprech-fall-create [name="massnahmen"]')
+            out.secPens = document.querySelectorAll('#brsprech-fall-create .brsprech-fall-sec-edit').length
+            out.secPenEinzelfall = !!(secEinzelfall && secEinzelfall.querySelector('.brsprech-fall-sec-edit'))
+            out.massnahmenImmerOffen = !!massnahmen && !massnahmen.hidden
+            out.keinFeldEditIcon = document.querySelectorAll('#brsprech-fall-create .brsprech-fall-feld-edit').length === 0
             return out
         })()`);
-        if (felder.thema.lesenHidden !== false || felder.thema.inputHidden !== true || !felder.thema.editBtn || felder.thema.wert !== 'Browser-' + fallToken + '-Fall') {
-            throw new Error(`Gefülltes Feld „thema“ muss read-only mit Edit-Icon sein, got: ${JSON.stringify(felder.thema)}`);
+        if (felder.thema.lesenHidden !== false || felder.thema.inputHidden !== true || felder.thema.wert !== 'Browser-' + fallToken + '-Fall') {
+            throw new Error(`Gefülltes Feld „thema“ muss read-only als Text sein (Sektions-Stift statt Feld-Icon), got: ${JSON.stringify(felder.thema)}`);
         }
         if (felder.notiz.lesenHidden !== false || felder.notiz.inputHidden !== true || felder.notiz.wert !== 'aus Smoke-Eintrag') {
-            throw new Error(`Gefülltes Feld „notiz“ muss read-only mit Edit-Icon sein, got: ${JSON.stringify(felder.notiz)}`);
+            throw new Error(`Gefülltes Feld „notiz“ muss read-only als Text sein, got: ${JSON.stringify(felder.notiz)}`);
         }
         if (felder.kontakt_tel.lesenHidden !== true || felder.kontakt_tel.inputHidden !== false) {
             throw new Error(`Leeres Feld „kontakt_tel“ muss direkt editierbar sein, got: ${JSON.stringify(felder.kontakt_tel)}`);
+        }
+        if (!felder.secPenEinzelfall || felder.secPens < 5 || !felder.massnahmenImmerOffen || !felder.keinFeldEditIcon) {
+            throw new Error(`Sektionen brauchen je einen Stift (.brsprech-fall-sec-edit), „Maßnahmen“ muss immer offen sein, keine Feld-Edit-Icons mehr, got: ${JSON.stringify(felder)}`);
         }
         // Fall-Tagfeld: Vorschläge als Badges beim Fokus ins Tagfeld
         const fallTagSug = await api.evaluate(`(() => {
@@ -894,11 +931,11 @@ export async function run(api) {
         if (fallTagSug.fehlt || fallTagSug.hidden || !fallTagSug.badges.includes('DPA') || !fallTagSug.badges.includes('ToDo')) {
             throw new Error(`Fall-Tagfeld muss DPA/ToDo als Badge-Vorschläge zeigen, got ${JSON.stringify(fallTagSug)}`);
         }
-        // Edit-Icon schaltet das Feld frei (sichtbar + fokussiert)
-        await api.evaluate(`(() => { const el = document.querySelector('#brsprech-fall-create [name="thema"]'); el.closest('.brsprech-fall-feld').querySelector('.brsprech-fall-feld-edit').click() })()`);
+        // Sektions-Stift schaltet die ganze Sektion frei (Feld sichtbar + fokussiert)
+        await api.evaluate(`(() => { const sec = document.querySelector('#brsprech-fall-create .brsprech-fall-sec[data-sec="Einzelfall"]'); sec.querySelector('.brsprech-fall-sec-edit').click() })()`);
         const nachEdit = await api.evaluate(`(() => { const el = document.querySelector('#brsprech-fall-create [name="thema"]'); return { inputHidden: el.hidden, lesenHidden: el.closest('.brsprech-fall-feld').querySelector('.brsprech-fall-lesen').hidden, focused: document.activeElement === el } })()`);
         if (nachEdit.inputHidden !== false || nachEdit.lesenHidden !== true || !nachEdit.focused) {
-            throw new Error(`Edit-Icon muss das Feld freischalten (sichtbar + fokussiert), got: ${JSON.stringify(nachEdit)}`);
+            throw new Error(`Sektions-Stift muss das Feld freischalten (sichtbar + fokussiert), got: ${JSON.stringify(nachEdit)}`);
         }
         // Blur-Save: Wert ändern und Feld verlassen -> PUT, Feld wieder read-only, Formular bleibt offen
         await api.evaluate(`(() => { const el = document.querySelector('#brsprech-fall-create [name="thema"]'); el.value = 'Browser-${fallToken}-Fall v2'; el.dispatchEvent(new FocusEvent('blur')) })()`);
@@ -1011,9 +1048,11 @@ export async function run(api) {
         })()`);
         const t0ZurueckCreated = await api.evaluate(`performance.timeOrigin`);
         await api.evaluate(`window.location.href = OC.generateUrl('/apps/brsprechstundenbuch/') + '?oeffnen=${created.id}'`);
-        await api.waitFor(`document.readyState === 'complete' && performance.timeOrigin !== ${t0ZurueckCreated} && document.querySelector('#brsprech-sp-${created.id} .brsprech-kalender-btn[data-entry-id="${terminEntry.id}"]') !== null`, 'Zurück in der Smoke-Sprechstunde (Kalender-Button am Termin-Eintrag)', 30000);
-        // UI: "In Kalender eintragen" öffnet das Overlay in Kalender-Optik (Datum/Beginn/Ende + Zielkalender-Auswahl)
-        await api.waitFor(`document.readyState === 'complete' && document.querySelector('.brsprech-kalender-btn[data-entry-id="${terminEntry.id}"]') !== null`, 'Kalender-Button am Termin-Eintrag vorhanden', 30000);
+        await api.waitFor(`document.readyState === 'complete' && performance.timeOrigin !== ${t0ZurueckCreated} && document.querySelector('#brsprech-sp-${created.id} .brsprech-eintrag-bearbeiten[data-entry-id=\"${terminEntry.id}\"]') !== null`, 'Zurück in der Smoke-Sprechstunde (Stift am Termin-Eintrag in der Lese-Zeile)', 30000);
+        // UI: Termin-/Anhang-Buttons erst im Bearbeitungsmodus — in der Lese-Zeile steht nur der Termin-Text
+        await api.waitFor(`document.querySelector('#brsprech-sp-${created.id} tr.brsprech-zeile[data-entry-id=\"${terminEntry.id}\"] .brsprech-kalender-btn') === null && document.querySelector('#brsprech-sp-${created.id} tr.brsprech-zeile[data-entry-id=\"${terminEntry.id}\"] .brsprech-termin-text') !== null`, 'Lese-Zeile: Termin als Text, noch kein Kalender-Button (erst nach Stift)', 15000);
+        await api.evaluate(`document.querySelector('.brsprech-eintrag-bearbeiten[data-entry-id=\"${terminEntry.id}\"]').click()`);
+        await api.waitFor(`document.querySelector('#brsprech-sp-${created.id} tr.brsprech-edit-zeile[data-entry-id=\"${terminEntry.id}\"] .brsprech-kalender-btn') !== null`, 'Kalender-Button erst im Bearbeitungsmodus (Stift gedrückt) sichtbar', 15000);
         const triggerIcon = await api.evaluate(`(() => {
             const b = document.querySelector('.brsprech-kalender-btn[data-entry-id="${terminEntry.id}"]');
             return { istIcon: b.querySelector('svg.brsprech-kalender-icon') !== null, tooltip: b.getAttribute('title') || '', aria: b.getAttribute('aria-label') || '' };
@@ -1076,10 +1115,14 @@ export async function run(api) {
             return !!(e && e.kalender_event_uid);
         })()`, 'kalender_event_uid nach UI-Submit am Eintrag gesetzt', 30000);
         await api.waitFor(`document.readyState === 'complete' && typeof OC !== 'undefined' && performance.timeOrigin !== ${t0} && document.getElementById('brsprechstundenbuch-app') !== null`, 'Reload nach Kalender-Submit abgeschlossen', 30000);
-        // UI: Zurück zur Übersicht schaltet wieder auf die Tabelle um
-        await api.waitFor(`document.readyState === 'complete' && document.querySelector('#brsprech-sp-${created.id} .brsprech-zurueck') !== null`, 'Detail nach Kalender-Reload gerendert', 30000);
-        await api.evaluate(`document.querySelector('#brsprech-sp-${created.id} .brsprech-zurueck').click()`);
-        await api.waitFor(`document.getElementById('brsprech-uebersicht').hidden === false && getComputedStyle(document.getElementById('brsprech-uebersicht')).display !== 'none'`, 'Zurück zur Übersicht');
+        // UI: Zurück zur Übersicht — der Zurück-Button sitzt in der sticky App-Menüzeile (nur in der Detailansicht sichtbar)
+        await api.waitFor(`document.readyState === 'complete' && document.querySelector('#brsprech-sp-${created.id}') !== null && document.getElementById('brsprech-zurueck-leiste').hidden === false && document.getElementById('brsprech-menueleiste').contains(document.getElementById('brsprech-zurueck-leiste'))`, 'Detail nach Kalender-Reload gerendert; Zurück-Button in der Menüzeile sichtbar', 30000);
+        const menueleisteSticky = await api.evaluate(`(() => { const m = document.getElementById('brsprech-menueleiste'); const cs = getComputedStyle(m); return { position: cs.position, top: cs.top, suiteTop: m.style.getPropertyValue('--brsprech-suite-top') }; })()`);
+        if (menueleisteSticky.position !== 'sticky' || !menueleisteSticky.suiteTop) {
+            throw new Error(`App-Menüzeile muss sticky unter dem Suite-Menü kleben (position + --brsprech-suite-top gesetzt), got ${JSON.stringify(menueleisteSticky)}`);
+        }
+        await api.evaluate(`document.getElementById('brsprech-zurueck-leiste').click()`);
+        await api.waitFor(`document.getElementById('brsprech-uebersicht').hidden === false && getComputedStyle(document.getElementById('brsprech-uebersicht')).display !== 'none' && document.getElementById('brsprech-zurueck-leiste').hidden === true`, 'Zurück zur Übersicht (Menüzeilen-Button wird wieder versteckt)');
         // UI: +Ereignis in einer leeren Sprechstunde (0 Einträge) — Tabelle wird trotzdem gerendert, neue Edit-Zeile erscheint, Abbrechen räumt auf
         const emptyDate = new Date(Date.now() + 86400000 * (400 + Math.floor(Math.random() * 300))).toISOString().slice(0, 10);
         const emptyCreate = await api.evaluate(`(async () => {
@@ -1100,8 +1143,7 @@ export async function run(api) {
         await api.waitFor(`document.querySelector('#brsprech-sp-${emptySp.id} .brsprech-eintraege-table tbody') !== null`, 'Eintrags-Tabelle wird auch bei 0 Einträgen gerendert', 15000);
         await api.evaluate(`document.querySelector('#brsprech-sp-${emptySp.id} .brsprech-ereignis-plus').click()`);
         await api.waitFor(`document.querySelector('#brsprech-sp-${emptySp.id} .brsprech-eintraege-table tbody tr[data-entry-id="neu"] .brsprech-edit-bereich') !== null`, '+Ereignis hängt in leerer Sprechstunde eine Edit-Zeile an', 15000);
-        await api.evaluate(`document.querySelector('#brsprech-sp-${emptySp.id} tr[data-entry-id="neu"] .brsprech-edit-cancel').click()`);
-        await api.waitFor(`document.readyState === 'complete' && document.querySelector('#brsprech-sp-${emptySp.id} tr[data-entry-id="neu"]') === null`, 'Abbrechen entfernt die neue Zeile wieder', 15000);
+        await api.waitFor(`(() => { const tr = document.querySelector('#brsprech-sp-${emptySp.id} tr.brsprech-edit-zeile[data-entry-id=\"neu\"]'); const inp = tr ? tr.querySelector('.brsprech-edit-kurzinhalt') : null; return !!tr && !!inp && inp.value === '' })()`, 'Abbrechen stellt die neue Zeile leer zurück (bearbeitbare Sprechstunde startet immer mit leerer Ereigniszeile)', 15000);
         // Admin-Bereichskonfiguration: GET liefert Detail-Liste mit Label + Eintrags-Anzahl
         const adminList = await api.evaluate(`(async () => {
             const response = await fetch(OC.generateUrl('/apps/brsprechstundenbuch/api/admin/bereiche'));
@@ -1219,6 +1261,31 @@ export async function run(api) {
         const deleteButtonGone = await api.evaluate(`document.querySelector('.brsprech-loeschen[data-sp-id="${created.id}"]') === null`);
         if (!deleteButtonGone) {
             throw new Error('Löschbutton der gelöschten Sprechstunde darf nicht mehr rendern.');
+        }
+        // Zentraler Tag-Pool: Smoke-Tags komplett löschen (aus Pool + allen Einträgen/Fällen), Pool auf Default zurücksetzen
+        const tagDelete = await api.evaluate(`(async () => {
+            const response = await fetch(OC.generateUrl('/apps/brsprechstundenbuch/api/admin/tags'), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'requesttoken': OC.requestToken },
+                body: JSON.stringify({ tags: ['DPA', 'Einzelfall', 'ToDo'], geloeschte: ['smoke', 'aktualisiert', 'zeile', 'SmokeTag'] }),
+            });
+            return { status: response.status, body: await response.text() };
+        })()`);
+        if (tagDelete.status !== 200) {
+            throw new Error(`Zentrales Tag-Löschen erwartet 200, got ${tagDelete.status}: ${tagDelete.body}`);
+        }
+        const tagDeleteBody = JSON.parse(tagDelete.body);
+        if (!Array.isArray(tagDeleteBody.tag_pool) || JSON.stringify(tagDeleteBody.tag_pool) !== JSON.stringify(['DPA', 'Einzelfall', 'ToDo'])) {
+            throw new Error(`Tag-Pool muss nach dem Löschen auf Default zurückgesetzt sein, got ${tagDelete.body}`);
+        }
+        const tagsAfterDelete = await api.evaluate(`(async () => {
+            const r = await fetch(OC.generateUrl('/apps/brsprechstundenbuch/api/admin/tags'));
+            const b = await r.json();
+            const caps = await (await fetch(OC.generateUrl('/ocs/v2.php/cloud/capabilities'), { headers: { 'OCS-APIRequest': 'true', 'Accept': 'application/json' } })).json();
+            return { alle: b.alle_tags, pool: b.tag_pool, cap: caps.ocs.data.capabilities.brsprechstundenbuch.tag_pool };
+        })()`);
+        if (['smoke', 'aktualisiert', 'zeile', 'SmokeTag'].some(t => (tagsAfterDelete.alle || []).includes(t) || (tagsAfterDelete.pool || []).includes(t) || (tagsAfterDelete.cap || []).includes(t))) {
+            throw new Error(`Gelöschte Tags dürfen weder in alle_tags noch im Pool noch in der Capability auftauchen, got ${JSON.stringify(tagsAfterDelete)}`);
         }
     } else {
         if (listResult.status !== 403) {

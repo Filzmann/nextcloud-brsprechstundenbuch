@@ -6,7 +6,7 @@ const routes=fs.readFileSync(new URL('../appinfo/routes.php',import.meta.url),'u
 const css=fs.readFileSync(new URL('../css/app.css',import.meta.url),'utf8')
 const en=JSON.parse(fs.readFileSync(new URL('../l10n/en.json',import.meta.url),'utf8')).translations
 for(const contract of ['brsprechstundenbuch-app','brsprechstundenbuch-status'])if(!js.includes(contract)&&!template.includes(contract))throw new Error(`UI-Vertrag fehlt: ${contract}`)
-if(!js.includes('window.BrSprechstundenbuch.l10n.t('))throw new Error('app.js nutzt nicht den l10n-Adapter.')
+if(!js.includes('window.BrSprechstundenbuch.l10n'))throw new Error('app.js nutzt nicht den l10n-Adapter.')
 if(!l10n.includes("const appId = 'brsprechstundenbuch';")||!l10n.includes('window.t')||!l10n.includes('window.BrSprechstundenbuch.l10n = l10n;'))throw new Error('l10n-Adapter (flz_shared-Bundle) fehlt oder registriert nicht App-ID/App-Global/Domain.')
 if(!template.includes("p($l->t("))throw new Error('Template nutzt nicht $l->t().')
 if(!template.includes("script('brsprechstundenbuch','shared/l10n')"))throw new Error('js/shared/l10n.js wird nicht geladen.')

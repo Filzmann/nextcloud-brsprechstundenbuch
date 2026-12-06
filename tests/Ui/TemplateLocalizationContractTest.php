@@ -6,7 +6,6 @@ $root = dirname(__DIR__, 2);
 $template = (string)file_get_contents($root . '/templates/index.php');
 $messages = [
     'BR-Sprechstundenbuch',
-    'Sprechstundenbuch wird geladen …',
 ];
 foreach ($messages as $message) {
     if (preg_match('/\$l->t\(\'' . preg_quote($message, '/') . '\'/', $template) !== 1) {
