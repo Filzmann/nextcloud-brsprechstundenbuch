@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- PermissionProvider jetzt vollständig (`complete: true`): neue Regel `brsprechstundenbuch.sprechstunde.write-invited` mit Bedingung `(Gruppe BR-Mitglieder UND Objektbezogene Einladung (kein Gruppenrecht))` über den neuen V1-Operator `object-invite` der flz_permission_matrix — objektbezogene Einladungen sind kein pauschales Gruppenrecht und projizieren in der Matrix auf `-`. Der Matrix-Scan meldet die App damit als `SUPPORTED` statt `Unklar`.
+
 ## 0.2.0 (2026-12-06)
 
 - Weiterentwicklung der Sprechstunden-Detailansicht und -Übersicht:
