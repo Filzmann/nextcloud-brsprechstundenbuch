@@ -103,10 +103,10 @@ Noch offen vor weiterer fachlicher Umsetzung:
 
 - Aufgabe: Uncommitted Rebrand 0.2.1 (11 Dateien im Worktree) klären und nach Freigabe committen.
 - Begründung: `docs/market-analysis/review-2026-12-06.md` und `docs/market-analysis/produkte/brsprechstundenbuch.md` — 11 dirty files (Rebrand 0.2.1 uncommitted) sind als Release-Hygiene-Risiko belegt; nächster Schritt ist 0.2.1 committen + Store-Upload.
-- Status: offen; Gate: Freigabe Simon.
+- Status: Rebrand 0.2.1 ist committed (`e03ecaa`), Worktree clean (geprüft 2026-12-06). Verbleibend: signiertes 0.2.1-Release + Store-Upload als menschliches Delivery-Ereignis. Gate: Freigabe Simon.
 
 ### MKT-BSB-02 – Vermarktung der Nischenlücke BR-Sprechstunden-Dokumentation; Sprechstundenbericht-V1-Vertrag ins Handbuch (RR-01)
 
 - Aufgabe: Vermarktung der Nischenlücke BR-Sprechstunden-Dokumentation (Production im Store seit 04.12.2026); Sprechstundenbericht-V1-Vertrag an brtop in Handbuch/Vertriebsunterlagen (RR-01) dokumentieren.
 - Begründung: `docs/market-analysis/roadmap-empfehlungen.md` §4 — Nischen mit echter Lücke (Sprechstunden-Doku) + On-Prem gegen BR-SaaS (BRbase/humbee) und Gratis-Tools; `docs/market-analysis/produkte/brsprechstundenbuch.md` — PublicApi V1 Sprechstundenbericht an brtop ist der einzige fachliche BR-Cross-App-Vertrag und das Alleinstellungsmerkmal.
-- Status: offen; Gate: Freigabe Simon.
+- Status: V1-Vertrag (Sprechstundenbericht an brtop) in `docs/manual/HANDBUCH.md` dokumentiert (2026-12-06). Verbleibend: aktive Vermarktung der Nische. Gate: Freigabe Simon.
