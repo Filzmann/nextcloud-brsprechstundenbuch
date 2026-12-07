@@ -122,6 +122,32 @@ freizugebende Delivery-Ereignisse.
   5/5 grün ausgeführt (nur brsprechstundenbuch seitdem geändert); ein erneuter Lauf vor
   Veröffentlichung bleibt als RC-Gate offen.
 
+## 0.2.1 signiertes Paket (07.12.2026, Maschine — Upload offen)
+
+- Kandidaten-Gate: `scripts/build-app-store-candidate.sh --app brsprechstundenbuch
+  --label 0.2.1` exit 0 aus HEAD `9635ab6` (Arbeitsbaum clean) →
+  `dist/brsprechstundenbuch-store-0.2.1.tar.gz` (sha256
+  `11802347993282081e1249ac893fcb8e7d696914064a59aa26a0a796a3a7246d`, Evidence
+  `…0.2.1.evidence.json`, Handbuch-PDF eingebettet).
+- Signierung (DDEV NC 35.0.3.2, Zertifikat CN=brsprechstundenbuch aus
+  `~/.nextcloud/certificates`, PR #1541 merged): Kandidat nach
+  `nextcloud-dev/sign-src/brsprechstundenbuch` entpackt,
+  `occ integrity:sign-app --path=/var/www/html/sign-src/brsprechstundenbuch --privateKey=… --certificate=…` exit 0.
+  Verifikation: alle **118 sha512-Hashes** in `appinfo/signature.json` per Re-Hash
+  geprüft — 0 mismatches; Negativtest (manipuliertes CHANGELOG.md) — 1 mismatch
+  erkannt; danach Restore + erneutes Signieren (0 mismatches). Zertifikatskette
+  liegt in `signature.json[certificate]`. Schlüssel/Zertifikat nach dem Signieren
+  aus dem Worktree/Container entfernt (`sign-src/.signing` gelöscht).
+- Signiertes Paket (reproduzierbar, SOURCE_DATE_EPOCH = Commit-Zeit von `9635ab6`):
+  `dist/brsprechstundenbuch-store-v0.2.1-signed.tar.gz` (sha256
+  `266a2a8bc065c601b0447874a63f1382907df0b1fc0695a02f16394435f75c93`,
+  `…-signed.tar.gz.sha256`, Evidence
+  `dist/brsprechstundenbuch-store-v0.2.1-signed.evidence.json`).
+- **Offen (menschliches Delivery-Ereignis, Freigabe Simon):** GitHub-Release v0.2.1
+  auf Filzmann/nextcloud-brsprechstundenbuch mit signiertem Asset, Store-Upload
+  `POST /api/v1/apps/releases` (HTTP 201 erwartet), Store-Seite prüfen
+  (listet 0.2.1). Store-API-Credentials liegen nicht im Workspace.
+
 ## Rebrand/technische Identität
 
 App-ID und Repo (`nextcloud-brsprechstundenbuch`) sind store-konform. Der

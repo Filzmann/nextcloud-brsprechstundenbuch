@@ -7,6 +7,7 @@
 
 ## 0.2.1 (2026-12-06)
 
+- Signiertes Store-Paket gebaut 2026-12-07 (HEAD `9635ab6`): Kandidat `dist/brsprechstundenbuch-store-0.2.1.tar.gz` (Gate exit 0, sha256 `11802347…7246d`), signiert in DDEV (NC 35.0.3.2, `occ integrity:sign-app`, key/cert CN=brsprechstundenbuch) — 118 sha512-Hashes in `appinfo/signature.json` verifiziert (0 mismatches), Negativtest (manipuliertes CHANGELOG.md) erkannt, danach Restore + Re-Sign. Signiertes Paket `dist/brsprechstundenbuch-store-v0.2.1-signed.tar.gz` (sha256 `266a2a8b…5c93`) + Evidence. Store-Upload (GitHub-Release v0.2.1 + `POST /api/v1/apps/releases`) bleibt menschliches Delivery-Ereignis (Simon). Details in `docs/store-readiness.md`.
 - Store-Metadaten (Rebrand, nicht-brechend nach ADR 0005): Anzeigename in `appinfo/info.xml` von „BR-Sprechstundenbuch“ auf **„Filzmann BR-Sprechstundenbuch“** geändert — Suite-Markenmuster wie „Filzmann Kalender“ / „Filzmann Rooms“ / „Filzmann Urlaubsplanung“. Damit ist die App im App-Store und in der App-Suche von NC-Instanzen (matcht `name`/`id`/`summary`) über „filzmann“ auffindbar. App-ID, öffentliche APIs, Datenbankschema und Berechtigungen unverändert. Neuer l10n-Schlüssel „Filzmann BR-Sprechstundenbuch“ in allen vier Katalogen (en/en_GB/de/de_DE, json + js); Menü-Eintrag und In-App-Überschrift bleiben aus Gründen der Bedienungsbeständigkeit „BR-Sprechstundenbuch“.
 
 ## 0.2.0 (2026-12-06)

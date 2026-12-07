@@ -103,7 +103,7 @@ Noch offen vor weiterer fachlicher Umsetzung:
 
 - Aufgabe: Uncommitted Rebrand 0.2.1 (11 Dateien im Worktree) klären und nach Freigabe committen.
 - Begründung: `docs/market-analysis/review-2026-12-06.md` und `docs/market-analysis/produkte/brsprechstundenbuch.md` — 11 dirty files (Rebrand 0.2.1 uncommitted) sind als Release-Hygiene-Risiko belegt; nächster Schritt ist 0.2.1 committen + Store-Upload.
-- Status: Rebrand 0.2.1 ist committed (`e03ecaa`), Worktree clean (geprüft 2026-12-06). Verbleibend: signiertes 0.2.1-Release + Store-Upload als menschliches Delivery-Ereignis. Gate: Freigabe Simon.
+- Status: Rebrand 0.2.1 ist committed (`e03ecaa`, HEAD `9635ab6`), Worktree clean (geprüft 2026-12-07). **Signiertes 0.2.1-Paket gebaut 07.12.2026** (Kandidat Gate exit 0, sha256 `11802347…7246d`; `occ integrity:sign-app` in DDEV, 118 sha512-Hashes 0 mismatches, Negativtest erkannt; signiertes Paket `dist/brsprechstundenbuch-store-v0.2.1-signed.tar.gz`, sha256 `266a2a8b…5c93`, Evidence `…-signed.evidence.json`). Verbleibend: GitHub-Release v0.2.1 + Store-Upload als menschliches Delivery-Ereignis. Gate: Freigabe Simon.
 
 ### MKT-BSB-02 – Vermarktung der Nischenlücke BR-Sprechstunden-Dokumentation; Sprechstundenbericht-V1-Vertrag ins Handbuch (RR-01)
 
