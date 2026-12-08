@@ -159,3 +159,10 @@ gefunden wird; App-ID, APIs, Schema und Berechtigungen bleiben unverändert
 bleiben „BR-Sprechstundenbuch“ (Bedienungsbeständigkeit).
 Suite-Einstieg über öffentlichen `SuiteMenuCapability`-Vertrag inkl.
 `menu_apps`-Fallback (orgsuite PR #14), kein LocalBase.
+
+## Stand 2026-12-08 (Store-Release 0.2.1 — LIVE)
+
+- Release-POST `POST https://apps.nextcloud.com/api/v1/apps/releases` (Account-API-Token, JSON `download` + `signature` = base64-SHA512 des signierten Archivs mit `brsprechstundenbuch.key`): **HTTP 201** am 2026-12-08 (Simon).
+- Download: `https://github.com/Filzmann/nextcloud-brsprechstundenbuch/releases/download/v0.2.1/brsprechstundenbuch-store-v0.2.1-signed.tar.gz`, SHA-256 `266a2a8bc065c601b0447874a63f1382907df0b1fc0695a02f16394435f75c93`.
+- Store-Seite `https://apps.nextcloud.com/apps/brsprechstundenbuch` listet **0.2.1** (geprüft 2026-12-08).
+- Ab diesem Release: ADR 0005 Production — keine breaking changes an öffentlichen APIs, Verträgen, Schema, Berechtigungen, Store-Metadaten.
