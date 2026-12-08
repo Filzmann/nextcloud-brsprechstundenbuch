@@ -55,7 +55,14 @@ Der weitere fachliche Zielzustand ist in `README.md` und `ROADMAP.md` beschriebe
   automatisch); die Einzelfall-Vorlage umfasst Notiz/Datum, Name/Kontakt/Tel./
   E-Mail, Status, Betriebszugehörigkeit, Einsätze (aktuell/evtl. alt),
   Büro, Einsatzbegleitung, Thema/Fragestellung, Information, bisherige
-  Maßnahmen, Bookmarks, Maßnahmen, weiterleiten an, übergeben an.
+  Maßnahmen, Maßnahmen, weiterleiten an, übergeben an, Tags. Bookmarks sind
+  Tags und werden in `tags` zusammengeführt (Legacy-Spalte `bookmarks` wird
+  nur lesend gemergt). Die Verknüpfung zur Sprechstunde kommt über die
+  Sprechstunde, aus der geöffnet wird (`sprechstunden_ids`, additive Migration
+  `Version000009Date202612090009`); beim Hinzufügen einer neuen Sprechstunde
+  wandern Maßnahmen aus älteren Sprechstunden nach „Bisherige Maßnahmen“.
+  Sektionen des Fallformulars sind per Stift einzeln entsperrbar; „Maßnahmen“
+  ist immer offen.
 - **Sprechstundenberichte** werden als vorausgefüllte (Sub-)TOPs unter „Bericht
   aus den Sprechstunden“ in brtop für die Sitzung nach der Sprechstunde übergeben
   (Entscheidung 28.11.2026; Cross-App-Vertrag folgt).
@@ -97,19 +104,21 @@ Der weitere fachliche Zielzustand ist in `README.md` und `ROADMAP.md` beschriebe
 - Privacy- und PermissionProvider registrieren sich über die optionalen öffentlichen
   Events von `flz_data_protection` und `flz_permission_matrix`. Deren Fehlen ändert
   keine Fachrechte; es wird kein Fremdprovider für Rollen benötigt.
-- Bewusst lokaler `StandaloneNavigationListener`
-  (LoadAdditionalEntriesEvent, Order 89) registriert den Menüeintrag
-  „BR-Sprechstundenbuch“, wenn OrgSuite nicht aktiv ist oder der öffentliche
-  `SuiteMenuCapability`-Vertrag (orgsuite, verbindliche Fallback-Regel Simon
-  2026-12-01) `menu_enabled === false` oder `menu_apps.br` ohne die eigene
-  App-ID meldet; keine statische `<navigations>`-Deklaration in `info.xml`.
-  Gelesen wird die Capability ausschließlich über `SuiteMenuGateway` als
-  optionaler Consumer der öffentlichen Vertragsklasse
-  `OCA\OrgSuite\Capability\SuiteMenuCapability` (`OCP\Capabilities\ICapability`)
-  per `class_exists` + try/catch; private Nextcloud-APIs (z. B. der private
-  CapabilitiesManager) werden nicht verwendet. Fehlende oder fehlerhafte
-  Capability (alte OrgSuite) ist ein gültiger Standalone-Zustand und lässt den
-  eigenen Eintrag weg. Navigation erteilt keine Rechte.
+- `StandaloneNavigationListener` (LoadAdditionalEntriesEvent, Order 89) ist
+  eine dünne Subklasse des Kategorie-A-Moduls `SuiteNavigation` aus dem
+  app-lokalen Vendor-Bundle `flz_shared` 0.5.0
+  (`OCA\BrSprechstundenbuch\Vendor\Filzmann\Shared\SuiteNavigation`)
+  und registriert den Menüeintrag „BR-Sprechstundenbuch“, wenn OrgSuite nicht
+  aktiv ist oder der öffentliche `SuiteMenuCapability`-Vertrag (orgsuite,
+  verbindliche Fallback-Regel Simon 2026-12-01) `menu_enabled === false` oder
+  `menu_apps.br` ohne die eigene App-ID meldet; keine statische
+  `<navigations>`-Deklaration in `info.xml`. Gelesen wird die Capability
+  ausschließlich über den Vendor-`SuiteMenuReader` von der öffentlichen
+  OCP-Capabilities-API (`OCP\Capabilities\ICapabilitiesManager`); private
+  Nextcloud-APIs (z. B. der private CapabilitiesManager) werden nicht
+  verwendet. Fehlende oder fehlerhafte Capability (alte OrgSuite) ist ein
+  gültiger Standalone-Zustand und lässt den eigenen Eintrag weg.
+  Navigation erteilt keine Rechte.
 - Controller bleiben dünn: `PageController::index` liefert ein `TemplateResponse`
   mit allen Sprechstunden (absteigend), Bearbeiterlisten, `can_edit` je Eintrag
   des Nutzers und Slot-Vorgaben für heute; `ApiController` mappt Fachfehler auf
@@ -143,7 +152,8 @@ Der weitere fachliche Zielzustand ist in `README.md` und `ROADMAP.md` beschriebe
   (JSON: `bereiche[{key,label}]` + `archivierte_labels`), Legacy-Key
   `active_bereiche` wird synchron gepflegt; CRUD inkl. Lösch-Verfahren
   (behalten/zuordnen) über `GET/POST /api/admin/bereiche`, admin-only + CSRF.
-- Assets: `css/app.css`, `js/l10n.js`, `js/app.js`, `img/app.svg`; Standard-Layout
+- Assets: `css/app.css`, `js/shared/l10n.js` (flz_shared-Browser-Bundle, siehe Lock
+  `js/shared/flz-shared.lock.json`), `js/app.js`, `img/app.svg`; Standard-Layout
   mit `orgsuite-host`-Quermenü (`data-suite="br"`) im Template. Das Template bleibt
   minimal (Kopf, Tabs, Übersichtstabelle, leere Hosts `#brsprech-detail-host`/`#brsprech-dialogs`):
   Detailansicht und Dialoge werden clientseitig lazy gerendert (Detail per
@@ -155,7 +165,10 @@ Der weitere fachliche Zielzustand ist in `README.md` und `ROADMAP.md` beschriebe
 - Lokalisierung (ZM-06): Quellsprache Deutsch (Fallback); sichtbare Texte sind
   mit `t()`/`IL10N::t()` markiert und liegen in den Katalogen `l10n/en.*`,
   `l10n/en_GB.*` sowie den Identitäts-Katalogen `l10n/de.*` und `l10n/de_DE.*`
-  (de → de; verhindert englische Fallback-Kataloge bei Locale `de`); clientseitig liefert `js/l10n.js` den Adapter
+  (de → de; verhindert englische Fallback-Kataloge bei Locale `de`); clientseitig liefert das Kategorie-A-Modul
+  `l10n` aus dem flz_shared-Browser-Bundle (`js/shared/l10n.js`, Build via
+  `php scripts/build-app-bundle.php --app-id=brsprechstundenbuch --app-namespace=BrSprechstundenbuch --component=browser --target=.../js/shared`
+  in `flz_shared`) den Adapter `window.OCA.BrSprechstundenbuch.Shared.l10n` sowie das bewahrte App-Global
   `window.BrSprechstundenbuch.l10n` (Locale aus `document.documentElement.dataset.locale`,
   fachlicher Fallback `de-DE`). Inventar und Rohtext-Gate: `docs/l10n-inventory.md`
   und `tests/Ui/`.

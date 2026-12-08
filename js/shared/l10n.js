@@ -1,6 +1,11 @@
 (function() {
     'use strict';
 
+    window.OCA = window.OCA || {};
+    window.OCA.BrSprechstundenbuch = window.OCA.BrSprechstundenbuch || {};
+    window.OCA.BrSprechstundenbuch.Shared = window.OCA.BrSprechstundenbuch.Shared || {};
+    const shared = window.OCA.BrSprechstundenbuch.Shared;
+
     const appId = 'brsprechstundenbuch';
     const root = document.documentElement;
     const defaultLocale = 'de-DE';
@@ -41,6 +46,8 @@
         },
     };
 
+    shared.l10n = l10n;
+    // Bewahrtes App-Global der bisherigen app-lokalen l10n.js-Kopien.
     window.BrSprechstundenbuch = window.BrSprechstundenbuch || {};
     window.BrSprechstundenbuch.l10n = l10n;
 })();

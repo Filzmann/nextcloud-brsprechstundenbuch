@@ -28,6 +28,7 @@ final class Application extends App implements IBootstrap
 
     public function __construct(array $urlParams = [])
     {
+        require_once dirname(__DIR__, 2) . '/vendor/flz-shared/php/vendor/autoload.php';
         parent::__construct(self::APP_ID, $urlParams);
     }
 

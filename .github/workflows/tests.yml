@@ -97,6 +97,10 @@ jobs:
           ../test-harness/coverage/node_modules/.bin/c8 \
             --all \
             '--include=js/**/*.js' \
+            '--exclude=js/shared/**' \
             --check-coverage \
             --lines=85 \
             node tests/run-js.mjs
+          # js/shared/** ist das gebundelte flz_shared-Browser-Modul (flz-shared.lock.json)
+          # und wird im flz_shared-Repo selbst getestet (tests/run-js.mjs iteriert alle
+          # Shared-Dateien); hier zaehlt nur der app-eigene Code gegen die 85%-Schwelle.

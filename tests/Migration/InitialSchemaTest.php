@@ -150,5 +150,24 @@ namespace {
     $migration5->changeSchema(new class implements \OCP\Migration\IOutput {}, static fn() => $schema, []);
     if (count($entries->columns) !== $eintragSpaltenVorher || count($schema->tables) !== 5) throw new RuntimeException('Fünfte Migration ist nicht idempotent.');
 
+    // Achte Migration: Termin-Titel (termin_titel) am Eintrag, NULL erlaubt, 255 Zeichen
+    $migration8 = new \OCA\BrSprechstundenbuch\Migration\Version000008Date202612060008();
+    $migration8->changeSchema(new class implements \OCP\Migration\IOutput {}, static fn() => $schema, []);
+    if (!isset($entries->columns['termin_titel'])) throw new RuntimeException('Spalte termin_titel fehlt in brsprech_eintraege.');
+    if (($entries->columns['termin_titel']['options']['notnull'] ?? true) === true) throw new RuntimeException('termin_titel muss NULL erlauben (Eintrag ohne Termin-Titel).');
+    if (($entries->columns['termin_titel']['options']['length'] ?? 0) !== 255) throw new RuntimeException('termin_titel muss 255 Zeichen aufnehmen.');
+    $eintragSpaltenVorher = count($entries->columns);
+    $migration8->changeSchema(new class implements \OCP\Migration\IOutput {}, static fn() => $schema, []);
+    if (count($entries->columns) !== $eintragSpaltenVorher) throw new RuntimeException('Achte Migration ist nicht idempotent.');
+
+    // Neunte Migration: Verknüpfungsliste sprechstunden_ids je Fall (JSON-Liste, NULL erlaubt)
+    $migration9 = new \OCA\BrSprechstundenbuch\Migration\Version000009Date202612090009();
+    $migration9->changeSchema(new class implements \OCP\Migration\IOutput {}, static fn() => $schema, []);
+    if (!isset($faelle->columns['sprechstunden_ids'])) throw new RuntimeException('Spalte sprechstunden_ids fehlt in brsprech_faelle.');
+    if (($faelle->columns['sprechstunden_ids']['options']['notnull'] ?? true) === true) throw new RuntimeException('sprechstunden_ids muss NULL erlauben (Altbestand leitet sich leseseitig aus sprechstunden_id ab).');
+    $faelleSpaltenVorher = count($faelle->columns);
+    $migration9->changeSchema(new class implements \OCP\Migration\IOutput {}, static fn() => $schema, []);
+    if (count($faelle->columns) !== $faelleSpaltenVorher) throw new RuntimeException('Neunte Migration ist nicht idempotent.');
+
     echo "InitialSchemaTest: OK\n";
 }

@@ -7,6 +7,7 @@ namespace OCP {
         interface IRequest {
             public function getParam(string $key, $default = null);
             public function getParams(): array;
+            public function getUploadedFile(string $key): ?array;
         }
     }
     if (!interface_exists(IUser::class)) {
@@ -33,6 +34,7 @@ namespace OCP\AppFramework {
             public const STATUS_UNAUTHORIZED = 401;
             public const STATUS_FORBIDDEN = 403;
             public const STATUS_UNPROCESSABLE_ENTITY = 422;
+            public const STATUS_CREATED = 201;
         }
     }
 }
@@ -74,6 +76,7 @@ namespace {
             public function __construct(private array $params) {}
             public function getParam(string $key, $default = null) { return $this->params[$key] ?? $default; }
             public function getParams(): array { return $this->params; }
+            public function getUploadedFile(string $key): ?array { return $this->params['__upload'][$key] ?? null; }
         };
     };
     $userWith = static function (?string $uid): IUserSession {
@@ -100,11 +103,13 @@ namespace {
         };
         $store = new InMemorySprechstundenStore();
         $access = new SprechstundenAccessService($gateway, $groups);
-        $service = new SprechstundenService($access, $store, new BereichsKonfigurationService(new FakeAppConfig(), $store), new AnhangLifecycleService($store, new InMemoryAnhangStorage()));
+        $tagKonfig = new TagKonfigurationService(new FakeAppConfig());
+        $service = new SprechstundenService($access, $store, new BereichsKonfigurationService(new FakeAppConfig(), $store), new AnhangLifecycleService($store, new InMemoryAnhangStorage()), $tagKonfig);
         $anhangService = new AnhangService($access, $service, $store, new InMemoryAnhangStorage());
         // Wird von den getesteten Endpunkten nicht verwendet.
         $kalender = (new ReflectionClass(KalenderTerminService::class))->newInstanceWithoutConstructor();
-        $controller = static fn (?string $uid, array $params = []): ApiController => new ApiController($requestWith($params), $userWith($uid), $service, $anhangService, $kalender, new TagKonfigurationService(new FakeAppConfig()));
+        $pdf = new \OCA\BrSprechstundenbuch\Service\SprechstundenPdfService($access, $store, new BereichsKonfigurationService(new FakeAppConfig(), $store));
+        $controller = static fn (?string $uid, array $params = []): ApiController => new ApiController($requestWith($params), $userWith($uid), $service, $anhangService, $kalender, $pdf);
         return [$controller, $service, $store, $groups];
     };
 
@@ -149,6 +154,24 @@ namespace {
         throw new RuntimeException('Korrektur muss 200 liefern, Originaltext bewahren und die Ergänzung mit Akteur anhängen.');
     }
 
+    // Termin-Titel: PUT /api/eintraege/{id} mit termin_titel wird gespeichert und in der Antwort mitgeführt
+    [$controllerT, $serviceT, $storeT] = $stack();
+    $spT = $serviceT->create('synthetic-a', '2026-12-03');
+    $entryT = $serviceT->addEntry('synthetic-a', (int)$spT['id'], ['bereich' => 'tel', 'kurzinhalt' => 'Synthetic termin', 'termin_start' => '2026-12-04T10:00:00+00:00', 'termin_ende' => '2026-12-04T11:00:00+00:00']);
+    $updT = $controllerT('synthetic-a', ['termin_titel' => 'Jour fixe'])->updateEntry((int)$entryT['id']);
+    if ($updT->getStatus() !== Http::STATUS_OK || ($updT->getData()['eintrag']['termin_titel'] ?? null) !== 'Jour fixe') {
+        throw new RuntimeException('PUT mit termin_titel muss 200 liefern und termin_titel in der Antwort enthalten.');
+    }
+    if ($storeT->getEntryById((int)$entryT['id'])['termin_titel'] !== 'Jour fixe') {
+        throw new RuntimeException('termin_titel muss persistiert sein.');
+    }
+    if ($controllerT('synthetic-a', ['termin_titel' => str_repeat('x', 256)])->updateEntry((int)$entryT['id'])->getStatus() !== Http::STATUS_UNPROCESSABLE_ENTITY) {
+        throw new RuntimeException('Zu langer termin_titel muss 422 liefern.');
+    }
+    if ($controllerT('outsider', ['termin_titel' => 'gegnerisch'])->updateEntry((int)$entryT['id'])->getStatus() !== Http::STATUS_FORBIDDEN) {
+        throw new RuntimeException('termin_titel durch Nicht-Mitglied muss 403 liefern.');
+    }
+
     // Fall-Verknüpfung: 200 mit Dedup, 422 bei ungültiger eintrag_id, 403 bei unbekannter Fallakte/Nicht-Mitglied, Liste lesend
     [$controller, $service, $store, $groups] = $stack();
     $a = $service->create('synthetic-a', '2026-12-03');
@@ -184,16 +207,128 @@ namespace {
     if ($controller('outsider', ['eintrag_id' => (int)$entryB['id']])->assignEntryToFall($fallId)->getStatus() !== Http::STATUS_FORBIDDEN) {
         throw new RuntimeException('Zuordnung durch Nicht-Mitglied muss 403 liefern.');
     }
+    // Verknüpfung zur Sprechstunde: sprechstunden_id ergänzt die Verknüpfungsliste (alter Fall aus neuer Sprechstunde)
+    $store->addEditor((int)$b['id'], 'synthetic-a', 'synthetic-b', new DateTimeImmutable('2026-12-04T10:00:00+00:00'));
+    $spLinked = $controller('synthetic-a', ['sprechstunden_id' => (int)$b['id']])->assignEntryToFall($fallId);
+    if ($spLinked->getStatus() !== Http::STATUS_OK
+        || !in_array((int)$a['id'], $spLinked->getData()['fall']['sprechstunden_ids'] ?? [], true)
+        || !in_array((int)$b['id'], $spLinked->getData()['fall']['sprechstunden_ids'] ?? [], true)) {
+        throw new RuntimeException('sprechstunden_id muss die Verknüpfung zur Sprechstunde hinzufügen (Liste mit Ursprung + neu): ' . json_encode($spLinked->getData()['fall']['sprechstunden_ids'] ?? null));
+    }
+    if ($controller('synthetic-a', ['sprechstunden_id' => 'abc'])->assignEntryToFall($fallId)->getStatus() !== Http::STATUS_UNPROCESSABLE_ENTITY) {
+        throw new RuntimeException('Nicht-numerische sprechstunden_id muss 422 liefern.');
+    }
+    if ($controller('synthetic-a', [])->assignEntryToFall($fallId)->getStatus() !== Http::STATUS_UNPROCESSABLE_ENTITY) {
+        throw new RuntimeException('Weder eintrag_id noch sprechstunden_id muss 422 liefern.');
+    }
 
     // Vorschlags-Endpunkt: konfigurierte Taglisten (Defaults) vereinigt mit verwendeten Eintrags- und Fall-Tags
     [$controllerV, $serviceV, $storeV] = $stack();
     $spV = $serviceV->create('synthetic-a', '2026-12-03');
-    $serviceV->addEntry('synthetic-a', $spV['id'], ['bereich' => 'tel', 'kurzinhalt' => 'x', 'tags' => ['smoke']]);
+    $serviceV->addEntry('synthetic-a', $spV['id'], ['bereich' => 'tel', 'kurzinhalt' => 'x', 'tags' => ['smoke'], 'aktion' => 'Beratung']);
     $serviceV->createFall('synthetic-a', $spV['id'], ['thema' => 'T', 'tags' => ['falltag']]);
     $vData = $controllerV('synthetic-a')->vorschlaege()->getData();
     if (!is_array($vData['tags']) || !in_array('DPA', $vData['tags'], true) || !in_array('smoke', $vData['tags'], true) || !in_array('falltag', $vData['tags'], true))
     {
         throw new RuntimeException('vorschlaege.tags muss gemeinsamen Pool (Defaults) + verwendete Eintrags- UND Fall-Tags liefern: ' . json_encode($vData));
+    }
+    if (!is_array($vData['aktionen'] ?? null) || !in_array('Beratung', $vData['aktionen'], true))
+    {
+        throw new RuntimeException('vorschlaege.aktionen muss die verwendeten Aktions-Werte liefern (für das Aktions-Kombifeld): ' . json_encode($vData));
+    }
+
+    // Anhang-Upload: Größenlimit wird vor dem Einlesen in den Speicher geprüft (deklarierte Größe zählt)
+    [$controllerU, $serviceU, $storeU] = $stack();
+    $spU = $serviceU->create('synthetic-a', '2026-12-03');
+    $entryU = $serviceU->addEntry('synthetic-a', (int)$spU['id'], ['bereich' => 'post', 'kurzinhalt' => 'Upload-Test']);
+    $tmpFile = tempnam(sys_get_temp_dir(), 'anhang-test-');
+    file_put_contents($tmpFile, '%PDF-1.4 klein');
+    $oversizedDeclared = $controllerU('synthetic-a', ['__upload' => ['file' => [
+        'name' => 'gross.pdf', 'type' => 'application/pdf', 'tmp_name' => $tmpFile,
+        'error' => UPLOAD_ERR_OK, 'size' => AnhangService::MAX_SIZE + 1,
+    ]]])->addAnhang((int)$entryU['id']);
+    unlink($tmpFile);
+    if ($oversizedDeclared->getStatus() !== Http::STATUS_UNPROCESSABLE_ENTITY) {
+        throw new RuntimeException('Übergroße Datei muss bereits vor dem Einlesen mit 422 abgelehnt werden.');
+    }
+    if (count($storeU->listAnhaengeForEintrag((int)$entryU['id'])) !== 0) {
+        throw new RuntimeException('Abgelehnter Upload darf keinen Anhang anlegen.');
+    }
+    $tmpFile2 = tempnam(sys_get_temp_dir(), 'anhang-test-');
+    file_put_contents($tmpFile2, '%PDF-1.4 klein');
+    $okUpload = $controllerU('synthetic-a', ['__upload' => ['file' => [
+        'name' => 'brief.pdf', 'type' => 'text/html', 'tmp_name' => $tmpFile2,
+        'error' => UPLOAD_ERR_OK, 'size' => filesize($tmpFile2),
+    ]]])->addAnhang((int)$entryU['id']);
+    unlink($tmpFile2);
+    if ($okUpload->getStatus() !== Http::STATUS_CREATED) {
+        throw new RuntimeException('Kleiner gültiger Upload muss 201 liefern.');
+    }
+    $stored = $storeU->listAnhaengeForEintrag((int)$entryU['id']);
+    if (($stored[0]['mime_type'] ?? null) !== 'application/pdf') {
+        throw new RuntimeException('Der gespeicherte MIME-Typ muss aus dem Inhalt erkannt werden (finfo), nicht vom Client stammen.');
+    }
+
+    // Suche über alle Sprechstunden: 401 ohne Anmeldung, 422 ohne/zu kurzem q, 403 für Nicht-Mitglied, 200 mit gruppierten Treffern
+    [$controllerS, $serviceS] = $stack();
+    $spS = $serviceS->create('synthetic-a', '2026-12-03', ['anlass' => 'sonstiges']);
+    $serviceS->addEntry('synthetic-a', (int)$spS['id'], ['bereich' => 'post', 'kurzinhalt' => 'Synthetic urlaubsantrag', 'tags' => ['urlaub'], 'wichtig' => true]);
+    $serviceS->addEntry('synthetic-a', (int)$spS['id'], ['bereich' => 'tel', 'kurzinhalt' => 'Synthetic andere Anfrage']);
+    if ($controllerS(null, ['q' => 'urlaub'])->suche()->getStatus() !== Http::STATUS_UNAUTHORIZED) {
+        throw new RuntimeException('Suche ohne Anmeldung muss 401 liefern.');
+    }
+    if ($controllerS('synthetic-a', [])->suche()->getStatus() !== Http::STATUS_UNPROCESSABLE_ENTITY) {
+        throw new RuntimeException('Suche ohne q muss 422 liefern.');
+    }
+    if ($controllerS('synthetic-a', ['q' => 'x'])->suche()->getStatus() !== Http::STATUS_UNPROCESSABLE_ENTITY) {
+        throw new RuntimeException('Zu kurzer Suchbegriff muss 422 liefern.');
+    }
+    if ($controllerS('outsider', ['q' => 'urlaub'])->suche()->getStatus() !== Http::STATUS_FORBIDDEN) {
+        throw new RuntimeException('Suche durch Nicht-Mitglied muss 403 liefern.');
+    }
+    $suchData = $controllerS('synthetic-a', ['q' => 'URLAUB'])->suche();
+    $treffer = $suchData->getData()['treffer'] ?? null;
+    if ($suchData->getStatus() !== Http::STATUS_OK || !is_array($treffer) || count($treffer) !== 1
+        || (int)$treffer[0]['sprechstunde']['id'] !== (int)$spS['id']
+        || count($treffer[0]['eintraege']) !== 1
+        || ($treffer[0]['eintraege'][0]['kurzinhalt'] ?? null) !== 'Synthetic urlaubsantrag') {
+        throw new RuntimeException('Suche muss 200 mit einer Gruppe und dem treffenden Eintrag liefern (case-insensitive): ' . json_encode($suchData->getData()));
+    }
+
+    // PDF-Export pro Sprechstunde: 401 ohne Anmeldung, 403 für Nicht-Mitglied/unbekannte ID, 422 bei ungültigem Modus, 200 mit PDF-Download
+    [$controllerP, $serviceP] = $stack();
+    $spP = $serviceP->create('synthetic-a', '2026-12-03', ['anlass' => 'sonstiges']);
+    $spP2 = $serviceP->create('synthetic-a', '2026-12-04', ['anlass' => 'sonstiges']);
+    $serviceP->addEntry('synthetic-a', (int)$spP['id'], ['bereich' => 'post', 'kurzinhalt' => 'Synthetic export wichtig', 'wichtig' => true]);
+    $serviceP->addEntry('synthetic-a', (int)$spP['id'], ['bereich' => 'tel', 'kurzinhalt' => 'Synthetic export normal']);
+    $serviceP->addEntry('synthetic-a', (int)$spP2['id'], ['bereich' => 'email', 'kurzinhalt' => 'Synthetic andere sprechstunde']);
+    if ($controllerP(null, ['modus' => 'alle'])->exportPdf((int)$spP['id'])->getStatus() !== Http::STATUS_UNAUTHORIZED) {
+        throw new RuntimeException('PDF-Export ohne Anmeldung muss 401 liefern.');
+    }
+    if ($controllerP('outsider', ['modus' => 'alle'])->exportPdf((int)$spP['id'])->getStatus() !== Http::STATUS_FORBIDDEN) {
+        throw new RuntimeException('PDF-Export durch Nicht-Mitglied muss 403 liefern.');
+    }
+    if ($controllerP('synthetic-a', ['modus' => 'alle'])->exportPdf(99999)->getStatus() !== Http::STATUS_FORBIDDEN) {
+        throw new RuntimeException('Unbekannte Sprechstunde muss 403 liefern.');
+    }
+    if ($controllerP('synthetic-a', ['modus' => 'kaputt'])->exportPdf((int)$spP['id'])->getStatus() !== Http::STATUS_UNPROCESSABLE_ENTITY) {
+        throw new RuntimeException('Ungültiger Export-Modus muss 422 liefern.');
+    }
+    $pdfAlle = $controllerP('synthetic-a', ['modus' => 'alle'])->exportPdf((int)$spP['id']);
+    if (!($pdfAlle instanceof \OCP\AppFramework\Http\DataDownloadResponse)
+        || $pdfAlle->getContentType() !== 'application/pdf'
+        || !str_starts_with($pdfAlle->render(), '%PDF-')
+        || !str_contains($pdfAlle->render(), 'Synthetic export wichtig')
+        || !str_contains($pdfAlle->render(), 'Synthetic export normal')
+        || str_contains($pdfAlle->render(), 'Synthetic andere sprechstunde')
+        || !str_ends_with($pdfAlle->getFileName(), '.pdf')) {
+        throw new RuntimeException('PDF-Export „alle“ muss ein PDF mit genau den Einträgen dieser Sprechstunde liefern.');
+    }
+    $pdfWichtig = $controllerP('synthetic-a', ['modus' => 'wichtig'])->exportPdf((int)$spP['id']);
+    if (!($pdfWichtig instanceof \OCP\AppFramework\Http\DataDownloadResponse)
+        || !str_contains($pdfWichtig->render(), 'Synthetic export wichtig')
+        || str_contains($pdfWichtig->render(), 'Synthetic export normal')) {
+        throw new RuntimeException('PDF-Export „wichtig“ darf nur wichtige Einträge enthalten.');
     }
 
     echo "ApiControllerTest: OK\n";

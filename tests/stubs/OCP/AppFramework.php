@@ -44,6 +44,15 @@ namespace OCP\AppFramework\Http {
             public function getTemplateName(): string { return $this->template; }
         }
     }
+    if (!class_exists(DataDownloadResponse::class)) {
+        class DataDownloadResponse {
+            public function __construct(private string $data, private string $fileName, private string $contentType, private int $status = 200, private array $headers = []) {}
+            public function render(): string { return $this->data; }
+            public function getFileName(): string { return $this->fileName; }
+            public function getContentType(): string { return $this->contentType; }
+            public function getStatus(): int { return $this->status; }
+        }
+    }
 }
 
 namespace OCP\AppFramework\Bootstrap {

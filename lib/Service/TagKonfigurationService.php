@@ -85,6 +85,17 @@ final class TagKonfigurationService
     }
 
     /**
+     * Validiert eine Pool-Liste ohne Schreibwirkung (wirft InvalidArgumentException).
+     *
+     * @param list<mixed> $tags
+     * @return list<string>
+     */
+    public function validatePool(array $tags): array
+    {
+        return $this->normalize($tags);
+    }
+
+    /**
      * @param list<mixed> $tags
      * @return list<string>
      */
@@ -93,6 +104,42 @@ final class TagKonfigurationService
         $clean = $this->normalize($tags);
         $this->config->setValueString(Application::APP_ID, self::CONFIG_KEY, (string)json_encode($clean, JSON_UNESCAPED_UNICODE));
         return $clean;
+    }
+
+    /**
+     * Mergt verwendete Tags in den Pool (Tag-Verwaltung), damit manuell angelegte
+     * Tags dort landen. Ungültige/zu lange Werte werden übersprungen, das Limit
+     * MAX_LIST wird nicht überschritten. Persistiert nur bei Änderung.
+     *
+     * @param list<mixed> $tags
+     * @return list<string> der Pool nach dem Merge
+     */
+    public function mergeIntoPool(array $tags): array
+    {
+        $pool = $this->pool();
+        $before = $pool;
+        foreach ($tags as $tag)
+        {
+            if (!is_string($tag))
+            {
+                continue;
+            }
+            $clean = trim($tag);
+            if ($clean === '' || strlen($clean) > self::MAX_ITEM || in_array($clean, $pool, true))
+            {
+                continue;
+            }
+            if (count($pool) >= self::MAX_LIST)
+            {
+                break;
+            }
+            $pool[] = $clean;
+        }
+        if ($pool !== $before)
+        {
+            $this->config->setValueString(Application::APP_ID, self::CONFIG_KEY, (string)json_encode($pool, JSON_UNESCAPED_UNICODE));
+        }
+        return $pool;
     }
 
     /**

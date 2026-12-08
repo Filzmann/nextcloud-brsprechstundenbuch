@@ -23,6 +23,8 @@ return ['routes'=>[
  ['name'=>'api#create_kalendertermin','url'=>'/api/eintraege/{id}/kalendertermin','verb'=>'POST','requirements'=>['id'=>'\\d+']],
  ['name'=>'api#update_entry','url'=>'/api/eintraege/{id}','verb'=>'PUT','requirements'=>['id'=>'\\d+']],
  ['name'=>'api#vorschlaege','url'=>'/api/vorschlaege','verb'=>'GET'],
+ ['name'=>'api#suche','url'=>'/api/suche','verb'=>'GET'],
+ ['name'=>'api#export_pdf','url'=>'/api/sprechstunden/{id}/export/pdf','verb'=>'GET','requirements'=>['id'=>'\\d+']],
  ['name'=>'api#list_kalender','url'=>'/api/kalender','verb'=>'GET'],
  ['name'=>'admin#list_bereiche','url'=>'/api/admin/bereiche','verb'=>'GET'],
  ['name'=>'admin#set_bereiche','url'=>'/api/admin/bereiche','verb'=>'POST'],

@@ -37,9 +37,9 @@ namespace {
         throw new RuntimeException('Descriptor falsch.');
     }
     $result = $provider->collect();
-    if ($result->complete() || count($result->warnings()) !== 1) throw new RuntimeException('Nicht darstellbare Bearbeitereinladungen müssen als unvollständige Projektion sichtbar sein.');
+    if (!$result->complete() || count($result->warnings()) !== 0) throw new RuntimeException('Mit vollständiger Projektion (inkl. objektbezogener Bearbeitereinladungen) muss der Provider complete=true ohne Warnungen liefern.');
     $keys = array_map(static fn ($rule) => $rule->permission(), $result->rules());
-    if ($keys !== ['brsprechstundenbuch.sprechstunde.read', 'brsprechstundenbuch.sprechstunde.write-own', 'brsprechstundenbuch.sprechstunde.invite', 'brsprechstundenbuch.bereiche.manage', 'brsprechstundenbuch.membership.configure']) {
+    if ($keys !== ['brsprechstundenbuch.sprechstunde.read', 'brsprechstundenbuch.sprechstunde.write-own', 'brsprechstundenbuch.sprechstunde.invite', 'brsprechstundenbuch.sprechstunde.write-invited', 'brsprechstundenbuch.bereiche.manage', 'brsprechstundenbuch.membership.configure']) {
         throw new RuntimeException('Regelschlüssel falsch: ' . json_encode($keys));
     }
     foreach ($result->rules() as $rule) {
@@ -55,7 +55,15 @@ namespace {
     if ($invite->condition()->operator() !== 'all' || $invite->scope() !== 'own-sprechstunden') {
         throw new RuntimeException('Einladen muss group+self auf eigene Sprechstunden verlangen.');
     }
-    $admin = $result->rules()[3];
+    $invited = $result->rules()[3];
+    $invitedOps = array_map(static fn ($child) => $child->operator(), $invited->condition()->children());
+    if ($invited->permission() !== 'brsprechstundenbuch.sprechstunde.write-invited'
+        || $invited->condition()->operator() !== 'all'
+        || $invitedOps !== ['group', 'object-invite']
+        || $invited->scope() !== 'invited-sprechstunden') {
+        throw new RuntimeException('Objektbezogene Bearbeitereinladungen müssen als group+object-invite projiziert werden (kein Gruppenrecht).');
+    }
+    $admin = $result->rules()[4];
     if ($admin->condition()->operator() !== 'nextcloud-admin') throw new RuntimeException('Bereichskonfig muss Nextcloud-Admin verlangen.');
 
     // Negativ (fail-closed): ohne Provider-Snapshot keine Regeln, incomplete mit Warnung

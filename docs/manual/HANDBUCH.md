@@ -206,6 +206,24 @@ freigegeben. Der hier beschriebene automatische Lauf ersetzt diese
 Entscheidungen nicht. Vor einer produktiven Veröffentlichung müssen diese
 offenen Punkte und der reale Installations- und Betriebsablauf geklärt sein.
 
+### Sprechstundenbericht an BRTop (öffentlicher V1-Vertrag)
+
+Die App stellt BRTop einen öffentlichen, versionierten V1-Vertrag bereit:
+`OCA\BrSprechstundenbuch\PublicApi\V1\SprechstundenberichtService::snapshotSince()`
+liefert alle Sprechstunden nach einem Stichtag als Metadaten-Snapshot. Der
+Zugriff ist auf Mitglieder der Gremiengruppe beschränkt (fail-closed); ohne
+BR-Mitgliedschaft wird verweigert. Der Stichtag wird im Format `JJJJ-MM-TT`
+übergeben und gilt exklusiv. Geliefert werden ausschließlich Metadaten je
+Sprechstunde — Datum, Mitglieds-UID sowie die Anzahlen der Einträge, der
+wichtigen Einträge und der Einzelfälle — niemals Freitextinhalte.
+
+BRTop konsumiert den Vertrag read-only in `planNextRegular` und hängt der
+nächsten BR-Sitzung den TOP „Bericht aus den Sprechstunden“ mit einem Sub-TOP
+je Sprechstunde an. Ohne installiertes BRTop bleibt der Vertrag ungenutzt; das
+ist ein gültiger Standalone-Zustand. Der Vertrag ist das Alleinstellungsmerkmal
+dieser App: eine BR-Sprechstunden-Dokumentation auf dem eigenen Nextcloud-Server,
+read-only in die Sitzungsplanung integriert.
+
 ### App-Aufnahmen
 
 Die drei Handbuch-Abbildungen (`screenshots/hauptansicht.png`,

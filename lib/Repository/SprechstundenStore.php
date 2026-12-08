@@ -50,6 +50,15 @@ interface SprechstundenStore
     /** @return list<array<string, mixed>> */
     public function listEntriesForSprechstunde(int $sprechstundenId): array;
 
+    /**
+     * Volltextsuche über alle Einträge (Kurzinhalt, Aktion, Absender, Beteiligte,
+     * Tags; case-insensitive). Liefert die Einträge angereichert um die
+     * Sprechstunden-Metadaten sprechstunde_date/member_uid/anlass, sortiert nach
+     * Sprechstunden-Datum und Eintrags-ID absteigend.
+     * @return list<array<string, mixed>>
+     */
+    public function searchEntries(string $q): array;
+
     /** @return array<string, int> Anzahl Einträge je Bereichs-Key */
     public function countEntriesByBereich(): array;
 
@@ -62,11 +71,25 @@ interface SprechstundenStore
     /** @return list<string> alle bekannten Tags über alle Fallakten (Vorschläge) */
     public function listAllFallTags(): array;
 
+    /**
+     * Entfernt einen Tag zentral aus den Tags aller Einträge und Fallakten
+     * aller Sprechstunden (zentrale Tag-Löschung aus den Einstellungen),
+     * einschließlich entkoppelter Fälle ohne Sprechstunden-Bezug.
+     * @return int Anzahl der geänderten Datensätze (Einträge + Fälle)
+     */
+    public function removeTagGlobal(string $tag): int;
+
     /** @return list<string> alle bekannten Beteiligten über alle Einträge (Vorschläge) */
     public function listAllBeteiligte(): array;
 
+    /** @return list<string> alle bekannten Aktions-Werte über alle Einträge (Vorschläge für das Aktions-Kombifeld) */
+    public function listAllAktionen(): array;
+
     /** Setzt die Kalender-Event-UID eines Eintrags; @return array<string, mixed>|null */
     public function setEntryKalenderEventUid(int $eintragId, ?string $eventUid): ?array;
+
+    /** Setzt den Termin-Titel (Betreff) eines Eintrags; @return array<string, mixed>|null */
+    public function setEntryTerminTitel(int $eintragId, ?string $titel): ?array;
 
     /** @param array<string, mixed> $meta @return array<string, mixed> */
     public function insertAnhang(int $eintragId, array $meta): array;

@@ -89,6 +89,13 @@ namespace {
     if (($result['event']['event_uid'] ?? null) === null || ($store->getEntryById($eintragId)['kalender_event_uid'] ?? null) !== $result['event']['event_uid']) {
         throw new RuntimeException('Event-UID muss am Eintrag vermerkt werden.');
     }
+    // Der effektive Betreff (hier: Fallback Kurzinhalt) wird als termin_titel am Eintrag persistiert
+    if (($store->getEntryById($eintragId)['termin_titel'] ?? null) !== 'Beratung zum Thema Urlaub') {
+        throw new RuntimeException('termin_titel muss am Eintrag gespeichert werden (Fallback Kurzinhalt).');
+    }
+    if (($result['eintrag']['termin_titel'] ?? null) !== 'Beratung zum Thema Urlaub') {
+        throw new RuntimeException('Rückgabe muss den gespeicherten termin_titel enthalten.');
+    }
 
     // Override aus dem Overflow-Formular: eigene Zeiten und Beschreibung gewinnen
     $result2 = $kalender->createFromEntry('alice', $eintragId, [
@@ -100,6 +107,9 @@ namespace {
     $call2 = $calendar->calls[1];
     if ($call2['summary'] !== 'Nachbesprechung' || $call2['start']->format('Y-m-d\TH:i:s\Z') !== '2026-12-02T08:00:00Z') {
         throw new RuntimeException('Überschriebene Zeiten müssen in UTC umgerechnet werden.');
+    }
+    if (($store->getEntryById($eintragId)['termin_titel'] ?? null) !== 'Nachbesprechung') {
+        throw new RuntimeException('Neuer Betreff muss termin_titel am Eintrag aktualisieren.');
     }
 
     // Eintrag ohne Termin: Start muss geliefert werden

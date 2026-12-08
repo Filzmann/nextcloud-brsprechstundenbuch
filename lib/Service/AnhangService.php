@@ -15,6 +15,9 @@ use RuntimeException;
  * Anhänge an Sprechstunden-Einträgen: Metadaten in brsprech_anhaenge,
  * Binärdaten in der AppData-Ablage. Lesen: jedes BR-Mitglied; Schreiben: nur
  * Ersteller oder eingeladene Bearbeiter der Sprechstunde.
+ * Rechtsgrundlage Lesen: BR-Mitglieder haben nach BetrVG Anspruch auf Einsicht
+ * in alle Unterlagen des Betriebsrats — der lesende Zugriff ist daher für die
+ * gesamte BR-Gruppe geöffnet und nicht pro Eintrag eingeschränkt.
  */
 final class AnhangService
 {
@@ -77,7 +80,14 @@ final class AnhangService
         {
             throw new InvalidArgumentException('Pro Eintrag sind maximal 10 Anhänge möglich.');
         }
-        if (!is_string($mimeType) || $mimeType === '' || strlen($mimeType) > self::MAX_MIME)
+        // Der MIME-Typ wird serverseitig aus dem Inhalt erkannt (finfo); die
+        // Client-Angabe ist nur Fallback und wird nie ungeprüft gespeichert.
+        $detected = (new \finfo(FILEINFO_MIME_TYPE))->buffer($content);
+        if (is_string($detected) && $detected !== '' && strlen($detected) <= self::MAX_MIME)
+        {
+            $mimeType = $detected;
+        }
+        elseif (!is_string($mimeType) || $mimeType === '' || strlen($mimeType) > self::MAX_MIME)
         {
             $mimeType = 'application/octet-stream';
         }

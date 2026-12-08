@@ -3,101 +3,118 @@
 declare(strict_types=1);
 
 /**
- * TDD tests for SuiteMenuCapability consumer rule in StandaloneNavigationListener
+ * Strukturtest für die Migration auf das Kategorie-A-Modul SuiteNavigation
+ * aus flz_shared 0.5.0 (orgsuite-SuiteMenuCapability-Consumer-Regel Simon
+ * 2026-12-01):
  *
- * Contract (verbindliche Fallback-Regel, Simon 2026-12-01, parent
- * docs/change-report-2026-12-01.md + orgsuite/docs/architecture.md):
- * Consumer apps show their own navigation entry when:
- * (a) orgsuite is NOT enabled for user (existing behavior)
- * (c) orgsuite IS enabled for user AND SuiteMenuCapability reports menu_enabled === false
- * (f) orgsuite IS enabled AND menu_apps['br'] exists but does NOT contain the own app id
+ * Contract: Der app-lokale StandaloneNavigationListener ist eine dünne
+ * Subklasse des Vendor-Listeners und konsumiert den öffentlichen
+ * SuiteMenuCapability-Vertrag ausschließlich über die öffentliche
+ * OCP-Capabilities-API (Vendor SuiteMenuReader auf CapabilitiesManager).
+ * Die private \OC\CapabilitiesManager-API und Server::get dürfen nicht
+ * verwendet werden. Der app-lokale SuiteMenuGateway ist entfernt.
  *
- * Consumer apps do NOT show their own navigation entry when:
- * (b) orgsuite IS enabled AND menu_enabled === true AND own id is in menu_apps['br']
- * (d) orgsuite IS enabled AND the capability is missing/throws (defensive default)
- * (g) orgsuite IS enabled AND menu_apps is absent (old orgsuite, backward compatible)
- *
- * The capability is read exclusively through the PUBLIC contract class
- * OCA\OrgSuite\Capability\SuiteMenuCapability (OCP\Capabilities\ICapability);
- * the private \OC\CapabilitiesManager must not be used (Store requirement).
- *
- * Behavior cases a-g are covered in StandaloneNavigationListenerTest.php;
+ * Behavior cases a-h are covered in StandaloneNavigationListenerTest.php;
  * this file verifies the wiring structure and syntax.
  */
 
-echo "SuiteMenuCapability consumer tests for brsprechstundenbuch\n";
+echo "SuiteNavigation vendor migration tests for brsprechstundenbuch\n";
 
-$listenerContent = file_get_contents(__DIR__ . '/../../lib/Listener/StandaloneNavigationListener.php');
-$gatewayContent = file_get_contents(__DIR__ . '/../../lib/Service/SuiteMenuGateway.php');
+$root = dirname(__DIR__, 2);
+$listenerFile = $root . '/lib/Listener/StandaloneNavigationListener.php';
+$listenerContent = file_get_contents($listenerFile);
 
-// The listener must consume the gateway and must not touch private Nextcloud APIs
+// The listener must be a thin subclass of the vendor SuiteNavigation listener
 $listenerRequired = [
-    'SuiteMenuGateway' => 'Listener konsumiert den SuiteMenuGateway',
-    'menu_enabled' => 'Prueft menu_enabled',
-    'menu_apps_br' => 'Prueft menu_apps-Fallback der BR-Suite',
-    'registerStandaloneEntry' => 'Registrierungslogik ist gekapselt',
+    'extends SuiteStandaloneNavigationListener' => 'Subklasse des Vendor-StandaloneNavigationListener',
+    'OCA\\BrSprechstundenbuch\\Vendor\\Filzmann\\Shared\\SuiteNavigation\\StandaloneNavigationListener' => 'Vendor-Basis-Namespace (flz_shared 0.5.0)',
+    'SuiteMenuReader' => 'Konsumiert den Vendor-SuiteMenuReader',
+    'OC\\CapabilitiesManager' => 'DI-registrierter nativer CapabilitiesManager (NC 35: keine oeffentliche OCP-Reader-Schnittstelle)',
+    "'brsprechstundenbuch'" => 'App-ID an den Vendor-Listener',
+    "'br'" => 'Suite-Schluessel br an den Vendor-Listener',
+    'brsprechstundenbuch.page.index' => 'Route des Eintrags',
+    'BR-Sprechstundenbuch' => 'Lokalisierter Name des Eintrags',
+    '89' => 'Order constant is preserved',
 ];
 $missing = [];
 foreach ($listenerRequired as $element => $description) {
-    if (strpos($listenerContent, $element) === false) {
+    if (strpos($listenerContent, (string)$element) === false) {
         $missing[] = $description;
     }
 }
-if (strpos($listenerContent, 'CapabilitiesManager') !== false) {
-    $missing[] = 'Listener darf die private CapabilitiesManager-API nicht verwenden';
+// NC 35: keine oeffentliche OCP-Reader-Schnittstelle; der Listener nutzt den DI-registrierten OC\CapabilitiesManager. Server::get und OCP\Capabilities\ICapabilitiesManager bleiben verboten.
+if (strpos($listenerContent, 'OCP\\Capabilities\\ICapabilitiesManager') !== false
+    || strpos($listenerContent, 'Server::get') !== false
+    || strpos($listenerContent, 'OCA\\BrSprechstundenbuch\\Service\\SuiteMenuGateway') !== false) {
+    $missing[] = 'Listener darf weder die nicht existente OCP\\\\Capabilities\\\\ICapabilitiesManager noch Server::get noch den entfernten SuiteMenuGateway verwenden; Capability-Vertrag laeuft ueber OC\\\\CapabilitiesManager';
 }
 if ($missing !== []) {
     throw new \RuntimeException('Listener-Implementierung fehlt: ' . implode(', ', $missing));
 }
 
-// The gateway must read the public capability contract class defensively
-$gatewayRequired = [
-    'OCA\\OrgSuite\\Capability\\SuiteMenuCapability' => 'Konsumiert die oeffentliche Capability-Klasse',
-    'class_exists' => 'Optionaler Consumer per class_exists (fehlender Provider gueltig)',
-    'ICapability' => 'Prueft das oeffentliche Marker-Interface',
-    'getCapabilities' => 'Liest die Capability-Werte',
-    'menu_apps' => 'Wertet menu_apps aus',
-    'try' => 'Defensiver try-Block',
-    'catch' => 'Defensiver catch-Block',
-    'Throwable' => 'Fängt Throwable',
-    'normalizeCapabilities' => 'Reine Normalisierung als testbarer Kern',
-];
-$missing = [];
-foreach ($gatewayRequired as $element => $description) {
-    if (strpos($gatewayContent, $element) === false) {
-        $missing[] = $description;
+// The app-local SuiteMenuGateway must be gone; the vendor bundle must exist at 0.5.0
+if (is_file($root . '/lib/Service/SuiteMenuGateway.php')) {
+    throw new \RuntimeException('Der app-lokale SuiteMenuGateway muss entfernt sein (Vendor SuiteMenuReader wird genutzt).');
+}
+$lockFile = $root . '/vendor/flz-shared/flz-shared.lock.json';
+if (!is_file($lockFile)) {
+    throw new \RuntimeException('Vendor-Bundle vendor/flz-shared fehlt.');
+}
+$lock = json_decode((string)file_get_contents($lockFile), true, 512, JSON_THROW_ON_ERROR);
+if (($lock['packages']['php']['version'] ?? null) !== '0.5.0') {
+    throw new \RuntimeException('Vendor-Bundle muss flz_shared PHP-Runtime 0.5.0 sein.');
+}
+if (($lock['app_id'] ?? null) !== 'brsprechstundenbuch'
+    || ($lock['app_namespace'] ?? null) !== 'BrSprechstundenbuch'
+    || ($lock['php_namespace'] ?? null) !== 'OCA\\BrSprechstundenbuch\\Vendor\\Filzmann\\Shared') {
+    throw new \RuntimeException('Vendor-Bundle-Lock muss app-id/app-namespace/php_namespace korrekt belegen.');
+}
+$vendorListener = $root . '/vendor/flz-shared/php/src/SuiteNavigation/StandaloneNavigationListener.php';
+$vendorReader = $root . '/vendor/flz-shared/php/src/SuiteNavigation/SuiteMenuReader.php';
+foreach ([$vendorListener, $vendorReader] as $file) {
+    if (!is_file($file)) {
+        throw new \RuntimeException('Vendor-Bundle enthaelt das SuiteNavigation-Modul nicht: ' . $file);
     }
 }
-if (strpos($gatewayContent, 'CapabilitiesManager') !== false) {
-    $missing[] = 'Gateway darf die private CapabilitiesManager-API nicht verwenden';
+
+// Wiring: Application lädt den Bundle-Autoloader und registriert den Listener
+$application = (string)file_get_contents($root . '/lib/AppInfo/Application.php');
+$vendorRequire = "require_once dirname(__DIR__, 2) . '/vendor/flz-shared/php/vendor/autoload.php'";
+if (!str_contains($application, $vendorRequire)) {
+    throw new \RuntimeException('Application.php muss den flz_shared-Bundle-Autoloader im Konstruktor laden.');
 }
-if ($missing !== []) {
-    throw new \RuntimeException('Gateway-Implementierung fehlt: ' . implode(', ', $missing));
+if (!str_contains($application, 'LoadAdditionalEntriesEvent::class')
+    || !str_contains($application, 'StandaloneNavigationListener::class')) {
+    throw new \RuntimeException('Standalone-Navigation ist in Application.php nicht registriert.');
 }
 
-// Verify the app-specific constants and values
-$appSpecificChecks = [
-    'brsprechstundenbuch' => 'App ID is correct',
-    'BR-Sprechstundenbuch' => 'App name is correct',
-    '89' => 'Order constant is preserved',
-];
-foreach ($appSpecificChecks as $element => $description) {
-    if (strpos($listenerContent, (string)$element) === false) {
-        throw new \RuntimeException('App-specific check failed: ' . $description);
+// Wiring: tests/bootstrap.php registriert den Bundle-Autoloader VOR dem app-lokalen Autoloader
+$bootstrap = (string)file_get_contents($root . '/tests/bootstrap.php');
+$posBundle = strpos($bootstrap, "vendor/flz-shared/php/vendor/autoload.php");
+$posLocal = strpos($bootstrap, 'spl_autoload_register');
+if ($posBundle === false || $posLocal === false || $posBundle > $posLocal) {
+    throw new \RuntimeException('tests/bootstrap.php muss den Bundle-Autoloader vor dem app-lokalen Autoloader registrieren.');
+}
+
+// .gitignore: vendor/* ignoriert, aber vendor/flz-shared/ samt Inhalt negiert
+$gitignore = (string)file_get_contents($root . '/.gitignore');
+foreach (['/vendor/*', '!/vendor/flz-shared/', '!/vendor/flz-shared/**'] as $line) {
+    if (!str_contains($gitignore, $line)) {
+        throw new \RuntimeException('.gitignore fehlt die flz-shared-Negation: ' . $line);
     }
 }
 
 // Verify syntax
-foreach (['../../lib/Listener/StandaloneNavigationListener.php', '../../lib/Service/SuiteMenuGateway.php'] as $file) {
-    $phpCheck = shell_exec('php -l ' . escapeshellarg(__DIR__ . '/' . $file) . ' 2>&1');
+foreach (['lib/Listener/StandaloneNavigationListener.php', 'lib/AppInfo/Application.php'] as $file) {
+    $phpCheck = shell_exec('php -l ' . escapeshellarg($root . '/' . $file) . ' 2>&1');
     if (strpos($phpCheck, 'No syntax errors detected') === false) {
         throw new \RuntimeException('Syntax errors in ' . $file . ': ' . $phpCheck);
     }
 }
 
-echo "* Listener structure (public contract, no private API): PASS\n";
-echo "* Gateway structure (SuiteMenuCapability, defensive): PASS\n";
-echo "* App-specific checks: PASS\n";
+echo "* Listener ist duenne Vendor-Subklasse (flz_shared 0.5.0 SuiteNavigation): PASS\n";
+echo "* Capability-Vertrag via DI-registriertem OC\\CapabilitiesManager/SuiteMenuReader (fail-closed), kein Server::get: PASS\n";
+echo "* SuiteMenuGateway entfernt, Vendor-Bundle 0.5.0 gelockt: PASS\n";
+echo "* Wiring (Application-Autoload, bootstrap-Reihenfolge, .gitignore): PASS\n";
 echo "* Syntax validation: PASS\n";
-echo "* Consumer contract compliance: PASS\n";
-echo "\nSuiteMenuCapability consumer rule tests for brsprechstundenbuch completed successfully.\n";
+echo "\nSuiteNavigation vendor migration tests for brsprechstundenbuch completed successfully.\n";

@@ -31,7 +31,6 @@ final class PageController extends Controller
         private IUserSession $userSession,
         private SprechstundenService $sprechstunden,
         private BereichsKonfigurationService $bereiche,
-        private \OCA\BrSprechstundenbuch\Service\TagKonfigurationService $tagKonfig,
         private IGroupManager $groups,
     )
     {
@@ -48,6 +47,7 @@ final class PageController extends Controller
         $sprechstunden = [];
         $faelle = [];
         $vorschlaege = ['beteiligte' => [], 'tags' => []];
+        $alleTags = [];
         $isAdmin = false;
         $today = (new DateTimeImmutable('today'))->format('Y-m-d');
         $defaultSlot = SprechstundenService::defaultSlotForDate($today);
@@ -67,7 +67,9 @@ final class PageController extends Controller
                 }
                 $faelle = $this->sprechstunden->listAllFaelle($uid);
                 $vorschlaege = $this->sprechstunden->vorschlaege($uid);
-                $vorschlaege['tags'] = $this->tagKonfig->vorschlaege(array_merge($vorschlaege['tags'], $this->sprechstunden->listAllFallTags()));
+                // eine kanonische Quelle: Pool + verwendete Tags aller Sprechstunden für Filter, Badges und Einstellungen
+                $alleTags = $this->sprechstunden->alleTags();
+                $vorschlaege['tags'] = $alleTags;
                 $zugriff = true;
             }
             catch (SprechstundenAccessDeniedException)
@@ -86,7 +88,7 @@ final class PageController extends Controller
             'bereichs_liste' => $this->bereichsListeMitAnzahlen(),
             'is_admin' => $isAdmin,
             'vorschlaege' => $vorschlaege,
-            'tag_pool' => $this->tagKonfig->pool(),
+            'alle_tags' => $alleTags,
             'today' => $today,
             'default_slot' => $defaultSlot,
             'anlass_labels' => self::ANLASS_LABELS,

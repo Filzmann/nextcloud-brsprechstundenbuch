@@ -84,5 +84,34 @@ namespace {
         throw new RuntimeException('Vorschläge müssen Pool + verwendete ohne Duplikat liefern: ' . json_encode($v));
     }
 
+    // mergeIntoPool: manuell angelegte Tags landen in der Tag-Verwaltung (Pool)
+    $cfg3 = new FakeAppConfig();
+    $svc3 = new TagKonfigurationService($cfg3);
+    $merged = $svc3->mergeIntoPool(['Stress', 'DPA', '  NeuTag  ', '', 42, str_repeat('x', 33)]);
+    if ($merged !== ['DPA', 'Einzelfall', 'ToDo', 'Stress', 'NeuTag'])
+    {
+        throw new RuntimeException('mergeIntoPool muss neue Tags trimmen und anhängen, Duplikate/leere/ungültige überspringen: ' . json_encode($merged));
+    }
+    if ($svc3->pool() !== $merged)
+    {
+        throw new RuntimeException('mergeIntoPool muss den Pool persistieren.');
+    }
+    // erneuter Merge ohne Änderung: idempotent, schreibt nicht unnötig
+    $cfg3->setValueString(Application::APP_ID, 'tag_pool_v1', (string)json_encode($merged));
+    $again = $svc3->mergeIntoPool(['Stress', 'NeuTag']);
+    if ($again !== $merged)
+    {
+        throw new RuntimeException('mergeIntoPool muss idempotent sein: ' . json_encode($again));
+    }
+    // Limit MAX_LIST (100) wird nicht überschritten
+    $cfg4 = new FakeAppConfig();
+    $cfg4->setValueString(Application::APP_ID, 'tag_pool_v1', (string)json_encode(array_map(static fn(int $i): string => 't' . $i, range(1, 100))));
+    $svc4 = new TagKonfigurationService($cfg4);
+    $capped = $svc4->mergeIntoPool([' Ueberschreitung ']);
+    if (count($capped) !== 100 || in_array('Ueberschreitung', $capped, true))
+    {
+        throw new RuntimeException('mergeIntoPool darf MAX_LIST nicht überschreiten.');
+    }
+
     echo "TagKonfigurationServiceTest: OK\n";
 }

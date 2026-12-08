@@ -84,8 +84,11 @@ final class KalenderTerminService
                 }
             }
             $event = $this->calendar->createEvent($memberUid, $summary, $description, $start, $ende, $calendarUri);
-            $updated = $this->store->setEntryKalenderEventUid($eintragId, $event['event_uid']);
-            return ['event' => $event, 'eintrag' => $updated ?? $entry];
+            $this->store->setEntryKalenderEventUid($eintragId, $event['event_uid']);
+            // Betreff am Eintrag persistieren, damit die Lese-Ansicht den Termin als
+            // "dd.mm.YY HH:ii <Titel>" anzeigen kann, ohne den Kalender abzufragen
+            $updated = $this->store->setEntryTerminTitel($eintragId, $summary) ?? $entry;
+            return ['event' => $event, 'eintrag' => $updated];
         });
     }
 

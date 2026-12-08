@@ -19,8 +19,8 @@ use OCP\IRequest;
 use OCP\IUserSession;
 
 /**
- * Admin-Endpunkt für die Bereichskonfiguration. Ohne #[NoAdminRequired] ist
- * der Controller frameworkseitig admin-beschränkt; die isAdmin-Prüfung ist
+ * Admin-Endpunkte für die Bereichs- und Tag-Konfiguration. Ohne #[NoAdminRequired]
+ * ist der Controller frameworkseitig admin-beschränkt; die isAdmin-Prüfung ist
  * zusätzlich explizit und damit testbar (deny by default).
  */
 final class AdminController extends Controller
@@ -31,6 +31,7 @@ final class AdminController extends Controller
         private IGroupManager $groupManager,
         private BereichsKonfigurationService $bereiche,
         private TagKonfigurationService $tagKonfig,
+        private SprechstundenService $sprechstunden,
     )
     {
         parent::__construct(Application::APP_ID, $request);
@@ -92,9 +93,17 @@ final class AdminController extends Controller
         {
             return $denied;
         }
-        return new JSONResponse(['tag_pool' => $this->tagKonfig->pool()]);
+        return new JSONResponse([
+            'tag_pool' => $this->tagKonfig->pool(),
+            'alle_tags' => $this->sprechstunden->alleTags(),
+        ]);
     }
 
+    /**
+     * Speichert den Tag-Pool. Tags, die in `geloeschte` übergeben werden, werden
+     * zentral aus allen Einträgen und Fallakten aller Sprechstunden entfernt
+     * (Tag-Verwaltung in den Einstellungen).
+     */
     public function setTags(): JSONResponse
     {
         $denied = $this->denyNonAdmin();
@@ -107,15 +116,19 @@ final class AdminController extends Controller
         {
             return new JSONResponse(['error' => 'Der Tag-Pool fehlt oder ist ungültig.'], Http::STATUS_UNPROCESSABLE_ENTITY);
         }
+        $geloeschte = $this->request->getParam('geloeschte', []);
+        if (!is_array($geloeschte))
+        {
+            return new JSONResponse(['error' => 'Die Löschliste ist ungültig.'], Http::STATUS_UNPROCESSABLE_ENTITY);
+        }
         try
         {
-            $result = $this->tagKonfig->speichernPool($tags);
+            return new JSONResponse($this->sprechstunden->tagVerwaltungAktualisieren($tags, $geloeschte));
         }
         catch (InvalidArgumentException $e)
         {
             return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_UNPROCESSABLE_ENTITY);
         }
-        return new JSONResponse(['tag_pool' => $result]);
     }
 
     /**

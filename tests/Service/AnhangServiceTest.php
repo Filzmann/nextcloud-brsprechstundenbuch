@@ -78,6 +78,17 @@ namespace {
     if (str_contains($meta2['file_name'], '/') || str_contains($meta2['file_name'], '..')) {
         throw new RuntimeException('Dateiname muss Pfadanteile verlieren.');
     }
+    // MIME-Type wird serverseitig aus dem Inhalt ermittelt, nicht aus der Client-Angabe übernommen (frischer Eintrag wegen Anhang-Limit)
+    $entryMime = $sprechstunden->addEntry('alice', $spId, ['bereich' => 'post', 'kurzinhalt' => 'MIME-Test']);
+    $eintragMimeId = (int)$entryMime['id'];
+    $metaPdf = $anhang->addAnhang('alice', $eintragMimeId, 'swerbung.html', 'text/html', '%PDF-1.4 binary-definiert-den-typ');
+    if (($metaPdf['mime_type'] ?? null) !== 'application/pdf') {
+        throw new RuntimeException('Der gespeicherte MIME-Typ muss per finfo aus dem Inhalt erkannt werden, nicht vom Client übernommen werden.');
+    }
+    $metaText = $anhang->addAnhang('alice', $eintragMimeId, 'notiz.txt', 'application/pdf', 'plain text inhalt');
+    if (($metaText['mime_type'] ?? null) !== 'text/plain') {
+        throw new RuntimeException('Auch eine falsche Client-Angabe darf nicht als gespeicherter MIME-Typ landen.');
+    }
     try {
         $anhang->addAnhang('alice', $eintragId, '', 'text/plain', 'x');
         throw new RuntimeException('Leerer Dateiname muss abgelehnt werden.');
@@ -126,7 +137,7 @@ namespace {
         throw new RuntimeException('Bearbeiter muss als hochladende Person gespeichert werden.');
     }
     $anhang->removeAnhang('bob', (int)$metaBob['id']);
-    if ($anhang->listAnhaenge('alice', $eintragId) !== array_values(array_filter($store->anhaenge, static fn($a) => (int)$a['id'] !== (int)$metaBob['id']))
+    if ($anhang->listAnhaenge('alice', $eintragId) !== array_values(array_filter($store->anhaenge, static fn($a) => (int)$a['eintrag_id'] === $eintragId && (int)$a['id'] !== (int)$metaBob['id']))
         || $storage->get(AnhangService::storagePath($eintragId, (int)$metaBob['id'], 'notiz.txt')) !== null) {
         throw new RuntimeException('Gelöschter Anhang muss aus Ablage und Metadaten entfernt sein.');
     }

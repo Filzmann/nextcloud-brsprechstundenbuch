@@ -129,6 +129,28 @@ namespace {
         throw new RuntimeException('api#vorschlaege muss lesend (NoCSRFRequired) sein.');
     }
 
+    // Volltextsuche über alle Sprechstunden: lesend (GET, NoCSRFRequired), serverseitig auf BR-Mitglieder beschränkt
+    if (($routeMap['api#suche']['verb'] ?? null) !== 'GET' || ($routeMap['api#suche']['url'] ?? null) !== '/api/suche') {
+        throw new RuntimeException('api#suche muss GET /api/suche sein.');
+    }
+    if (!str_contains($attributesFor($api, 'suche'), 'NoCSRFRequired')) {
+        throw new RuntimeException('api#suche muss lesend (NoCSRFRequired) sein.');
+    }
+    if (!str_contains($attributesFor($api, 'suche'), 'NoAdminRequired') || !str_contains($api, "getParam('q')")) {
+        throw new RuntimeException('api#suche muss für BR-Mitglieder erreichbar sein und q serverseitig lesen.');
+    }
+
+    // PDF-Export der Ereignisse einer Sprechstunde: lesender Download (GET, NoCSRFRequired)
+    if (($routeMap['api#export_pdf']['verb'] ?? null) !== 'GET' || ($routeMap['api#export_pdf']['url'] ?? null) !== '/api/sprechstunden/{id}/export/pdf' || ($routeMap['api#export_pdf']['requirements']['id'] ?? null) !== $digitReq) {
+        throw new RuntimeException('api#export_pdf muss GET /api/sprechstunden/{id}/export/pdf mit id ' . $digitReq . ' sein.');
+    }
+    if (!str_contains($attributesFor($api, 'exportPdf'), 'NoCSRFRequired')) {
+        throw new RuntimeException('api#export_pdf muss lesend (NoCSRFRequired) sein.');
+    }
+    if (!str_contains($attributesFor($api, 'exportPdf'), 'NoAdminRequired') || !str_contains($api, 'DataDownloadResponse')) {
+        throw new RuntimeException('api#export_pdf muss für BR-Mitglieder erreichbar sein und ein DataDownloadResponse liefern.');
+    }
+
     // Abschluss einer Sprechstunde: schreibend mit CSRF, für BR-Mitglieder erreichbar
     if (($routeMap['api#close_sprechstunde']['verb'] ?? null) !== 'POST' || str_contains($attributesFor($api, 'closeSprechstunde'), 'NoCSRFRequired')) {
         throw new RuntimeException('api#close_sprechstunde muss POST mit CSRF sein.');

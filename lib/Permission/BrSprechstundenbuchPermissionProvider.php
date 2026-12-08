@@ -15,7 +15,9 @@ use OCP\IL10N;
 /**
  * Projiziert die fachlichen Rechte des BR-Sprechstundenbuchs in die
  * Berechtigungsmatrix. Die app-eigene native Gruppenwahl bleibt Rechtequelle;
- * objektbezogene Bearbeitereinladungen sind im V1-Vertrag nicht darstellbar.
+ * objektbezogene Bearbeitereinladungen werden ueber den V1-Operator
+ * `object-invite` als eigenes, nicht gruppenbezogenes Recht projiziert
+ * (Gruppenfelder bleiben '-', die Bedingung bleibt in access_rules sichtbar).
  */
 final class BrSprechstundenbuchPermissionProvider implements PermissionProvider
 {
@@ -75,10 +77,17 @@ final class BrSprechstundenbuchPermissionProvider implements PermissionProvider
                 'own-sprechstunden',
                 PermissionCondition::all([$member, PermissionCondition::self()]),
             ),
+            $this->rule(
+                $this->t('Sprechstundenbuch'),
+                $this->t('Eingeladene Bearbeiter'),
+                $this->t('Als Bearbeiter eingetragene BR-Mitglieder dürfen die konkrete Sprechstunde bearbeiten (objektbezogene Einladung, kein Gruppenrecht; die App prüft sie serverseitig pro Objekt)'),
+                'brsprechstundenbuch.sprechstunde.write-invited',
+                $this->t('Eingeladene Sprechstunde bearbeiten'),
+                'invited-sprechstunden',
+                PermissionCondition::all([$member, PermissionCondition::objectInvite()]),
+            ),
         ];
-        return new PermissionProviderResult(array_merge($rules, $this->administrationRules()), false, [
-            $this->t('Objektbezogene Bearbeitereinladungen sind in dieser Rechteprojektion nicht darstellbar; die App prüft sie serverseitig.'),
-        ]);
+        return new PermissionProviderResult(array_merge($rules, $this->administrationRules()), true);
     }
 
     /** @return list<PermissionRule> */
