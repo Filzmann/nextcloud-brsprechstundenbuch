@@ -42,12 +42,12 @@ $spDatum = static fn(string $date): string => (new DateTimeImmutable($date))->fo
       <?php else: ?>
       <div class="table-scroll"><table id="brsprech-sp-table"><thead><tr><th><?php p($l->t('Datum')); ?></th><th><?php p($l->t('Uhrzeit')); ?></th><th><?php p($l->t('Anlass')); ?></th><th><?php p($l->t('BR-Mitglied')); ?></th><th><?php p($l->t('Bearbeiter')); ?></th><th><?php p($l->t('Einträge')); ?></th><th><span class="hidden-visually"><?php p($l->t('Details')); ?></span></th></tr></thead><tbody>
         <?php foreach ($sprechstunden as $sprechstunde): ?>
-        <tr><td><?php p($spDatum((string)$sprechstunde['sprechstunde_date'])); ?></td><td><?php
+        <tr><td class="brsprech-sp-datum" data-label="<?php p($l->t('Datum')); ?>"><?php p($spDatum((string)$sprechstunde['sprechstunde_date'])); ?></td><td data-label="<?php p($l->t('Uhrzeit')); ?>"><?php
           $zeit = trim((string)($sprechstunde['start_time'] ?? '') . '–' . (string)($sprechstunde['end_time'] ?? ''), '–');
           if ($zeit !== '') { p($zeit); }
           if (!empty($sprechstunde['vorbereitung'])) { echo ' +'; p($l->t('Vorbereitung')); }
           if (!empty($sprechstunde['nachbereitung'])) { echo ' +'; p($l->t('Nachbereitung')); }
-        ?></td><td><?php p($l->t($anlassLabels[$sprechstunde['anlass'] ?? 'sonstiges'] ?? 'Sonstiger Anlass')); ?></td><td><?php p((string)$sprechstunde['member_uid']); ?></td><td><?php p($sprechstunde['bearbeiter'] === [] ? '—' : implode(', ', $sprechstunde['bearbeiter'])); ?></td><td><?php p((string)count($sprechstunde['eintraege'])); ?></td><td><button type="button" class="button brsprech-sp-oeffnen" data-sp-id="<?php p((int)$sprechstunde['id']); ?>"><?php p($l->t('Öffnen')); ?></button></td></tr>
+        ?></td><td data-label="<?php p($l->t('Anlass')); ?>"><?php p($l->t($anlassLabels[$sprechstunde['anlass'] ?? 'sonstiges'] ?? 'Sonstiger Anlass')); ?></td><td data-label="<?php p($l->t('BR-Mitglied')); ?>"><?php p((string)$sprechstunde['member_uid']); ?></td><td data-label="<?php p($l->t('Bearbeiter')); ?>"><?php p($sprechstunde['bearbeiter'] === [] ? '—' : implode(', ', $sprechstunde['bearbeiter'])); ?></td><td data-label="<?php p($l->t('Einträge')); ?>"><?php p((string)count($sprechstunde['eintraege'])); ?></td><td class="brsprech-aktion"><button type="button" class="button brsprech-sp-oeffnen" data-sp-id="<?php p((int)$sprechstunde['id']); ?>"><?php p($l->t('Öffnen')); ?></button></td></tr>
         <?php endforeach; ?>
       </tbody></table></div>
       <?php endif; ?>
@@ -62,7 +62,7 @@ $spDatum = static fn(string $date): string => (new DateTimeImmutable($date))->fo
     <?php else: ?>
     <div class="table-scroll"><table id="brsprech-faelle-table"><thead><tr><th><?php p($l->t('Datum')); ?></th><th><?php p($l->t('Thema / Fragestellung')); ?></th><th><?php p($l->t('Name')); ?></th><th><?php p($l->t('Status')); ?></th></tr></thead><tbody>
       <?php foreach ($faelle as $fall): ?>
-      <tr><td><?php p((string)($fall['sprechstunde_date'] ?? '')); ?></td><td><?php p((string)$fall['thema']); ?></td><td><?php p((string)$fall['kontakt_name']); ?></td><td><label class="hidden-visually" for="brsprech-status-<?php p((int)$fall['id']); ?>"><?php p($l->t('Status')); ?></label><select id="brsprech-status-<?php p((int)$fall['id']); ?>" class="brsprech-fall-status" data-fall-id="<?php p((int)$fall['id']); ?>">
+      <tr><td class="brsprech-fall-datum" data-label="<?php p($l->t('Datum')); ?>"><?php p((string)($fall['sprechstunde_date'] ?? '')); ?></td><td data-label="<?php p($l->t('Thema / Fragestellung')); ?>"><?php p((string)$fall['thema']); ?></td><td data-label="<?php p($l->t('Name')); ?>"><?php p((string)$fall['kontakt_name']); ?></td><td data-label="<?php p($l->t('Status')); ?>"><label class="hidden-visually" for="brsprech-status-<?php p((int)$fall['id']); ?>"><?php p($l->t('Status')); ?></label><select id="brsprech-status-<?php p((int)$fall['id']); ?>" class="brsprech-fall-status" data-fall-id="<?php p((int)$fall['id']); ?>">
         <?php foreach ($statusWerte as $s): ?><option value="<?php p($s); ?>"<?php if ($fall['status'] === $s) echo ' selected'; ?>><?php p($l->t($s)); ?></option><?php endforeach; ?>
       </select></td></tr>
       <?php endforeach; ?>
@@ -81,8 +81,8 @@ $spDatum = static fn(string $date): string => (new DateTimeImmutable($date))->fo
         <?php foreach (($_['bereichs_liste'] ?? []) as $b): ?>
         <tr data-key="<?php p((string)$b['key']); ?>" data-anzahl="<?php p((string)$b['anzahl_eintraege']); ?>">
           <td class="brsprech-bereich-zelle"><span class="brsprech-bereich-label"><?php p((string)$b['label']); ?></span> <span class="brsprech-bereich-key">(<?php p((string)$b['key']); ?>)</span></td>
-          <td class="brsprech-bereich-anzahl"><?php p((string)$b['anzahl_eintraege']); ?></td>
-          <td class="brsprech-bereich-aktionen">
+          <td class="brsprech-bereich-anzahl" data-label="<?php p($l->t('Einträge')); ?>"><?php p((string)$b['anzahl_eintraege']); ?></td>
+          <td class="brsprech-bereich-aktionen" data-label="<?php p($l->t('Aktionen')); ?>">
             <button type="button" class="brsprech-bereich-rename icon-rename" data-key="<?php p((string)$b['key']); ?>" title="<?php p($l->t('Bereich umbenennen')); ?>" aria-label="<?php p($l->t('Bereich umbenennen')); ?>"><span class="hidden-visually"><?php p($l->t('Bereich umbenennen')); ?></span></button>
             <button type="button" class="brsprech-bereich-loeschen icon-delete" data-key="<?php p((string)$b['key']); ?>" title="<?php p($l->t('Bereich löschen')); ?>" aria-label="<?php p($l->t('Bereich löschen')); ?>"><span class="hidden-visually"><?php p($l->t('Bereich löschen')); ?></span></button>
           </td>
