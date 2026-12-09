@@ -58,7 +58,37 @@
 #brsprech-fall-sp-links { margin: 6px 0 0; }
 .brsprech-fall-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
 .brsprech-fall-grid .brsprech-breit { grid-column: 1 / -1; }
-@media (max-width: 720px) { .brsprech-fall-grid { grid-template-columns: 1fr; } }
+/* Mobile Kartenansicht (Auftrag 09.12.2026): nur bis 720px wirksam, am Desktop bleibt der Istzustand unveraendert.
+   Feldbezeichner kommen aus data-label je td mit den identischen l10n-Rohtexten der thead-Zellen.
+   Gescoped auf die drei Listen-Tabellen; die JS-generierte Eintraege-Tabelle bleibt unberuehrt. */
+@media (max-width: 720px) {
+  .brsprech-fall-grid { grid-template-columns: 1fr; }
+  #brsprechstundenbuch-app #brsprech-sp-table,
+  #brsprechstundenbuch-app #brsprech-faelle-table,
+  #brsprechstundenbuch-app #brsprech-bereiche-tabelle { width: 100%; }
+  #brsprechstundenbuch-app #brsprech-sp-table thead,
+  #brsprechstundenbuch-app #brsprech-faelle-table thead,
+  #brsprechstundenbuch-app #brsprech-bereiche-tabelle thead { display: none; }
+  #brsprechstundenbuch-app #brsprech-sp-table tr,
+  #brsprechstundenbuch-app #brsprech-faelle-table tr,
+  #brsprechstundenbuch-app #brsprech-bereiche-tabelle tr { display: block; border: 1px solid var(--color-border); border-radius: var(--border-radius-large, 10px); margin: 0 0 12px; padding: 10px 12px; background: var(--color-main-background); }
+  #brsprechstundenbuch-app #brsprech-sp-table td,
+  #brsprechstundenbuch-app #brsprech-faelle-table td,
+  #brsprechstundenbuch-app #brsprech-bereiche-tabelle td { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; border: 0; padding: 5px 0; }
+  #brsprechstundenbuch-app #brsprech-sp-table td[data-label]::before,
+  #brsprechstundenbuch-app #brsprech-faelle-table td[data-label]::before,
+  #brsprechstundenbuch-app #brsprech-bereiche-tabelle td[data-label]::before { content: attr(data-label); flex: 0 0 110px; color: var(--color-text-maxcontrast); font-size: 13px; }
+  #brsprechstundenbuch-app td.brsprech-sp-datum,
+  #brsprechstundenbuch-app td.brsprech-fall-datum { font-weight: 600; font-size: 17px; }
+  #brsprechstundenbuch-app td.brsprech-sp-datum[data-label]::before,
+  #brsprechstundenbuch-app td.brsprech-fall-datum[data-label]::before { display: none; }
+  #brsprechstundenbuch-app td.brsprech-bereich-zelle { font-weight: 600; font-size: 16px; }
+  #brsprechstundenbuch-app .brsprech-sp-oeffnen { width: 100%; min-height: 44px; }
+  #brsprechstundenbuch-app select.brsprech-fall-status { width: 100%; min-height: 44px; }
+  #brsprechstundenbuch-app td.brsprech-aktion { padding-top: 8px; }
+  #brsprechstundenbuch-app td.brsprech-bereich-aktionen { display: flex; gap: 8px; }
+  #brsprechstundenbuch-app td.brsprech-bereich-aktionen button { min-width: 44px; min-height: 44px; }
+}
 .brsprech-fall-aktionen { margin: 14px 0 0; }
 /* Gefüllte Fall-Felder: read-only Text mit kleinem Edit-Icon (erst Klick schaltet das Control frei) */
 .brsprech-fall-feld .brsprech-fall-label { display: block; margin: 6px 0 2px; color: var(--color-text-maxcontrast); font-size: .9em; }
