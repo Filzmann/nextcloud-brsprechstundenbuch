@@ -113,15 +113,21 @@ Noch offen vor weiterer fachlicher Umsetzung:
 
 ## Ideen (Backlog, noch nicht entschieden)
 
-### IDEA-BSB-01 – Fehlende erwartete Dokumente als abhakbare Liste
+### IDEA-BSB-01 – Erwartete Dokumente als global abhakbare Liste
 
-- Idee (Simon, 09.12.2026): Je Eintrag/Einzelfall erwartete Dokumente als
-  Liste führen; eintreffende Dokumente abhaken, fehlende bleiben sichtbar
-  offen. Evtl. Erinnerungsmail zum Kopieren (Annahme: vorbereiteter
+- Idee (Simon, 09.12.2026): Erwartete, noch fehlende Dokumente global
+  führen — nicht je Eintrag/Sprechstunde/Einzelfall. Eintreffende
+  Dokumente werden abgehakt. Ein Listeneintrag kann optional einem
+  Einzelfall zugeordnet sein. Gegenstand sind neben Einzelstücken auch
+  regulär wiederkehrende Übersichten und Protokolle, deren Eintreffen
+  je Turnus abgehakt wird.
+- Evtl. Erinnerungsmail zum Kopieren (Annahme: vorbereiteter
   Erinnerungstext zum Kopieren ins eigene Mailprogramm, kein Mailversand
   durch die App; Ausprägung noch offen).
-- Status: OFFEN (Idee, kein Umsetzungsaufrag). Noch zu entscheiden:
-  Verortung am Eintrag oder am Einzelfall bzw. beides, Pflichtfeld vs.
-  Freitext, Verhältnis zur bestehenden Anhang-Ablage
-  (`brsprech_anhaenge`, `AnhangService`).
+- Status: OFFEN (Idee, kein Umsetzungsauftrag). Noch zu entscheiden:
+  Datenmodell (globale Dokumentliste mit optionaler Fallverknüpfung),
+  Turnus-/Wiederholungsmodell für reguläre Übersichten und Protokolle,
+  Sichtbarkeit/Berechtigungen der Liste, Verhältnis zur bestehenden
+  Anhang-Ablage (`brsprech_anhaenge`, `AnhangService`),
+  Erinnerungsverhalten.
 - Gate: Freigabe Simon vor Umsetzung.
