@@ -110,3 +110,18 @@ Noch offen vor weiterer fachlicher Umsetzung:
 - Aufgabe: Vermarktung der Nischenlücke BR-Sprechstunden-Dokumentation (Production im Store seit 04.12.2026); Sprechstundenbericht-V1-Vertrag an brtop in Handbuch/Vertriebsunterlagen (RR-01) dokumentieren.
 - Begründung: `docs/market-analysis/roadmap-empfehlungen.md` §4 — Nischen mit echter Lücke (Sprechstunden-Doku) + On-Prem gegen BR-SaaS (BRbase/humbee) und Gratis-Tools; `docs/market-analysis/produkte/brsprechstundenbuch.md` — PublicApi V1 Sprechstundenbericht an brtop ist der einzige fachliche BR-Cross-App-Vertrag und das Alleinstellungsmerkmal.
 - Status: V1-Vertrag (Sprechstundenbericht an brtop) in `docs/manual/HANDBUCH.md` dokumentiert (2026-12-06). Verbleibend: aktive Vermarktung der Nische. Gate: Freigabe Simon.
+
+## Ideen (Backlog, noch nicht entschieden)
+
+### IDEA-BSB-01 – Fehlende erwartete Dokumente als abhakbare Liste
+
+- Idee (Simon, 09.12.2026): Je Eintrag/Einzelfall erwartete Dokumente als
+  Liste führen; eintreffende Dokumente abhaken, fehlende bleiben sichtbar
+  offen. Evtl. Erinnerungsmail zum Kopieren (Annahme: vorbereiteter
+  Erinnerungstext zum Kopieren ins eigene Mailprogramm, kein Mailversand
+  durch die App; Ausprägung noch offen).
+- Status: OFFEN (Idee, kein Umsetzungsaufrag). Noch zu entscheiden:
+  Verortung am Eintrag oder am Einzelfall bzw. beides, Pflichtfeld vs.
+  Freitext, Verhältnis zur bestehenden Anhang-Ablage
+  (`brsprech_anhaenge`, `AnhangService`).
+- Gate: Freigabe Simon vor Umsetzung.
