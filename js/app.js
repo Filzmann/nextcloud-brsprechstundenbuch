@@ -372,7 +372,7 @@ if (brsprechRoot) {
         : ''
       // Aktionen-Spalte der Lese-Zeile: nur der Stift (Bearbeiten). Korrektur = Bearbeiten (kein
       // eigener Button/Overlay mehr); Fallaufnahme hängt am „→ Fallaufnahme“-Button vorn beim Inhalt
-      return `<tr data-entry-id="${esc(e.id)}" class="brsprech-zeile"><td>${esc(bereichLabel(e.bereich))}</td><td>${bet || esc(e.absender || '')}</td><td>${esc(e.kurzinhalt || '')}${e.wichtig ? ` <span class="brsprech-badge brsprech-badge-wichtig">${esc(l10n.t('Wichtig'))}</span>` : ''}${ergHtml}</td><td class="brsprech-tags-zelle">${tags}</td><td>${esc(e.aktion || '')}</td><td>${terminAnzeige}</td><td><span class="brsprech-anhang-zelle">${anhangLinksHtml(e)}</span></td><td>${pen}</td></tr>`
+      return `<tr data-entry-id="${esc(e.id)}" class="brsprech-zeile"><td data-label="${esc(l10n.t('Bereich'))}">${esc(bereichLabel(e.bereich))}</td><td data-label="${esc(l10n.t('Beteiligte'))}">${bet || esc(e.absender || '')}</td><td data-label="${esc(l10n.t('Inhalt'))}">${esc(e.kurzinhalt || '')}${e.wichtig ? ` <span class="brsprech-badge brsprech-badge-wichtig">${esc(l10n.t('Wichtig'))}</span>` : ''}${ergHtml}</td><td data-label="${esc(l10n.t('Tags'))}" class="brsprech-tags-zelle">${tags}</td><td data-label="${esc(l10n.t('Aktion'))}">${esc(e.aktion || '')}</td><td data-label="${esc(l10n.t('Termin'))}">${terminAnzeige}</td><td data-label="${esc(l10n.t('Anhänge'))}"><span class="brsprech-anhang-zelle">${anhangLinksHtml(e)}</span></td><td>${pen}</td></tr>`
     }).join('')
   }
   // Zeilen-Buttons idempotent binden (dataset-Flag); Buttons in einer offenen Edit-Zeile bleiben der Edit-Zeile vorbehalten
@@ -1293,14 +1293,14 @@ if (brsprechRoot) {
     const betId = `brsprech-edit-beteiligte-${id}`
     const tagId = `brsprech-edit-tags-${id}`
     return `
-      <td><select class="brsprech-edit-bereich" aria-label="${esc(l10n.t('Bereich'))}">${aktiveBereiche.map(b => `<option value="${esc(b)}">${esc(bereichLabel(b))}</option>`).join('')}</select></td>
-      <td>${badgeInputHtml(betId, 'beteiligte')}</td>
-      <td><div class="brsprech-edit-inhalt"><div class="brsprech-edit-inhalt-kopf"><label><input type="checkbox" class="brsprech-edit-wichtig"> ${esc(l10n.t('Wichtig'))}</label><button type="button" class="brsprech-edit-zu-fallaufnahme" title="${esc(l10n.t('Als Fallaufnahme öffnen'))}" aria-label="${esc(l10n.t('Als Fallaufnahme öffnen'))}">&rarr; ${esc(l10n.t('Fallaufnahme'))}</button></div><textarea class="brsprech-edit-kurzinhalt" rows="5" maxlength="2000" aria-label="${esc(l10n.t('Inhalt'))}"></textarea></div></td>
-      <td>${badgeInputHtml(tagId, 'tags')}</td>
-      <td><input type="text" class="brsprech-edit-aktion" maxlength="255" list="brsprech-aktion-datalist-inline" autocomplete="off" aria-label="${esc(l10n.t('Aktion'))}"></td>
-      <td><button type="button" class="brsprech-kalender-btn" data-entry-id="${esc(id)}" title="${esc(l10n.t('Termin bearbeiten'))}" aria-label="${esc(l10n.t('Termin bearbeiten'))}">${kalenderIconSvg}<span class="hidden-visually">${esc(l10n.t('Termin bearbeiten'))}</span></button></td>
-      <td>${anhangBtnHtml(entry)}</td>
-      <td><button type="button" class="brsprech-edit-save icon-checkmark" title="${esc(l10n.t('Änderung speichern'))}" aria-label="${esc(l10n.t('Änderung speichern'))}"><span class="hidden-visually">${esc(l10n.t('Änderung speichern'))}</span></button>
+      <td data-label="${esc(l10n.t('Bereich'))}"><select class="brsprech-edit-bereich" aria-label="${esc(l10n.t('Bereich'))}">${aktiveBereiche.map(b => `<option value="${esc(b)}">${esc(bereichLabel(b))}</option>`).join('')}</select></td>
+      <td data-label="${esc(l10n.t('Beteiligte'))}">${badgeInputHtml(betId, 'beteiligte')}</td>
+      <td data-label="${esc(l10n.t('Inhalt'))}"><div class="brsprech-edit-inhalt"><div class="brsprech-edit-inhalt-kopf"><label><input type="checkbox" class="brsprech-edit-wichtig"> ${esc(l10n.t('Wichtig'))}</label><button type="button" class="brsprech-edit-zu-fallaufnahme" title="${esc(l10n.t('Als Fallaufnahme öffnen'))}" aria-label="${esc(l10n.t('Als Fallaufnahme öffnen'))}">&rarr; ${esc(l10n.t('Fallaufnahme'))}</button></div><textarea class="brsprech-edit-kurzinhalt" rows="5" maxlength="2000" aria-label="${esc(l10n.t('Inhalt'))}"></textarea></div></td>
+      <td data-label="${esc(l10n.t('Tags'))}">${badgeInputHtml(tagId, 'tags')}</td>
+      <td data-label="${esc(l10n.t('Aktion'))}"><input type="text" class="brsprech-edit-aktion" maxlength="255" list="brsprech-aktion-datalist-inline" autocomplete="off" aria-label="${esc(l10n.t('Aktion'))}"></td>
+      <td data-label="${esc(l10n.t('Termin'))}"><button type="button" class="brsprech-kalender-btn" data-entry-id="${esc(id)}" title="${esc(l10n.t('Termin bearbeiten'))}" aria-label="${esc(l10n.t('Termin bearbeiten'))}">${kalenderIconSvg}<span class="hidden-visually">${esc(l10n.t('Termin bearbeiten'))}</span></button></td>
+      <td data-label="${esc(l10n.t('Anhänge'))}">${anhangBtnHtml(entry)}</td>
+      <td data-label="${esc(l10n.t('Aktionen'))}"><button type="button" class="brsprech-edit-save icon-checkmark" title="${esc(l10n.t('Änderung speichern'))}" aria-label="${esc(l10n.t('Änderung speichern'))}"><span class="hidden-visually">${esc(l10n.t('Änderung speichern'))}</span></button>
       <button type="button" class="brsprech-edit-cancel icon-close" title="${esc(l10n.t('Abbrechen'))}" aria-label="${esc(l10n.t('Abbrechen'))}"><span class="hidden-visually">${esc(l10n.t('Abbrechen'))}</span></button></td>`
   }
 

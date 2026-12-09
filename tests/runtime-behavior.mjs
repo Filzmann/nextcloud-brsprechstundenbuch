@@ -1864,4 +1864,25 @@ function dialogsHostSecPens(r) {
     assert.ok(r2.tr9.innerHTML.includes('brsprech-anhang-btn'), 'Edit-Zeile (Stift gedrückt) enthält den Anhang-Button')
 }
 
+// 41. Mobile Kartenansicht: Lese- und Edit-Zeile tragen data-label je Zelle (CSS ::before der Kartenansicht)
+{
+    const r = run('de-DE', false)
+    r.oeffnenButtons[0].listeners.click()
+    await tick()
+    const rowStart = r.detailHost.innerHTML.indexOf('<tr data-entry-id="9" class="brsprech-zeile">')
+    assert.ok(rowStart !== -1, 'Eintragszeile wird gerendert')
+    const rowHtml = r.detailHost.innerHTML.slice(rowStart, r.detailHost.innerHTML.indexOf('</tr>', rowStart))
+    const labels = [...rowHtml.matchAll(/data-label="([^"]*)"/g)].map(m => m[1])
+    for (const label of ['Bereich', 'Beteiligte', 'Inhalt', 'Tags', 'Aktion', 'Termin', 'Anhänge']) {
+        assert.ok(labels.includes(label), `Lese-Zeile trägt data-label "${label}" für die mobile Kartenansicht: ${labels.join(', ')}`)
+    }
+    // Stift drücken -> Edit-Zeile trägt ebenfalls alle data-label (inkl. Aktionen für Speichern/Abbrechen)
+    r.detailEls.pen.listeners.click()
+    await tick()
+    const editLabels = [...r.tr9.innerHTML.matchAll(/data-label="([^"]*)"/g)].map(m => m[1])
+    for (const label of ['Bereich', 'Beteiligte', 'Inhalt', 'Tags', 'Aktion', 'Termin', 'Anhänge', 'Aktionen']) {
+        assert.ok(editLabels.includes(label), `Edit-Zeile trägt data-label "${label}" für die mobile Kartenansicht: ${editLabels.join(', ')}`)
+    }
+}
+
 console.log('runtime-behavior: OK')
