@@ -124,7 +124,7 @@
   #brsprechstundenbuch-app #brsprechstundenbuch-jetzt { width: 100%; }
   #brsprechstundenbuch-app .brsprech-bearbeiter-plus { width: 44px; height: 44px; }
   /* Dialoge: Schließen-/Stift-Ziele >= 44px, Aktionszeilen umbrechen, Kalender-Zeilen stapeln */
-  #brsprechstundenbuch-app .brsprech-overlay-close { width: 44px; height: 44px; }
+  #brsprechstundenbuch-app .brsprech-overlay-close, #brsprechstundenbuch-app .brsprech-kalender-dialog .brsprech-kalender-close { width: 44px; height: 44px; }
   #brsprech-fall-dialog .brsprech-fall-sec-edit { width: 44px; height: 44px; }
   #brsprech-fall-dialog.brsprech-fall-dialog { padding: 12px; }
   #brsprech-fall-dialog .brsprech-fall-aktionen { display: flex; flex-wrap: wrap; gap: 8px; }

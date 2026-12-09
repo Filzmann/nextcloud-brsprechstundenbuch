@@ -1203,6 +1203,22 @@ const tick = async (n = 3) => { for (let i = 0; i < n; i++) await new Promise(re
     assert.ok(!anhangPart.includes('icon-close'), 'kein icon-close (renderte in NC 35 doppelt) im Anhang-Overlay')
 }
 
+// 28c2. Kalender-Overlay: Abbrechen-Button nutzt inline SVG wie alle Close-Buttons — das Core-icon-close
+// wird durch `background: transparent` der App-Regel .brsprech-kalender-close (ID-Spezifitaet schlaegt
+// body .icon-close) zu background-image:none ueberschrieben und waere unsichtbar.
+{
+    const r = run('de-DE', false)
+    r.oeffnenButtons[0].listeners.click()
+    await tick()
+    r.detailEls.kalender.listeners.click()
+    await tick()
+    const html = r.dialogsHost.innerHTML
+    const kalPart = html.slice(html.indexOf('id="brsprech-kalender-dialog"'), html.indexOf('id="brsprech-anhang-dialog"'))
+    assert.ok(kalPart.includes('id="brsprech-kalender-abbrechen"'), 'Kalender-Dialog enthält Abbrechen-Button')
+    assert.ok(kalPart.includes('brsprech-close-icon'), 'Kalender-Abbrechen nutzt inline SVG (sichtbar)')
+    assert.ok(!/id="brsprech-kalender-abbrechen"[^>]*class="[^"]*icon-close/.test(kalPart), 'Kalender-Abbrechen trägt kein icon-close (App-CSS background:transparent macht es unsichtbar)')
+}
+
 // 28d. Wahl-Overlay: Such-Dropdown (Combobox/Listbox) mit Rangfolge Name > Tag > Volltext, immer mit Neu-Eintrag am Ende
 {
     const r = run('de-DE', false)
