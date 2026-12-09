@@ -115,7 +115,7 @@
   #brsprechstundenbuch-app .brsprech-eintraege-table tr.brsprech-edit-zeile { border: 1px solid var(--color-border); border-radius: var(--border-radius-large, 10px); margin: 0 0 12px; padding: 10px 12px; }
   #brsprechstundenbuch-app .brsprech-eintraege-table tr.brsprech-edit-zeile td { display: block; padding: 6px 0; min-width: 0; background: transparent; }
   #brsprechstundenbuch-app .brsprech-eintraege-table tr.brsprech-edit-zeile td[data-label]::before { content: attr(data-label); display: block; color: var(--color-text-maxcontrast); font-size: 13px; margin-bottom: 2px; }
-  #brsprechstundenbuch-app .brsprech-eintraege-table tr.brsprech-edit-zeile td select, #brsprechstundenbuch-app .brsprech-eintraege-table tr.brsprech-edit-zeile td input[type="text"] { min-width: 0; font-size: 16px; }
+  #brsprechstundenbuch-app .brsprech-eintraege-table tr.brsprech-edit-zeile td select, #brsprechstundenbuch-app .brsprech-eintraege-table tr.brsprech-edit-zeile td input[type="text"], #brsprechstundenbuch-app .brsprech-eintraege-table tr.brsprech-edit-zeile td textarea { min-width: 0; font-size: 16px; }
   #brsprechstundenbuch-app .brsprech-eintraege-table tr.brsprech-edit-zeile .brsprech-edit-inhalt-kopf { flex-wrap: wrap; }
   #brsprechstundenbuch-app .brsprech-eintraege-table tr.brsprech-edit-zeile .brsprech-edit-save, #brsprechstundenbuch-app .brsprech-eintraege-table tr.brsprech-edit-zeile .brsprech-edit-cancel, #brsprechstundenbuch-app .brsprech-eintraege-table tr.brsprech-edit-zeile .brsprech-kalender-btn, #brsprechstundenbuch-app .brsprech-eintraege-table tr.brsprech-edit-zeile .brsprech-anhang-btn { min-width: 44px; min-height: 44px; }
   /* Toolbars (Detail/Übersicht): umbrechen statt Randabstand, Touch-Ziele >= 44px */
@@ -124,7 +124,7 @@
   #brsprechstundenbuch-app #brsprechstundenbuch-jetzt { width: 100%; }
   #brsprechstundenbuch-app .brsprech-bearbeiter-plus { width: 44px; height: 44px; }
   /* Dialoge: Schließen-/Stift-Ziele >= 44px, Aktionszeilen umbrechen, Kalender-Zeilen stapeln */
-  #brsprechstundenbuch-app .brsprech-overlay-close { width: 44px; height: 44px; }
+  #brsprechstundenbuch-app .brsprech-overlay-close, #brsprechstundenbuch-app .brsprech-kalender-dialog .brsprech-kalender-close { width: 44px; height: 44px; }
   #brsprech-fall-dialog .brsprech-fall-sec-edit { width: 44px; height: 44px; }
   #brsprech-fall-dialog.brsprech-fall-dialog { padding: 12px; }
   #brsprech-fall-dialog .brsprech-fall-aktionen { display: flex; flex-wrap: wrap; gap: 8px; }

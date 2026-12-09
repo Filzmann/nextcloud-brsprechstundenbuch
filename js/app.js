@@ -656,7 +656,7 @@ if (brsprechRoot) {
         <div class="brsprech-kalender-kopf">
           <span class="brsprech-kalender-farbpunkt" id="brsprech-kalender-farbpunkt" aria-hidden="true"></span>
           <span class="brsprech-kalender-auswahl-wrap"><select id="brsprech-kalender-auswahl" aria-label="${esc(l10n.t('Kalender'))}"></select></span>
-          <button type="button" id="brsprech-kalender-abbrechen" class="brsprech-kalender-close icon-close" title="${esc(l10n.t('Abbrechen'))}" aria-label="${esc(l10n.t('Abbrechen'))}"><span class="hidden-visually">${esc(l10n.t('Abbrechen'))}</span></button>
+          <button type="button" id="brsprech-kalender-abbrechen" class="brsprech-kalender-close" title="${esc(l10n.t('Abbrechen'))}" aria-label="${esc(l10n.t('Abbrechen'))}">${closeIconSvg}<span class="hidden-visually">${esc(l10n.t('Abbrechen'))}</span></button>
         </div>
         <input type="text" name="summary" id="brsprech-kalender-summary" class="brsprech-kalender-titel" placeholder="${esc(l10n.t('Titel'))}" aria-label="${esc(l10n.t('Titel'))}" maxlength="255" required>
         <div class="brsprech-kalender-zeile">
