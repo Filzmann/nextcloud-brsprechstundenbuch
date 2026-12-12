@@ -28,6 +28,7 @@ namespace OCP
     interface IGroupManager
     {
         public function groupExists(string $gid): bool;
+        public function search(string $search = '', int $limit = -1, int $offset = 0): array;
     }
     interface IURLGenerator
     {
@@ -58,6 +59,15 @@ namespace
         {
             return in_array($gid, ['gremium', 'other'], true);
         }
+        public function search(string $search = '', int $limit = -1, int $offset = 0): array
+        {
+            return array_map(static function (string $gid): object {
+                return new class($gid) {
+                    public function __construct(private string $gid) {}
+                    public function getGID(): string { return $this->gid; }
+                };
+            }, ['gremium', 'other']);
+        }
     };
     $url = new class implements \OCP\IURLGenerator
     {
@@ -80,7 +90,7 @@ namespace
     $l = new FakeL10N();
     $config = new FakeAppConfig();
     $settings = new MembershipSettings($config, $groups, new InMemorySprechstundenStore(), new \OCA\BrSprechstundenbuch\Service\MembershipLock(new \OCA\BrSprechstundenbuch\Tests\Support\FakeLockingProvider(), $config));
-    $admin = new MembershipAdmin($settings, new GremiendatenRetentionSettings($config), $url, $request);
+    $admin = new MembershipAdmin($settings, new GremiendatenRetentionSettings($config), $url, $request, $groups);
     $section = new MembershipSection($l, $url);
     if ($admin->getSection() !== 'brsprechstundenbuch' || $section->getID() !== 'brsprechstundenbuch')
     {
@@ -116,6 +126,14 @@ namespace
     if (!str_contains($html, 'value="other"') || !str_contains($html, 'Gremiendaten bleiben beim Gremium.'))
     {
         throw new RuntimeException('Nach Gruppenwechsel muss die native Adminmaske die dauerhafte Aufbewahrungspause sichtbar erklären.');
+    }
+    // Combobox-Vertrag: Gremiendaten-Gruppe als select mit serverseitigen Gruppenoptionen, nie Freitext.
+    if (preg_match('/<input[^>]*name="member_group_id"[^>]*type="text"/', $html) === 1
+        || preg_match('/<input[^>]*type="text"[^>]*name="member_group_id"/', $html) === 1
+        || preg_match('/<select[^>]*name="member_group_id"/', $html) !== 1
+        || !str_contains($html, 'value="gremium"') || !str_contains($html, 'value="other" selected'))
+    {
+        throw new RuntimeException('member_group_id muss als Combobox (select) mit Gruppenoptionen gerendert werden; die gewählte Gruppe muss vorausgewählt sein.');
     }
     if (str_contains($html, 'Sprechstunden-Einträge') || str_contains($html, 'Kurzinhalte'))
     {

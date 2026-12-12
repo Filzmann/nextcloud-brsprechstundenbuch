@@ -8,6 +8,7 @@ use OCA\BrSprechstundenbuch\AppInfo\Application;
 use OCA\BrSprechstundenbuch\Service\GremiendatenRetentionSettings;
 use OCA\BrSprechstundenbuch\Service\MembershipSettings;
 use OCP\AppFramework\Http\TemplateResponse;
+use OCP\IGroupManager;
 use OCP\IRequest;
 use OCP\IURLGenerator;
 use OCP\Settings\ISettings;
@@ -20,6 +21,7 @@ final class MembershipAdmin implements ISettings
         private GremiendatenRetentionSettings $retentionSettings,
         private IURLGenerator $url,
         private IRequest $request,
+        private IGroupManager $groupManager,
     )
     {
     }
@@ -29,8 +31,10 @@ final class MembershipAdmin implements ISettings
         $status = $this->request->getParam('membership_status');
         $retentionStatus = $this->request->getParam('retention_status');
         $retentionConfigStatus = $this->request->getParam('retention_config_status');
+        $membership = $this->settings->state();
         return new TemplateResponse(Application::APP_ID, 'settings-membership', [
-            'membership' => $this->settings->state(),
+            'membership' => $membership,
+            'groupOptions' => $this->groupOptions((string)($membership['group_id'] ?? '')),
             'save_url' => $this->url->linkToRoute(Application::APP_ID . '.membership_admin.save'),
             'resume_url' => $this->url->linkToRoute(Application::APP_ID . '.membership_admin.resume'),
             'retention' => $this->retentionSettings->read(),
@@ -39,6 +43,25 @@ final class MembershipAdmin implements ISettings
             'retention_status' => in_array($retentionStatus, ['resumed', 'blocked', 'forbidden', 'unauthorized'], true) ? $retentionStatus : '',
             'retention_config_status' => in_array($retentionConfigStatus, ['saved', 'invalid'], true) ? $retentionConfigStatus : '',
         ]);
+    }
+
+    /**
+     * Alle Nextcloud-Gruppen als Combobox-Optionen; eine gespeicherte, aber nicht mehr
+     * existierende Gruppe bleibt als deaktivierte Option sichtbar.
+     * @return list<array{groupId:string,label:string,exists:bool}>
+     */
+    private function groupOptions(string $configured): array
+    {
+        $options = [];
+        foreach ($this->groupManager->search('', 500, 0) as $group) {
+            $gid = (string)$group->getGID();
+            $options[$gid] = ['groupId' => $gid, 'label' => $gid, 'exists' => true];
+        }
+        ksort($options);
+        if ($configured !== '' && !isset($options[$configured])) {
+            $options[$configured] = ['groupId' => $configured, 'label' => $configured, 'exists' => false];
+        }
+        return array_values($options);
     }
 
     public function getSection(): string

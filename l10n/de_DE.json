@@ -384,6 +384,9 @@
     "{size} KB": "{size} KB",
     "Änderung speichern": "Änderung speichern",
     "Öffnen": "Öffnen",
-    "Übergeben an": "Übergeben an"
+    "Übergeben an": "Übergeben an",
+    "Bitte Gruppe wählen …": "Bitte Gruppe wählen …",
+    "Gruppe fehlt in Nextcloud": "Gruppe fehlt in Nextcloud",
+    "Nextcloud-Gruppe": "Nextcloud-Gruppe"
   }
 }
