@@ -1,5 +1,6 @@
 <?php
 $membership = $_['membership'];
+$groupOptions = $_['groupOptions'] ?? [];
 ?>
 <section class="section" aria-labelledby="brsprech-membership-title">
     <h2 id="brsprech-membership-title"><?php p($l->t('Gremiengruppe')); ?></h2>
@@ -25,8 +26,13 @@ $membership = $_['membership'];
     <?php endif; ?>
     <form method="post" action="<?php p($_['save_url']); ?>">
         <input type="hidden" name="requesttoken" value="<?php p($_['requesttoken']); ?>">
-        <label for="brsprech-member-group"><?php p($l->t('Kennung der Nextcloud-Gruppe')); ?></label>
-        <input id="brsprech-member-group" name="member_group_id" type="text" maxlength="255" required value="<?php p($membership['group_id']); ?>" aria-describedby="brsprech-membership-help">
+        <label for="brsprech-member-group"><?php p($l->t('Nextcloud-Gruppe')); ?></label>
+        <select id="brsprech-member-group" name="member_group_id" required aria-describedby="brsprech-membership-help">
+            <option value=""><?php p($l->t('Bitte Gruppe wählen …')); ?></option>
+            <?php foreach (($groupOptions ?? []) as $option): ?>
+                <option value="<?php p((string)$option['groupId']); ?>"<?php if ((string)$membership['group_id'] === (string)$option['groupId']): ?> selected<?php endif; ?><?php if (empty($option['exists'])): ?> disabled<?php endif; ?>><?php p((string)$option['label']); ?><?php if (empty($option['exists'])): ?> (<?php p($l->t('Gruppe fehlt in Nextcloud')); ?>)<?php endif; ?></option>
+            <?php endforeach; ?>
+        </select>
         <p id="brsprech-membership-help"><?php p($l->t('Die Gruppe wird in der Nextcloud-Benutzerverwaltung gepflegt. Ein Wechsel ändert den fachlichen Zugriff; bestehende Gremiendaten bleiben erhalten.')); ?></p>
         <button type="submit" class="primary"><?php p($l->t('Gremiengruppe speichern')); ?></button>
     </form>

@@ -384,6 +384,9 @@
     "{size} KB": "{size} KB",
     "Änderung speichern": "Save change",
     "Öffnen": "Open",
-    "Übergeben an": "Hand over to"
+    "Übergeben an": "Hand over to",
+    "Bitte Gruppe wählen …": "Please choose a group …",
+    "Gruppe fehlt in Nextcloud": "Group missing in Nextcloud",
+    "Nextcloud-Gruppe": "Nextcloud group"
   }
 }
