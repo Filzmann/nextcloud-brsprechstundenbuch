@@ -6,18 +6,29 @@ namespace OCP {
     if (!interface_exists(IGroupManager::class)) {
         interface IGroupManager { public function isInGroup($uid, $gid): bool; }
     }
+    interface IUser
+    {
+        public function getUID(): string;
+    }
+    interface IUserSession
+    {
+        public function getUser(): ?IUser;
+    }
 }
 
 namespace {
     require_once dirname(__DIR__) . '/bootstrap.php';
 
     use OCA\BrSprechstundenbuch\PublicApi\V1\SprechstundenberichtService;
+    use OCA\BrSprechstundenbuch\PublicApi\V1\SprechstundenprotokollService;
     use OCA\BrSprechstundenbuch\Service\BrRoleGateway;
     use OCA\BrSprechstundenbuch\Service\SprechstundenAccessDeniedException;
     use OCA\BrSprechstundenbuch\Service\SprechstundenAccessService;
     use OCA\BrSprechstundenbuch\Tests\Support\InMemorySprechstundenStore;
     use OCA\BrSprechstundenbuch\Service\BrMembershipSnapshot;
     use OCP\IGroupManager;
+    use OCP\IUser;
+    use OCP\IUserSession;
 
     $gatewayWith = static function (?BrMembershipSnapshot $snapshot): BrRoleGateway {
         return new class($snapshot) extends BrRoleGateway {
@@ -85,6 +96,135 @@ namespace {
         $serviceWith(['alice'], $store)->snapshotSince('alice', '28.11.2026');
         throw new RuntimeException('Ungültiges Datumsformat muss abgelehnt werden.');
     } catch (InvalidArgumentException) {
+    }
+
+    // Der bestehende Bericht bleibt auch für wichtige Einträge frei von Kurztexten.
+    if (array_keys($items[0]) !== ['date', 'member_uid', 'eintraege', 'wichtige', 'faelle'])
+    {
+        throw new RuntimeException('Die Metadatenprojektion hat sich geändert.');
+    }
+    if (!class_exists(SprechstundenprotokollService::class))
+    {
+        throw new RuntimeException('Für den Sitzungsentwurf fehlt die getrennte, zeitlich begrenzte Protokollvorlage.');
+    }
+    $session = new class implements IUserSession
+    {
+        public ?string $uid = 'alice';
+
+        public function getUser(): ?IUser
+        {
+            return $this->uid === null ? null : new class($this->uid) implements IUser
+            {
+                public function __construct(private string $uid)
+                {
+                }
+
+                public function getUID(): string
+                {
+                    return $this->uid;
+                }
+            };
+        }
+    };
+    $makeProtocol = static function (?BrMembershipSnapshot $group) use ($session, $store, $gatewayWith, $groupsWith): SprechstundenprotokollService
+    {
+        return new SprechstundenprotokollService(
+            $session,
+            new SprechstundenAccessService($gatewayWith($group), $groupsWith(['alice', 'bob'])),
+            $store,
+        );
+    };
+    $protocol = $makeProtocol($snapshot);
+    $store->insertEntry($spAlt, ['wichtig' => true, 'kurzinhalt' => 'Am unteren Stichtag']);
+    $store->insertEntry($spNeu, ['wichtig' => true, 'kurzinhalt' => "Text & <Test>\nZeile 2"]);
+    $other = $store->insert(['member_uid' => 'bob', 'sprechstunde_date' => '2026-11-28']);
+    $store->insertEntry($other['id'], ['wichtig' => false, 'kurzinhalt' => 'Nur intern']);
+    $last = $store->insert(['member_uid' => 'alice', 'sprechstunde_date' => '2026-12-01']);
+    $store->insertEntry($last['id'], ['wichtig' => true, 'kurzinhalt' => '', 'aktion' => 'Kein Ersatztext']);
+    $future = $store->insert(['member_uid' => 'bob', 'sprechstunde_date' => '2026-12-02']);
+    $store->insertEntry($future['id'], ['wichtig' => true, 'kurzinhalt' => 'Erst nächste Sitzung']);
+    $before = serialize($store);
+    $result = $protocol->templatesBetween('alice', '2026-11-20', '2026-12-01');
+    $expected = [
+        'sprechstunden' => [
+            [
+                'date' => '2026-11-28',
+                'member_uid' => 'alice',
+                'eintraege' => [
+                    ['kurzinhalt' => 'y'],
+                    ['kurzinhalt' => "Text & <Test>\nZeile 2"],
+                ],
+            ],
+            [
+                'date' => '2026-11-28',
+                'member_uid' => 'bob',
+                'eintraege' => [],
+            ],
+            [
+                'date' => '2026-12-01',
+                'member_uid' => 'alice',
+                'eintraege' => [
+                    ['kurzinhalt' => ''],
+                ],
+            ],
+            [
+                'date' => '2026-12-01',
+                'member_uid' => 'bob',
+                'eintraege' => [],
+            ],
+        ],
+    ];
+    if ($result->toArray() !== $expected
+        || $protocol->templatesBetween('alice', '2026-11-20', '2026-12-01')->toArray() !== $expected
+        || $protocol->templatesBetween('alice', '2026-12-02', '2026-12-03')->toArray() !== ['sprechstunden' => []])
+    {
+        throw new RuntimeException('Die Vorlage muss alle Termine im Sitzungsausschnitt und nur wichtige Kurztexte liefern.');
+    }
+    foreach ([
+        ['2026-11-31', '2026-12-01'],
+        ['2026-11-28', '2026-12-32'],
+        ['2026-11-28', '2026-12-01 10:00'],
+        ['2026-12-01', '2026-11-28'],
+        ["2026-11-01\0", '2026-12-01'],
+    ] as [$since, $through])
+    {
+        try
+        {
+            $protocol->templatesBetween('alice', $since, $through);
+            throw new RuntimeException('Ungültiger Sitzungszeitraum wurde akzeptiert.');
+        }
+        catch (InvalidArgumentException)
+        {
+        }
+    }
+    foreach ([
+        [null, 'alice', $snapshot],
+        ['bob', 'alice', $snapshot],
+        ['outside', 'outside', $snapshot],
+        ['alice', 'alice', null],
+        ['', '', $snapshot],
+    ] as [$actor, $requested, $group])
+    {
+        $session->uid = $actor;
+        try
+        {
+            $makeProtocol($group)->templatesBetween($requested, '2026-11-20', '2026-12-01');
+            throw new RuntimeException('Vorlage ohne berechtigte, übereinstimmende Sitzung geliefert.');
+        }
+        catch (SprechstundenAccessDeniedException)
+        {
+        }
+    }
+    if (serialize($store) !== $before)
+    {
+        throw new RuntimeException('Die Protokollabfrage darf keine Daten verändern.');
+    }
+    $session->uid = 'alice';
+    $store->updateEntry($store->entries[$spNeu][0]['id'], ['wichtig' => false]);
+    $reloaded = $protocol->templatesBetween('alice', '2026-11-20', '2026-12-01')->toArray();
+    if (count($reloaded['sprechstunden'][0]['eintraege']) !== 1 || $result->toArray() !== $expected)
+    {
+        throw new RuntimeException('Ein neuer Abruf muss die aktuelle Markierung lesen und frühere Vorlagen unverändert lassen.');
     }
 
     echo "SprechstundenberichtServiceTest: OK\n";
