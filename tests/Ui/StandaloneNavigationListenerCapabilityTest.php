@@ -31,7 +31,7 @@ $listenerRequired = [
     'SuiteMenuReader' => 'Konsumiert den Vendor-SuiteMenuReader',
     'OC\\CapabilitiesManager' => 'DI-registrierter nativer CapabilitiesManager (NC 35: keine oeffentliche OCP-Reader-Schnittstelle)',
     "'brsprechstundenbuch'" => 'App-ID an den Vendor-Listener',
-    "'br'" => 'Suite-Schluessel br an den Vendor-Listener',
+    'ProductFamily::FAMILY' => 'Produktfamilie aus app-lokaler ProductFamily-Deklaration an den Vendor-Listener',
     'brsprechstundenbuch.page.index' => 'Route des Eintrags',
     'BR-Sprechstundenbuch' => 'Lokalisierter Name des Eintrags',
     '89' => 'Order constant is preserved',
@@ -50,6 +50,28 @@ if (strpos($listenerContent, 'OCP\\Capabilities\\ICapabilitiesManager') !== fals
 }
 if ($missing !== []) {
     throw new \RuntimeException('Listener-Implementierung fehlt: ' . implode(', ', $missing));
+}
+
+// ProductFamily-V1: app-lokale Deklaration der Produktfamilie und Capability-Registrierung
+$familyFile = $root . '/lib/ProductFamily/ProductFamily.php';
+if (!is_file($familyFile)) {
+    throw new \RuntimeException('lib/ProductFamily/ProductFamily.php fehlt (ProductFamily-V1).');
+}
+$familySource = (string)file_get_contents($familyFile);
+if (!str_contains($familySource, "public const FAMILY = 'br';")) {
+    throw new \RuntimeException("ProductFamily.php muss FAMILY = 'br' deklarieren.");
+}
+foreach (['NAVIGATION_LABEL', 'ORDER', 'ROUTE', 'MENU'] as $const) {
+    if (!str_contains($familySource, 'public const ' . $const . ' =')) {
+        throw new \RuntimeException('ProductFamily.php fehlt die Konstante ' . $const . '.');
+    }
+}
+if (!is_file($root . '/lib/Capability/ProductFamilyCapability.php')) {
+    throw new \RuntimeException('lib/Capability/ProductFamilyCapability.php fehlt (ProductFamily-V1).');
+}
+$appSource = (string)file_get_contents($root . '/lib/AppInfo/Application.php');
+if (!str_contains($appSource, 'ProductFamilyCapability::class')) {
+    throw new \RuntimeException('Application.php muss die ProductFamilyCapability registrieren.');
 }
 
 // The app-local SuiteMenuGateway must be gone; the vendor bundle must exist at 0.5.0
