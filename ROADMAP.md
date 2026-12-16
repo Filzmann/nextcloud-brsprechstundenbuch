@@ -61,8 +61,6 @@ Fachliche Entscheidungen vom 28.11.2026 (Simon):
   `brsprech_eintraege`, `AnhangService`/`KalenderTerminService`/`CalendarGateway`.
 - **Bereiche**: Alle 7 (Post, Telefon, E-Mail, Fax, Kopano, Besuch, TODOs) aktiv;
   Admin-Konfiguration der Bereiche folgt.
-- **Sprechstundenbericht**: vorausgefüllte (Sub-)TOPs unter „Bericht aus den
-  Sprechstunden“ in brtop — Sitzung nach der Sprechstunde (Cross-App-Vertrag folgt).
 - **Store (Entscheidung 01.12.2026)**: als erste BR-App für den Store vorbereiten. Jede App bleibt eigenständig; die Berechtigungsmatrix ist ausschließlich optional. Gemeinsamer Einstieg perspektivisch über die Gremien-Suite.
 
 Noch offen vor weiterer fachlicher Umsetzung:
@@ -70,7 +68,7 @@ Noch offen vor weiterer fachlicher Umsetzung:
 - **Datenmodell und Migration**: Sprechstunde (`brsprech_sp`), Einträge
   (`brsprech_eintraege`) und Einzelfall-Akte (`brsprech_faelle`, extra Tab, Status-
   maschine mit Übergangsprüfung) sind umgesetzt. Noch offen: konfigurierbare
-  Bereichs-Vorgaben (Admin-Setting), Sprechstundenberichte.
+  Bereichs-Vorgaben (Admin-Setting).
 - **Konfigurierbare Bereiche**: umgesetzt (v0.1.0-dev.5) — Admin-Setting in eigener
   Admin-Section, Default alle 7; Deaktivierungsfolge: neue Einträge des Bereichs
   werden mit 422 abgelehnt, bestehende Einträge bleiben sichtbar.
@@ -87,10 +85,6 @@ Noch offen vor weiterer fachlicher Umsetzung:
   Einsatzbegleitung, Thema/Fragestellung, Information, bisherige Maßnahmen,
   Bookmarks, Maßnahmen, weiterleiten an, übergeben an) als Datenmodell und UI;
   Verknüpfung zu einem Eintrag optional, nie automatisch.
-- **Sprechstundenbericht an brtop**: PublicApi V1 `SprechstundenberichtService`
-  (Metadaten-Snapshot nach Stichtag, BR-only, fail-closed) ist umgesetzt
-  (v0.1.0-dev.8); brtop-Consumer umgesetzt (brtop PR #11): `planNextRegular`
-  hängt den TOP „Bericht aus den Sprechstunden“ mit Sub-TOP je Sprechstunde an.
 - **OrgSuite-BR-Menü**: umgesetzt (orgsuite PR #14) — brsprechstundenbuch ist im
   BR-Menü als „Sprechstunden“ (Route `brsprechstundenbuch.page.index`) eingetragen.
 - **Store-/Releaseweg**: Rebrand und technische Identität, reale Installations-/Kompatibilitäts- und Anhang-Parallelitätsnachweise vor Release abschließen. Erledigt: Gremien-Suite-Navigation über öffentlichen `SuiteMenuCapability`-Vertrag (inkl. `menu_apps`-Fallback, ohne private API); die damalige UID-weite Retentions-Synchronisierung ist fachlich aufgehoben; echte Handbuch-Screenshots mit synthetischen Demo-Daten (DDEV 01.12.2026); API-Abnahme SB-06..SB-30 in DDEV (Ergebnisse in `docs/manual-acceptance.md`). Erledigt zusätzlich (DDEV 01.12.2026): L10N-Abnahme de/en gegen laufende Instanz, SB-29 echter DB-/AppData-Parallelitätslauf (DELETE || Upload/Eintrag → 403 nach Sperrerwerb, keine Orphans), Fresh-Reinstall (Tabellen gedroppt, app:enable → 5 Tabellen + 5 Migrationen neu, API 201, CSS/JS über HTTPS mit korrektem Content-Type). Store-Release-Gates geprüft 03.12.2026 (alle grün, Details in `docs/store-readiness.md`): Metadaten/Lizenz/L10N vollständig, Handbuch V1 mit echten Screenshots, Store-Kandidaten-Gate exit 0 (`dist/brsprechstundenbuch-store-0.1.0.tar.gz`), PHP/JS-Tests grün, DDEV-Runtime NC 35.0.3 (Seite 200, Assets mit Content-Type). Rebrand/technische Identität ist store-konform (App-ID `brsprechstundenbuch`, Repo public). Erledigt 03.12.2026: Versionsentscheidung erstes Release `0.1.0` (direkt, ohne RC) und PRIVACY-DECISION-REQUIRED Gremiendaten (konfigurierbare Retention mit Pseudonymisierung). Erledigt 04.12.2026: Zertifikats-PR #1541 gemerged, App im Store registriert, signiertes Release v0.1.0 hochgeladen (HTTP 201, Store-Seite listet 0.1.0). Damit ist die App Production (ADR 0005).

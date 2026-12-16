@@ -38,12 +38,22 @@
         {
           "category": "BR-Mitglieder",
           "allowed_disclosures": [
-            "Sprechstundenberichte der eigenen Sprechstunden für Sitzungsprotokolle",
+            "Berichtsmetadaten aller Sprechstunden nach einem Stichtag mit Datum, Mitglieds-UID und Anzahlen",
             "PDF-Export der Ereignisse einer Sprechstunde (alle oder nur wichtige) und Suchergebnisse als Download bzw. Anzeige durch BR-Mitglieder"
           ],
           "conditions": [
             "Serverseitige Mitgliedschaftsprüfung der app-lokal gewählten nativen Nextcloud-Gruppe",
             "fail-closed ohne gültige app-lokale Gruppenwahl"
+          ]
+        },
+        {
+          "category": "Protokollberechtigte des Betriebsrats in BR-TOP (optionale Übernahme)",
+          "allowed_disclosures": [
+            "Für das folgende Sitzungsprotokoll je Sprechstunde das Datum, die Mitglieds-UID und ausschließlich die Kurztexte der als wichtig markierten Ereignisse. Auch ein Kurztext kann Angaben über Dritte enthalten."
+          ],
+          "conditions": [
+            "Die angefragte UID muss dem angemeldeten Nextcloud-Konto entsprechen und Mitglied der app-lokal gewählten Gremiengruppe sein.",
+            "BR-TOP prüft die Sitzungsberechtigung und begrenzt den Abruf auf die Sprechstunden nach der vorigen bis einschließlich der aktuellen regulären BR-Sitzung."
           ]
         }
       ],
@@ -81,9 +91,10 @@
       "exports_and_reports": {
         "article_15_relevance": "Subjectgebundene Auskunft über den app-eigenen PersonalDataProvider: eigene Sprechstunden-Metadaten mit Anzahlen; Freitext und Dokumentinhalte sind wegen möglichen Drittpersonenbezugs ausgeschlossen, Status partial. Die App bleibt Source of Truth ihrer Daten.",
         "other_outputs": [
-          "Sprechstundenbericht: vorausgefüllte (Sub-)TOPs unter „Bericht aus den Sprechstunden“ in brtop — Sitzung nach der Sprechstunde (fachliche Entscheidung Simon, 28.11.2026; Cross-App-Vertrag folgt)"
+          "Die optionale Protokollvorlage über SprechstundenprotokollService::templatesBetween liefert unter TOP 4 für jeden Termin eine eigene Gruppe, auch wenn keine wichtigen Ereignisse vorliegen.",
+          "Übernommene Texte sind Teil des Protokolls in BR-TOP und unterliegen dort dessen Berechtigungs- und Aufbewahrungsregeln. Spätere Änderungen im Sprechstundenbuch ändern das Protokoll nicht."
         ],
-        "minimization": "Berichte enthalten nur die für das Sitzungsprotokoll erforderlichen Einträge; keine pauschalen Datenexporte."
+        "minimization": "Die Protokollvorlage enthält keine gesonderten Angaben zu Beteiligten, Aktionen, Tags, Anhängen oder Einzelfällen. Die bisherige Metadatenschnittstelle liefert weiterhin keine Freitexte."
       },
       "data_subject_rights": {
         "article_15": "Der app-eigene PersonalDataProvider liefert eigene Sprechstunden-Metadaten mit Anzahlen als partial; Freitext und Dokumentinhalte werden wegen möglichen Drittpersonenbezugs nicht ausgegeben.",
@@ -101,6 +112,7 @@
       "systems": [
         "Nextcloud",
         "brsprechstundenbuch",
+        "brtop (optionale Protokollvorlage)",
         "flz_permission_matrix (optional: lesende Rechteprojektion, keine Rollenquelle)",
         "flz_data_protection (optionale Provider-Events)"
       ]

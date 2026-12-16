@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Neue optionale Schnittstelle `SprechstundenprotokollService::templatesBetween()` für TOP 4 im folgenden BR-Protokoll. Sie liefert pro Termin Datum, Mitglieds-UID und die Kurztexte wichtiger Ereignisse. Die Auskunft nennt die mögliche Weitergabe an BR-TOP. Der bisherige V1-Metadatenvertrag bleibt unverändert.
+
 - Store-Release 0.2.1 live (2026-12-08): signiertes Paket (SHA-256 `266a2a8b…5c93`) als GitHub-Release v0.2.1 + Store-POST HTTP 201; Store-Seite listet 0.2.1. PR #18 gemerged (CI-Fix: Standalone-Stub für FlzPermissionMatrix-Vertrag, JS-Coverage ohne vendored flz_shared-Bundle). MKT-BSB-01 erledigt.
 
 - info.xml: Marketing-Positionierung (DSGVO/Self-Hosted/AGPL, Filzmann-Brand, App-Store-Hinweis) in name/summary/description; l10n-Kataloge synchronisiert.
