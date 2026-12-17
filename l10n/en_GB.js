@@ -385,6 +385,8 @@ OC.L10N.register(
     "{size} KB" : "{size} KB",
     "Änderung speichern" : "Save change",
     "Öffnen" : "Open",
-    "Übergeben an" : "Hand over to"
+    "Übergeben an" : "Hand over to",
+    "Der Sitzungszeitraum ist ungueltig." : "The meeting period is invalid.",
+    "Nur das eigene BR-Mitgliedskonto darf die Protokollvorlage abrufen." : "Only the own works-council member account may retrieve the minutes template.",
 }
 );

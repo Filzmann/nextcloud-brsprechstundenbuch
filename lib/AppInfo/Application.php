@@ -34,6 +34,7 @@ final class Application extends App implements IBootstrap
 
     public function register(IRegistrationContext $context): void
     {
+        $context->registerCapability(\OCA\BrSprechstundenbuch\Capability\ProductFamilyCapability::class);
         $context->registerCapability(TagPoolCapability::class);
         $context->registerServiceAlias(SprechstundenStore::class, DbSprechstundenStore::class);
         $context->registerServiceAlias(AnhangStorage::class, AppDataAnhangStorage::class);

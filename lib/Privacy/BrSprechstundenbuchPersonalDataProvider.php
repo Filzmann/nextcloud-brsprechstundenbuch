@@ -57,6 +57,8 @@ final class BrSprechstundenbuchPersonalDataProvider implements PersonalDataProvi
         {
             $restrictions[] = 'Ausgabelimit erreicht; weitere eigene Sprechstunden können vorhanden sein.';
         }
+        $policy = $this->entryPolicy();
+        $recipientCategories = array_column($policy['recipients'], 'category');
         $items = [];
         foreach (array_slice($rows, 0, $request->pageLimit()) as $row)
         {
@@ -68,8 +70,8 @@ final class BrSprechstundenbuchPersonalDataProvider implements PersonalDataProvi
                 'Sprechstunde vom ' . $this->date($row['sprechstunde_date'] ?? ''),
                 'Dokumentation der BR-Sprechstunde (Art. 6 Abs. 1 lit. c DSGVO, BetrVG)',
                 'Gremiendaten mit Erfassungsbezug zum anfragenden Nutzer',
-                ['Alle BR-Mitglieder (lesend)'],
-                $this->retentionPolicy(),
+                $recipientCategories,
+                $policy['retention']['duration_or_deadline'],
                 'Keine Drittlandübermittlung vorgesehen.',
                 'Es findet keine automatisierte Entscheidung mit rechtlicher oder vergleichbar erheblicher Wirkung statt.',
                 'Freitextfelder der Einträge und Fälle werden wegen möglichen Drittpersonenbezugs nicht ausgegeben.',
@@ -88,17 +90,18 @@ final class BrSprechstundenbuchPersonalDataProvider implements PersonalDataProvi
         return new PersonalDataPage('partial', $items, $restrictions);
     }
 
-    private function retentionPolicy(): string
+    /** @return array<string, mixed> */
+    private function entryPolicy(): array
     {
         $catalog = ($this->processingMetadata ?? new BrSprechstundenbuchProcessingMetadataProvider())->catalog()->toArray();
         foreach ($catalog['processings'] as $processing)
         {
             if ($processing['processing_id'] === 'sprechstundenbuch_eintraege')
             {
-                return $processing['retention']['duration_or_deadline'];
+                return $processing;
             }
         }
-        throw new DomainException('Die Aufbewahrungsbeschreibung ist nicht verfügbar.');
+        throw new DomainException('Der Verarbeitungsmetadaten-Katalog ist ungültig.');
     }
 
     private function date(mixed $value): string

@@ -60,7 +60,10 @@ E-Mail oder Besuch. Die verfügbaren Bereiche legt das Gremium fest.
   unterstützen.
 - **Aktion:** Halten Sie fest, was getan wurde oder wo Unterlagen abgelegt
   sind.
-- **Wichtig:** Markieren Sie Einträge, auf die besonders geachtet werden soll.
+- **Wichtig** – Bei angebundenem BR-TOP kann dieser Kurzinhalt im
+  [Sprechstundenbericht](#sprechstundenbericht-an-br-top) der folgenden
+  BR-Sitzung erscheinen. Prüfen Sie vor dem Markieren, welche Angaben das
+  Gremium im Protokoll benötigt.
 
 Mit dem Stiftsymbol bearbeiten Sie einen vorhandenen Eintrag. Der Haken
 „Änderung speichern“ speichert die Bearbeitung; „Abbrechen“ verwirft die
@@ -206,23 +209,24 @@ freigegeben. Der hier beschriebene automatische Lauf ersetzt diese
 Entscheidungen nicht. Vor einer produktiven Veröffentlichung müssen diese
 offenen Punkte und der reale Installations- und Betriebsablauf geklärt sein.
 
-### Sprechstundenbericht an BRTop (öffentlicher V1-Vertrag)
+### Sprechstundenbericht an BR-TOP
 
-Die App stellt BRTop einen öffentlichen, versionierten V1-Vertrag bereit:
-`OCA\BrSprechstundenbuch\PublicApi\V1\SprechstundenberichtService::snapshotSince()`
-liefert alle Sprechstunden nach einem Stichtag als Metadaten-Snapshot. Der
-Zugriff ist auf Mitglieder der Gremiengruppe beschränkt (fail-closed); ohne
-BR-Mitgliedschaft wird verweigert. Der Stichtag wird im Format `JJJJ-MM-TT`
-übergeben und gilt exklusiv. Geliefert werden ausschließlich Metadaten je
-Sprechstunde — Datum, Mitglieds-UID sowie die Anzahlen der Einträge, der
-wichtigen Einträge und der Einzelfälle — niemals Freitextinhalte.
+Wenn Sie die Protokollvorlage der nächsten regulären BR-Sitzung in BR-TOP
+vorbereiten, erscheinen unter „4. Bericht aus den Sprechstunden“ die
+Sprechstunden nach der vorigen Sitzung bis einschließlich des aktuellen
+Sitzungstags. Jede erhält eine Überschrift mit Datum und BR-Mitglied.
+Darunter stehen die Kurztexte der als wichtig markierten Ereignisse oder
+„Keine wichtigen Ereignisse“. Voraussetzung sind die Sitzungsberechtigung
+in BR-TOP und die Mitgliedschaft in der Gremiengruppe des Sprechstundenbuchs
+mit demselben angemeldeten Konto.
 
-BRTop konsumiert den Vertrag read-only in `planNextRegular` und hängt der
-nächsten BR-Sitzung den TOP „Bericht aus den Sprechstunden“ mit einem Sub-TOP
-je Sprechstunde an. Ohne installiertes BRTop bleibt der Vertrag ungenutzt; das
-ist ein gültiger Standalone-Zustand. Der Vertrag ist das Alleinstellungsmerkmal
-dieser App: eine BR-Sprechstunden-Dokumentation auf dem eigenen Nextcloud-Server,
-read-only in die Sitzungsplanung integriert.
+Prüfen und bearbeiten Sie die Texte im Protokoll. Die Übernahme umfasst
+keine separaten Felder für Beteiligte, Aktionen, Anhänge oder Einzelfälle.
+Ein Kurztext kann selbst Namen enthalten. Einladung und E-Mail enthalten
+die übernommenen Texte nicht. Ändern Sie ein Ereignis später im
+Sprechstundenbuch, bleibt das bereits erstellte Protokoll erhalten.
+
+Ohne BR-TOP ist das Sprechstundenbuch eigenständig nutzbar.
 
 ### App-Aufnahmen
 

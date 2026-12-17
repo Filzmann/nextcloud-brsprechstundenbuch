@@ -387,6 +387,8 @@
     "Übergeben an": "Übergeben an",
     "Bitte Gruppe wählen …": "Bitte Gruppe wählen …",
     "Gruppe fehlt in Nextcloud": "Gruppe fehlt in Nextcloud",
-    "Nextcloud-Gruppe": "Nextcloud-Gruppe"
+    "Nextcloud-Gruppe": "Nextcloud-Gruppe",
+    "Der Sitzungszeitraum ist ungueltig.": "The meeting period is invalid.",
+    "Nur das eigene BR-Mitgliedskonto darf die Protokollvorlage abrufen.": "Only the own works-council member account may retrieve the minutes template."
   }
 }

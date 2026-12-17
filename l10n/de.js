@@ -385,6 +385,8 @@ OC.L10N.register(
   "{size} KB": "{size} KB",
   "Änderung speichern": "Änderung speichern",
   "Öffnen": "Öffnen",
-  "Übergeben an": "Übergeben an"
+  "Übergeben an": "Übergeben an",
+  "Der Sitzungszeitraum ist ungueltig.": "Der Sitzungszeitraum ist ungueltig.",
+  "Nur das eigene BR-Mitgliedskonto darf die Protokollvorlage abrufen.": "Nur das eigene BR-Mitgliedskonto darf die Protokollvorlage abrufen.",
 }
 );

@@ -63,9 +63,33 @@ Der weitere fachliche Zielzustand ist in `README.md` und `ROADMAP.md` beschriebe
   wandern Maßnahmen aus älteren Sprechstunden nach „Bisherige Maßnahmen“.
   Sektionen des Fallformulars sind per Stift einzeln entsperrbar; „Maßnahmen“
   ist immer offen.
-- **Sprechstundenberichte** werden als vorausgefüllte (Sub-)TOPs unter „Bericht
-  aus den Sprechstunden“ in brtop für die Sitzung nach der Sprechstunde übergeben
-  (Entscheidung 28.11.2026; Cross-App-Vertrag folgt).
+
+### Sprechstundenbericht für BR-TOP
+
+Das Sprechstundenbuch bleibt die Quelle der Ereignisse. Die optionalen
+PHP-Dienste unter `PublicApi\V1` arbeiten lesend und prüfen serverseitig
+(fail-closed) die lokale Gremienmitgliedschaft in der app-eigen gewählten
+nativen Gruppe (`SprechstundenAccessService::isBrMember()`). Der Schlüssel
+`brsprechstundenbuch.sprechstunde.read` ist dabei kein eigenes Prüfrecht,
+sondern lediglich die Projektion dieses mitgliedschaftsbasierten Rechts in
+die Berechtigungsmatrix durch den `PermissionProvider`; Rechtequelle bleibt
+ausschließlich die app-eigene Gruppenwahl.
+
+- `SprechstundenberichtService::snapshotSince()` liefert unverändert Datum,
+  Mitglieds-UID und Anzahlen ohne Freitext für alle Termine nach dem Stichtag.
+- `SprechstundenprotokollService::templatesBetween()` prüft zusätzlich die
+  Übereinstimmung der angefragten UID mit der angemeldeten Nextcloud-Sitzung.
+  BR-TOP prüft die Sitzungsberechtigung und bestimmt die beiden Stichtage.
+  Der erste Tag ist ausgeschlossen, der zweite eingeschlossen. Beide sind
+  ISO-Kalendertage in aufsteigender Reihenfolge. Pro Sprechstunde enthält
+  `sprechstunden` genau `date`, `member_uid` und `eintraege`. Die Liste
+  enthält je wichtigem Ereignis nur `kurzinhalt` und bleibt andernfalls leer.
+  Termine am selben Tag bleiben getrennt.
+
+Die Projektion gehört zu `sprechstundenbuch_eintraege`. Die
+Empfängerkategorien der Auskunft stammen aus diesem Katalogeintrag.
+BR-TOP verantwortet die übernommenen Protokollblöcke. Nachträgliche
+Korrekturen und Löschungen im Sprechstundenbuch ändern diese nicht.
 
 ## Runtime- und Navigationsvertrag
 
