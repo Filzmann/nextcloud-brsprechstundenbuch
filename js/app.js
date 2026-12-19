@@ -71,7 +71,7 @@ if (brsprechRoot) {
   }
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
   const showDialog = dialog => {
-    if (!dialog) return
+    if (!dialog || dialog.open) return // bereits offen: erneutes showModal() wirft sonst InvalidStateError
     if (typeof dialog.showModal === 'function') dialog.showModal()
     else dialog.setAttribute('open', 'open')
   }
