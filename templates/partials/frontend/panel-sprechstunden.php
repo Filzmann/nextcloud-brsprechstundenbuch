@@ -12,7 +12,7 @@
       <?php if ($sprechstunden === []): ?>
       <p id="brsprechstundenbuch-empty"><?php p($l->t('Noch keine Sprechstunde erfasst.')); ?></p>
       <?php else: ?>
-      <div class="table-scroll"><table id="brsprech-sp-table"><thead><tr><th><?php p($l->t('Datum')); ?></th><th><?php p($l->t('Uhrzeit')); ?></th><th><?php p($l->t('Anlass')); ?></th><th><?php p($l->t('BR-Mitglied')); ?></th><th><?php p($l->t('Bearbeiter')); ?></th><th><?php p($l->t('Einträge')); ?></th><th><span class="hidden-visually"><?php p($l->t('Details')); ?></span></th></tr></thead><tbody>
+      <div class="table-scroll flz-table-wrap"><table id="brsprech-sp-table" class="flz-table"><thead><tr><th><?php p($l->t('Datum')); ?></th><th><?php p($l->t('Uhrzeit')); ?></th><th><?php p($l->t('Anlass')); ?></th><th><?php p($l->t('BR-Mitglied')); ?></th><th><?php p($l->t('Bearbeiter')); ?></th><th><?php p($l->t('Einträge')); ?></th><th><span class="hidden-visually"><?php p($l->t('Details')); ?></span></th></tr></thead><tbody>
         <?php foreach ($sprechstunden as $sprechstunde): ?>
         <tr><td class="brsprech-sp-datum" data-label="<?php p($l->t('Datum')); ?>"><?php p($spDatum((string)$sprechstunde['sprechstunde_date'])); ?></td><td data-label="<?php p($l->t('Uhrzeit')); ?>"><?php
           $zeit = trim((string)($sprechstunde['start_time'] ?? '') . '–' . (string)($sprechstunde['end_time'] ?? ''), '–');

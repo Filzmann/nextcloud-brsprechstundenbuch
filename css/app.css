@@ -5,9 +5,8 @@
 #brsprech-menueleiste #brsprech-tabs { display: flex; gap: 4px; flex: 1 1 auto; min-width: 0; border-bottom: none; margin-bottom: 0; }
 #brsprech-menueleiste #brsprechstundenbuch-status { margin: 0; color: var(--color-text-maxcontrast); }
 #brsprech-zurueck-leiste { flex: 0 0 auto; }
-#brsprechstundenbuch-app .table-scroll { overflow-x: auto; }
-#brsprechstundenbuch-app table { border-collapse: collapse; margin: 8px 0; }
-#brsprechstundenbuch-app th, #brsprechstundenbuch-app td { border: 1px solid var(--color-border); padding: 4px 8px; text-align: left; vertical-align: top; }
+/* overflow-x (.flz-table-wrap), table border-collapse/width (.flz-table) sowie th/td border+padding+text-align+vertical-align (.flz-table th/td) kommen aus js/shared/components.js. */
+#brsprechstundenbuch-app table { margin: 8px 0; }
 #brsprech-tabs [role="tab"] { border: 1px solid var(--color-border); border-bottom: none; background: transparent; padding: 6px 14px; cursor: pointer; }
 #brsprech-tabs [role="tab"][aria-selected="true"] { background: var(--color-primary-element-light); font-weight: bold; }
 #brsprech-tabs [role="tab"]:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }

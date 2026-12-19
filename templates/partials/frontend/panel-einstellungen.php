@@ -3,7 +3,7 @@
     <div id="brsprech-bereiche-bereich">
       <h3><?php p($l->t('Bereiche konfigurieren')); ?></h3>
       <p><?php p($l->t('Bereiche für neue Einträge. Beim Löschen eines Bereichs mit bestehenden Einträgen wird nach dem Verfahren für die Alteinträge gefragt.')); ?></p>
-      <div class="table-scroll"><table id="brsprech-bereiche-tabelle">
+      <div class="table-scroll flz-table-wrap"><table id="brsprech-bereiche-tabelle" class="flz-table">
         <thead><tr><th><?php p($l->t('Bereich')); ?></th><th><?php p($l->t('Einträge')); ?></th><th><span class="hidden-visually"><?php p($l->t('Aktionen')); ?></span></th></tr></thead>
         <tbody>
         <?php foreach (($_['bereichs_liste'] ?? []) as $b): ?>

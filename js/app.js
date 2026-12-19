@@ -493,7 +493,7 @@ if (brsprechRoot) {
       ${canEdit ? `<p class="brsprech-toolbar"><button type="button" class="brsprech-ereignis-plus primary">+ ${esc(l10n.t('Ereignis'))}</button>${abgeschlossen ? '' : ` <button type="button" class="brsprech-abschluss-btn">${esc(l10n.t('Sprechstunde abschließen'))}</button>`}</p>` : ''}
       <datalist id="brsprech-aktion-datalist-inline">${AKTION_VORSCHLAEGE.map(a => `<option value="${esc(l10n.t(a))}"></option>`).join('')}</datalist>
       <p id="brsprech-eintraege-leer"${sichtbare.length === 0 ? '' : ' hidden'}>${esc(leerHinweis())}</p>
-      <div class="table-scroll"><table class="brsprech-eintraege-table">${thead}<tbody>${rows}</tbody></table></div>
+      <div class="table-scroll flz-table-wrap"><table class="brsprech-eintraege-table flz-table">${thead}<tbody>${rows}</tbody></table></div>
       ${canEdit ? `<p class="brsprech-toolbar brsprech-toolbar-unten"><button type="button" class="brsprech-ereignis-plus primary">+ ${esc(l10n.t('Ereignis'))}</button></p>` : ''}
       ${isErsteller ? `<p><button type="button" class="brsprech-loeschen">${esc(l10n.t('Sprechstunde löschen'))}</button></p>` : ''}
     `
