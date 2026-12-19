@@ -100,7 +100,7 @@ namespace
     {
         $_ = $admin->getForm()->getParams() + ['requesttoken' => 'synthetic-token'];
         ob_start();
-        require dirname(__DIR__, 2) . '/templates/settings-membership.php';
+        require dirname(__DIR__, 2) . '/templates/partials/frontend/settings-membership.php';
         return (string)ob_get_clean();
     };
     $html = $render();

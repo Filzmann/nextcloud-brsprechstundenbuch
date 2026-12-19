@@ -32,7 +32,7 @@ final class MembershipAdmin implements ISettings
         $retentionStatus = $this->request->getParam('retention_status');
         $retentionConfigStatus = $this->request->getParam('retention_config_status');
         $membership = $this->settings->state();
-        return new TemplateResponse(Application::APP_ID, 'settings-membership', [
+        return new TemplateResponse(Application::APP_ID, 'partials/frontend/settings-membership', [
             'membership' => $membership,
             'groupOptions' => $this->groupOptions((string)($membership['group_id'] ?? '')),
             'save_url' => $this->url->linkToRoute(Application::APP_ID . '.membership_admin.save'),

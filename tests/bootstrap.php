@@ -36,6 +36,7 @@ spl_autoload_register(static function (string $class) use ($appRoot, $workspaceR
     }
 });
 
+require_once $appRoot . '/tests/Support/template_source.php';
 require_once $appRoot . '/tests/stubs/OCP/AppFramework.php';
 require_once $appRoot . '/tests/stubs/OCP/Capabilities/ICapability.php';
 require_once $appRoot . '/tests/stubs/OC/CapabilitiesManager.php';

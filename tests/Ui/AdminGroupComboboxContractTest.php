@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 // Gruppenzuweisungen in Adminbereichen müssen Comboboxen (Gruppensuche) sein, nie Freitext.
 $root = dirname(__DIR__, 2);
-$template = (string)file_get_contents($root . '/templates/settings-membership.php');
+$template = (string)file_get_contents($root . '/templates/partials/frontend/settings-membership.php');
 
 if (preg_match('/<input[^>]*name="member_group_id"[^>]*type="text"/', $template) === 1
     || preg_match('/<input[^>]*type="text"[^>]*name="member_group_id"/', $template) === 1) {

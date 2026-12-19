@@ -30,8 +30,10 @@ foreach ($iterator as $file) {
     $collect($source, $file->getPathname(), '/->t\(\'([^\']+)\'/');
     $collect($source, $file->getPathname(), '/(?:InvalidArgumentException|DomainException|RuntimeException)\(\'([^\']+)\'/');
 }
-foreach (glob("{$root}/templates/*.php") ?: [] as $file) {
-    $collect((string)file_get_contents($file), $file, '/\$l->t\(\'([^\']+)\'/');
+$templateIterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator("{$root}/templates", FilesystemIterator::SKIP_DOTS));
+foreach ($templateIterator as $file) {
+    if ($file->getExtension() !== 'php') continue;
+    $collect((string)file_get_contents($file->getPathname()), $file->getPathname(), '/\$l->t\(\'([^\']+)\'/');
 }
 foreach (glob("{$root}/js/*.js") ?: [] as $file) {
     if (basename($file) === 'l10n.js') continue;

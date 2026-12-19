@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 $root = dirname(__DIR__, 2);
-$template = (string)file_get_contents($root . '/templates/index.php');
+$template = brsprechstundenbuch_template_source($root);
 $messages = [
     'BR-Sprechstundenbuch',
 ];
