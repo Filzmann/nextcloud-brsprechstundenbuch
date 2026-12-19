@@ -1,6 +1,5 @@
-#brsprechstundenbuch-app { width: 100%; max-width: none; min-height: 100%; box-sizing: border-box; background: var(--color-main-background); color: var(--color-main-text); padding: 24px; overflow-y: auto; }
-/* NC-Core-CSS kann [hidden] ueberschreiben — Tabs/Detail brauchen die explizite Regel */
-#brsprechstundenbuch-app [hidden] { display: none !important; }
+/* App-Root-Basis (box-sizing/width/height/overflow/background/color/[hidden]/focus) kommt aus flz-app-shell (js/shared/app-shell.js); hier nur echte Overrides */
+#brsprechstundenbuch-app { min-height: 100%; padding: 24px; }
 /* App-Menüzeile (Tabs + Zurück-Button + Status) klebt sticky unter dem Suite-Menü (orgsuite-host, sticky top:0) */
 #brsprech-menueleiste { position: sticky; top: var(--brsprech-suite-top, 44px); z-index: 15; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: var(--color-main-background); border-bottom: 2px solid var(--color-border); padding: 4px 0; margin-bottom: 12px; }
 #brsprech-menueleiste #brsprech-tabs { display: flex; gap: 4px; flex: 1 1 auto; min-width: 0; border-bottom: none; margin-bottom: 0; }

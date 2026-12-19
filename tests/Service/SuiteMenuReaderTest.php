@@ -9,7 +9,7 @@ namespace {
     require_once __DIR__ . '/../bootstrap.php';
 
     // Normalisierung des oeffentlichen SuiteMenuCapability-Vertrags ueber den
-    // Vendor-SuiteMenuReader (flz_shared 0.5.0, SuiteNavigation):
+    // Vendor-SuiteMenuReader (flz_shared 0.9.3, SuiteNavigation):
     // (['orgsuite' => ['menu_enabled' => bool, 'menu_apps' => ['br' => list<string>, ...]]]).
 
     $makeReader = static function (?array $capabilities, bool $throws = false): SuiteMenuReader {
