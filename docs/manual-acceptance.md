@@ -125,3 +125,17 @@ projektspezifischen Statusbegriffe dieses Formulars haben Vorrang.
 | R5 | SB-05: Locale `de` (z. B. `de_DE`): Seite, Menüname und Status zeigen die deutschen Quelltexte (Fallback); Locale `en`/`en_GB`: englische Katalogtexte aus `l10n/en.*` bzw. `l10n/en_GB.*`; ohne Katalogeintrag deutscher Fallback | | [ ] bestanden [ ] fehlgeschlagen [ ] nicht geprüft [ ] nicht betroffen | |
 | R6 | SB-06: Als Mitglied der app-lokal gewählten nativen Gremiengruppe: Formular „+ Sprechstunde anlegen“ sichtbar; Datum wählen, „Anlegen“ → 201, Eintrag erscheint in der Liste; erneutes Anlegen desselben Datums → 409 mit Fehlermeldung | | [ ] bestanden [ ] fehlgeschlagen [ ] nicht geprüft [ ] nicht betroffen | |
 | R7 | Responsive Ansicht (PR #19, <=720px Kartenansicht): Listen/Detail/Edit als Karten mit data-label-Labels, Touch-Ziele >=44px, Dialoge im Viewport, kein horizontaler Overflow, Tabs per Tastatur; Gegenprobe >720px: exakter Istzustand (thead/Zeilen/unveränderte Buttons) | Karten: thead none, tr block+Rahmen, ::before-Label, vollbreit >=44px; Detail: scrollWidth<=vw, Sortier-Chips, Filter 16px; Edit: gestapelt, 8 Labels; Dialog-rect im Viewport, Close 44px; ArrowRight/Left + aria-selected; overflow-y auto | [x] bestanden | DDEV 09.12.2026, Stand `067465f`, Viewport 390x844 emuliert + 1280x900, CDP, siehe SB-53; Abweichung: Edit-Textarea 15px |
+
+## DDEV-Abnahmelauf 2026-12-19 (maschinell prüfbarer Anteil)
+
+Maschinell geprüft in diesem Lauf (DDEV `nextcloud-dev`, Nextcloud 35.0.3.2, `occ status`: maintenance false, needsDbUpgrade false):
+
+- App ist enabled (`occ config:app:get brsprechstundenbuch enabled` = yes).
+- PHP-Suite `php tests/run.php`: OK. JS-Suite `node tests/run-js.mjs`: OK.
+- Browser (headless Chrome, synthetischer Account `brwcheck`): `GET /index.php/apps/brsprechstundenbuch/` → HTTP 200, App-Root vorhanden; keine JS-Konsolenfehler außer den umgebungsbedingten Theming-Favicon-500ern (appdata-Theming in DDEV nicht schreibbar) und fachlich erwarteten 403s (fehlende Berechtigung des synthetischen Accounts).
+
+- Keine app-spezifischen DDEV-Smoke-Skripte vorhanden; Abdeckung über PHP-/JS-Suiten und Browser-Pass.
+
+In diesem Lauf behobene Befunde (separate Commits, lokal): showModal-Guard gegen InvalidStateError bei bereits offenem Dialog (flz_akut, flz_kapazitaet, brsprechstundenbuch, flzcalendar, flzrecruitment, flzroom); orgsuite-Katalog-Test; flz_prognose-Template-Parsefehler; flz_kapazitaet-Locale; flz_akut-CSS-Reihenfolge.
+
+Manuelle Browser-Feinschritte (Tastatur/Fokus im Detail, reale Smartphone-Ansicht) bleiben außerhalb dieses Laufs und sind — soweit nicht oben als bestanden belegt — als „nicht geprüft“ zu werten.
