@@ -42,6 +42,10 @@ All data stays on your own Nextcloud server (self-hosted / on-prem): no US cloud
     <background-jobs>
         <job>OCA\BrSprechstundenbuch\BackgroundJob\RetentionJob</job>
     </background-jobs>
+    <commands>
+        <command>OCA\BrSprechstundenbuch\Command\SeedDemoCommand</command>
+        <command>OCA\BrSprechstundenbuch\Command\CleanupDemoCommand</command>
+    </commands>
     <settings>
         <admin>OCA\BrSprechstundenbuch\Settings\MembershipAdmin</admin>
         <admin-section>OCA\BrSprechstundenbuch\Settings\MembershipSection</admin-section>

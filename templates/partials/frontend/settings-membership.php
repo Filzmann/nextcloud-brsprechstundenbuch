@@ -1,6 +1,8 @@
 <?php
 $membership = $_['membership'];
 $groupOptions = $_['groupOptions'] ?? [];
+script('brsprechstundenbuch', 'shared/l10n');
+script('brsprechstundenbuch', 'admin-demo');
 ?>
 <section class="section" aria-labelledby="brsprech-membership-title">
     <h2 id="brsprech-membership-title"><?php p($l->t('Gremiengruppe')); ?></h2>
@@ -64,3 +66,4 @@ $groupOptions = $_['groupOptions'] ?? [];
         <button type="submit" class="primary"><?php p($l->t('Aufbewahrungseinstellungen speichern')); ?></button>
     </form>
 </section>
+<?php require __DIR__ . '/settings-demo.php'; ?>
