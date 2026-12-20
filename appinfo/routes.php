@@ -33,4 +33,6 @@ return ['routes'=>[
  ['name'=>'membership_admin#save','url'=>'/admin/mitgliedschaft','verb'=>'POST'],
  ['name'=>'membership_admin#resume','url'=>'/admin/aufbewahrung/wiederaufnahme','verb'=>'POST'],
  ['name'=>'membership_admin#save_retention','url'=>'/admin/gremiendaten-retention','verb'=>'POST'],
+ ['name'=>'demo_admin#install','url'=>'/api/admin/demo-pack/install','verb'=>'POST'],
+ ['name'=>'demo_admin#cleanup','url'=>'/api/admin/demo-pack/cleanup','verb'=>'POST'],
 ]];

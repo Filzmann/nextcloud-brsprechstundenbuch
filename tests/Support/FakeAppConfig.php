@@ -40,5 +40,16 @@ namespace OCA\BrSprechstundenbuch\Tests\Support {
         public function clearCache(bool $reload = false): void
         {
         }
+
+        public function getValueBool(string $app, string $key, bool $default = false): bool
+        {
+            $raw = $this->values[$app . '/' . $key] ?? null;
+            return $raw === null ? $default : in_array($raw, ['1', 'true', 'yes'], true);
+        }
+
+        public function setValueBool(string $app, string $key, bool $value): void
+        {
+            $this->values[$app . '/' . $key] = $value ? '1' : '0';
+        }
     }
 }

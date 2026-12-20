@@ -24,9 +24,9 @@ namespace {
     $saved = $settings->save(['mode' => 'frist', 'gremiumsende' => '2026-12-03', 'pseudonymisieren' => false]);
     if ($saved !== ['mode' => 'frist', 'gremiumsende' => '2026-12-03', 'pseudonymisieren' => false]
         || $settings->read() !== $saved
-        || $settings->deadline() !== '2027-12-03')
+        || $settings->deadline() !== '2027-06-01')
     {
-        throw new RuntimeException('Speichern und Lesen müssen die normalisierte Konfiguration liefern; Fristende = Gremiumsende + 365 Tage.');
+        throw new RuntimeException('Speichern und Lesen müssen die normalisierte Konfiguration liefern; Fristende = Gremiumsende + 180 Tage (vereinheitlicht 2026-12-19).');
     }
     $stored = json_decode($config->getValueString(Application::APP_ID, GremiendatenRetentionSettings::CONFIG_KEY, ''), true, 512, JSON_THROW_ON_ERROR);
     if ($stored !== $saved)

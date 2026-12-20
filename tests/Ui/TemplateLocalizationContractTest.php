@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 $root = dirname(__DIR__, 2);
-$template = (string)file_get_contents($root . '/templates/index.php');
+$template = brsprechstundenbuch_template_source($root);
 $messages = [
     'BR-Sprechstundenbuch',
 ];
@@ -19,6 +19,15 @@ if (preg_match('/>[^<]*[ÄÖÜäöüß][^<]*</u', $stripped) === 1) {
 }
 if (!str_contains($template, "script('brsprechstundenbuch','shared/l10n')") || strpos($template, "script('brsprechstundenbuch','shared/l10n')") > strpos($template, "script('brsprechstundenbuch','app')")) {
     throw new RuntimeException('js/shared/l10n.js muss vor js/app.js in templates/index.php geladen werden.');
+}
+if (!str_contains($template, "script('brsprechstundenbuch','shared/app-shell')") || strpos($template, "script('brsprechstundenbuch','shared/app-shell')") > strpos($template, "script('brsprechstundenbuch','app')")) {
+    throw new RuntimeException('js/shared/app-shell.js muss vor js/app.js in templates/index.php geladen werden.');
+}
+if (!str_contains($template, 'class="flz-app-shell"')) {
+    throw new RuntimeException('App-Root-Element traegt nicht die Klasse flz-app-shell.');
+}
+if (!str_contains($template, 'role="tablist" class="flz-tabs"')) {
+    throw new RuntimeException('Tablist traegt nicht die Klasse flz-tabs.');
 }
 
 echo "TemplateLocalizationContractTest: OK\n";

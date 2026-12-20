@@ -24,7 +24,7 @@ final class RetentionService
 {
     // Frühere Marker bleiben für die Bestandsklärung unverändert erhalten.
     public const MARKER_PREFIX = 'amtszeit_ende_';
-    public const RETENTION_SECONDS = 365 * 86400;
+    public const RETENTION_SECONDS = 180 * 86400; // vereinheitlicht 2026-12-19
     public const AUDIT_KEY = 'retention_last_run';
 
     public const STATUS_UNBEGRENZT = 'unbegrenzt';

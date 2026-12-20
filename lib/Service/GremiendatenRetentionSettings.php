@@ -21,7 +21,7 @@ final class GremiendatenRetentionSettings
     public const MODE_FRIST = 'frist';
     public const MODE_UNBEGRENZT = 'unbegrenzt';
     public const MODES = [self::MODE_FRIST, self::MODE_UNBEGRENZT];
-    public const FRIST_TAGE = 365;
+    public const FRIST_TAGE = 180; // vereinheitlichter Default 2026-12-19
     public const PSEUDONYM_PREFIX = 'pseudonym-';
 
     public function __construct(

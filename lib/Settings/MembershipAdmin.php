@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OCA\BrSprechstundenbuch\Settings;
 
 use OCA\BrSprechstundenbuch\AppInfo\Application;
+use OCA\BrSprechstundenbuch\Service\BrSprechstundenbuchDemoPackService;
 use OCA\BrSprechstundenbuch\Service\GremiendatenRetentionSettings;
 use OCA\BrSprechstundenbuch\Service\MembershipSettings;
 use OCP\AppFramework\Http\TemplateResponse;
@@ -22,6 +23,7 @@ final class MembershipAdmin implements ISettings
         private IURLGenerator $url,
         private IRequest $request,
         private IGroupManager $groupManager,
+        private ?BrSprechstundenbuchDemoPackService $demoPack = null,
     )
     {
     }
@@ -32,7 +34,7 @@ final class MembershipAdmin implements ISettings
         $retentionStatus = $this->request->getParam('retention_status');
         $retentionConfigStatus = $this->request->getParam('retention_config_status');
         $membership = $this->settings->state();
-        return new TemplateResponse(Application::APP_ID, 'settings-membership', [
+        return new TemplateResponse(Application::APP_ID, 'partials/frontend/settings-membership', [
             'membership' => $membership,
             'groupOptions' => $this->groupOptions((string)($membership['group_id'] ?? '')),
             'save_url' => $this->url->linkToRoute(Application::APP_ID . '.membership_admin.save'),
@@ -42,6 +44,9 @@ final class MembershipAdmin implements ISettings
             'membership_status' => in_array($status, ['saved', 'invalid'], true) ? $status : '',
             'retention_status' => in_array($retentionStatus, ['resumed', 'blocked', 'forbidden', 'unauthorized'], true) ? $retentionStatus : '',
             'retention_config_status' => in_array($retentionConfigStatus, ['saved', 'invalid'], true) ? $retentionConfigStatus : '',
+            'demoActive' => $this->demoPack?->isActive() ?? false,
+            'demo_install_url' => $this->url->linkToRoute(Application::APP_ID . '.demo_admin.install'),
+            'demo_cleanup_url' => $this->url->linkToRoute(Application::APP_ID . '.demo_admin.cleanup'),
         ]);
     }
 

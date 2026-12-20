@@ -36,6 +36,15 @@ spl_autoload_register(static function (string $class) use ($appRoot, $workspaceR
     }
 });
 
+require_once $appRoot . '/tests/Support/template_source.php';
 require_once $appRoot . '/tests/stubs/OCP/AppFramework.php';
 require_once $appRoot . '/tests/stubs/OCP/Capabilities/ICapability.php';
 require_once $appRoot . '/tests/stubs/OC/CapabilitiesManager.php';
+
+// Nextcloud-Template-Helfer, die serverseitig global verfügbar sind; in Tests als No-Op.
+if (!function_exists('script')) {
+    function script(string $app, string $file): void {}
+}
+if (!function_exists('style')) {
+    function style(string $app, string $file): void {}
+}

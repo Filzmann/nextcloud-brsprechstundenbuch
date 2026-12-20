@@ -134,7 +134,7 @@ namespace {
     $settings->save(['mode' => 'frist', 'gremiumsende' => '2026-01-01', 'pseudonymisieren' => true]);
     $before = [$store->rows, $store->entries, $store->editors, $store->faelle, $store->anhaenge];
     $result = $serviceWith($store, $config, $settings, $nowEarly)->run();
-    if ($result['status'] !== RetentionService::STATUS_FRIST_LAEUFT || $result['frist_ende'] !== '2027-01-01'
+    if ($result['status'] !== RetentionService::STATUS_FRIST_LAEUFT || $result['frist_ende'] !== '2026-06-30'
         || $result['pseudonymisiert'] !== 0
         || [$store->rows, $store->entries, $store->editors, $store->faelle, $store->anhaenge] !== $before)
     {
@@ -149,7 +149,7 @@ namespace {
     $fall = $store->faelle[1];
     $editor = $store->editors[1][0];
     $isPseudo = static fn (string $v): bool => str_starts_with($v, GremiendatenRetentionSettings::PSEUDONYM_PREFIX);
-    if ($result['status'] !== RetentionService::STATUS_PSEUDONYMISIERT || $result['frist_ende'] !== '2027-01-01' || $result['pseudonymisiert'] < 9
+    if ($result['status'] !== RetentionService::STATUS_PSEUDONYMISIERT || $result['frist_ende'] !== '2026-06-30' || $result['pseudonymisiert'] < 9
         || !$isPseudo((string)$row['member_uid'])
         || !$isPseudo((string)$editor['member_uid']) || !$isPseudo((string)$editor['invited_by'])
         || !$isPseudo((string)$entry['absender'])

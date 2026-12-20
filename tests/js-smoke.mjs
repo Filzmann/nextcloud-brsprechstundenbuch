@@ -1,7 +1,8 @@
 import fs from 'node:fs'
 const js=fs.readFileSync(new URL('../js/app.js',import.meta.url),'utf8')
 const l10n=fs.readFileSync(new URL('../js/shared/l10n.js',import.meta.url),'utf8')
-const template=fs.readFileSync(new URL('../templates/index.php',import.meta.url),'utf8')
+const composedTemplate=(rel)=>{const index=fs.readFileSync(new URL('../'+rel,import.meta.url),'utf8');return index.replace(/require __DIR__ \. '(\/partials\/[^']+\.php)';/g,(_,p)=>fs.readFileSync(new URL('../templates'+p,import.meta.url),'utf8'))}
+const template=composedTemplate('templates/index.php')
 const routes=fs.readFileSync(new URL('../appinfo/routes.php',import.meta.url),'utf8')
 const css=fs.readFileSync(new URL('../css/app.css',import.meta.url),'utf8')
 const en=JSON.parse(fs.readFileSync(new URL('../l10n/en.json',import.meta.url),'utf8')).translations
@@ -10,8 +11,17 @@ if(!js.includes('window.BrSprechstundenbuch.l10n'))throw new Error('app.js nutzt
 if(!l10n.includes("const appId = 'brsprechstundenbuch';")||!l10n.includes('window.t')||!l10n.includes('window.BrSprechstundenbuch.l10n = l10n;'))throw new Error('l10n-Adapter (flz_shared-Bundle) fehlt oder registriert nicht App-ID/App-Global/Domain.')
 if(!template.includes("p($l->t("))throw new Error('Template nutzt nicht $l->t().')
 if(!template.includes("script('brsprechstundenbuch','shared/l10n')"))throw new Error('js/shared/l10n.js wird nicht geladen.')
+if(!template.includes("script('brsprechstundenbuch','shared/app-shell')"))throw new Error('js/shared/app-shell.js wird nicht geladen.')
+if(!template.includes("script('brsprechstundenbuch','shared/components')"))throw new Error('js/shared/components.js wird nicht geladen.')
+if(!fs.existsSync(new URL('../js/shared/components.js',import.meta.url)))throw new Error('js/shared/components.js fehlt im Browser-Bundle.')
 for(const key of [...js.matchAll(/l10n\.t\('([^']+)'/g)].map(m=>m[1]))if(!(key in en))throw new Error(`en-Katalog fehlt JS-Schlüssel: ${key}`)
 if(js.includes('prompt(')||js.includes('alert(')||/\bconfirm\s*\(/.test(js))throw new Error('UI-Vertrag verletzt: Browser-Prompts sind nicht erlaubt.')
 if(!routes.includes("'/'"))throw new Error('Route / fehlt.')
 if(!css.includes('#brsprechstundenbuch-app'))throw new Error('CSS-Vertrag fehlt.')
+const adminDemo=fs.readFileSync(new URL('../js/admin-demo.js',import.meta.url),'utf8')
+for(const contract of ['brsprech-demo-install','brsprech-demo-cleanup','brsprech-demo-status','brsprech-demo-notice','/api/admin/demo-pack/install','/api/admin/demo-pack/cleanup','confirmed: true','requesttoken'])if(!adminDemo.includes(contract))throw new Error(`admin-demo.js fehlt: ${contract}`)
+if(adminDemo.includes('prompt(')||adminDemo.includes('alert(')||/\bconfirm\s*\(/.test(adminDemo))throw new Error('UI-Vertrag verletzt: Browser-Prompts sind im Admin-JS nicht erlaubt.')
+for(const key of [...adminDemo.matchAll(/l10n\.t\('([^']+)'/g)].map(m=>m[1]))if(!(key in en))throw new Error(`en-Katalog fehlt Admin-JS-Schlüssel: ${key}`)
+const demoPanel=fs.readFileSync(new URL('../templates/partials/frontend/settings-demo.php',import.meta.url),'utf8')
+for(const contract of ['brsprech-demo-status','aria-live','role="status"','brsprech-demo-install','brsprech-demo-cleanup','type="checkbox"'])if(!demoPanel.includes(contract))throw new Error(`Demo-Panel fehlt: ${contract}`)
 console.log('js-smoke: OK')
