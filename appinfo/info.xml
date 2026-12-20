@@ -27,7 +27,7 @@ Server-side permissions (app-locally selected council group), council data reten
 Available in the official Nextcloud App Store.
 
 All data stays on your own Nextcloud server (self-hosted / on-prem): no US cloud, no third-country transfer, no DPA with US providers required. Open source under the AGPL — the source code and data sovereignty stay with you.</description>
-    <version>0.2.1</version>
+    <version>0.2.2</version>
     <licence>agpl</licence>
     <author>Filzmann Software</author>
     <namespace>BrSprechstundenbuch</namespace>
