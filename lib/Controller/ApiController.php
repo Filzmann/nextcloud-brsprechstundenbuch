@@ -217,6 +217,77 @@ final class ApiController extends Controller
         }
     }
 
+    /**
+     * MoG-Liste (Monatsgespräch): alle markierten Einträge und Einzelfälle
+     * als Vorbereitung auf das Monatsgespräch zwischen BR und GF.
+     */
+    #[NoAdminRequired]
+    #[NoCSRFRequired]
+    public function listMog(): JSONResponse
+    {
+        $uid = $this->currentUid();
+        if ($uid === null)
+        {
+            return new JSONResponse(['error' => 'Nicht angemeldet.'], Http::STATUS_UNAUTHORIZED);
+        }
+        try
+        {
+            return new JSONResponse($this->sprechstunden->listMog($uid));
+        }
+        catch (SprechstundenAccessDeniedException $e)
+        {
+            return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_FORBIDDEN);
+        }
+    }
+
+    #[NoAdminRequired]
+    public function setEntryMog(int $id): JSONResponse
+    {
+        $uid = $this->currentUid();
+        if ($uid === null)
+        {
+            return new JSONResponse(['error' => 'Nicht angemeldet.'], Http::STATUS_UNAUTHORIZED);
+        }
+        $mog = $this->request->getParam('mog');
+        if (!is_bool($mog))
+        {
+            return new JSONResponse(['error' => 'Der MoG-Wert muss true oder false sein.'], Http::STATUS_UNPROCESSABLE_ENTITY);
+        }
+        try
+        {
+            $entry = $this->sprechstunden->setEntryMog($uid, $id, $mog);
+            return new JSONResponse(['eintrag' => $entry]);
+        }
+        catch (SprechstundenAccessDeniedException $e)
+        {
+            return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_FORBIDDEN);
+        }
+    }
+
+    #[NoAdminRequired]
+    public function setFallMog(int $id): JSONResponse
+    {
+        $uid = $this->currentUid();
+        if ($uid === null)
+        {
+            return new JSONResponse(['error' => 'Nicht angemeldet.'], Http::STATUS_UNAUTHORIZED);
+        }
+        $mog = $this->request->getParam('mog');
+        if (!is_bool($mog))
+        {
+            return new JSONResponse(['error' => 'Der MoG-Wert muss true oder false sein.'], Http::STATUS_UNPROCESSABLE_ENTITY);
+        }
+        try
+        {
+            $fall = $this->sprechstunden->setFallMog($uid, $id, $mog);
+            return new JSONResponse(['fall' => $fall]);
+        }
+        catch (SprechstundenAccessDeniedException $e)
+        {
+            return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_FORBIDDEN);
+        }
+    }
+
     #[NoAdminRequired]
     public function updateFall(int $id): JSONResponse
     {

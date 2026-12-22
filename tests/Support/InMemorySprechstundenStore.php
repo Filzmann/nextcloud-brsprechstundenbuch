@@ -137,6 +137,7 @@ final class InMemorySprechstundenStore implements SprechstundenStore {
         $entry['id'] = $this->nextEntryId++;
         $entry['sprechstunden_id'] = $sprechstundenId;
         $entry['ergaenzungen'] = $entry['ergaenzungen'] ?? [];
+        $entry['mog'] = (bool)($entry['mog'] ?? false);
         $this->entries[$sprechstundenId][] = $entry;
         return $entry;
     }
@@ -376,6 +377,7 @@ final class InMemorySprechstundenStore implements SprechstundenStore {
         $fall['statusverlauf'] = $fall['statusverlauf'] ?? [];
         $fall['eintrag_ids'] = $fall['eintrag_ids'] ?? [];
         $fall['eintrag_verlauf'] = $fall['eintrag_verlauf'] ?? [];
+        $fall['mog'] = (bool)($fall['mog'] ?? false);
         $this->faelle[$fall['id']] = $fall;
         return $fall;
     }
@@ -412,6 +414,28 @@ final class InMemorySprechstundenStore implements SprechstundenStore {
 
     public function listAllFaelle(): array {
         return array_values(array_map(fn(array $f): array => $this->normalizeFall($f), $this->faelle));
+    }
+
+    public function listMogEntries(): array {
+        $out = [];
+        foreach ($this->entries as $spId => $list) {
+            $sp = $this->rows[$spId] ?? [];
+            foreach ($list as $entry) {
+                if (!($entry['mog'] ?? false)) continue;
+                $out[] = [...$entry, 'sprechstunde_date' => $sp['sprechstunde_date'] ?? null, 'member_uid' => $sp['member_uid'] ?? null];
+            }
+        }
+        return $out;
+    }
+
+    public function listMogFaelle(): array {
+        $out = [];
+        foreach ($this->faelle as $fall) {
+            if (!($fall['mog'] ?? false)) continue;
+            $sp = $fall['sprechstunden_id'] !== null ? ($this->rows[$fall['sprechstunden_id']] ?? []) : [];
+            $out[] = [...$this->normalizeFall($fall), 'sprechstunde_date' => $sp['sprechstunde_date'] ?? null];
+        }
+        return $out;
     }
 
     /** @return list<string> */

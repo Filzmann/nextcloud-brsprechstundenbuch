@@ -364,6 +364,7 @@ final class SprechstundenService
         }
         $entry['digital'] = (bool)($data['digital'] ?? true);
         $entry['wichtig'] = (bool)($data['wichtig'] ?? false);
+        $entry['mog'] = (bool)($data['mog'] ?? false);
         $terminStart = self::normalizeDateTime($data['termin_start'] ?? null);
         $terminEnde = self::normalizeDateTime($data['termin_ende'] ?? null);
         if (($terminStart === null) !== ($terminEnde === null))
@@ -608,6 +609,7 @@ final class SprechstundenService
             }
             $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
             $fall['status'] = 'offen';
+            $fall['mog'] = (bool)($data['mog'] ?? false);
             $fall['tags'] = array_key_exists('tags', $data) ? $this->validateTags($data['tags']) : [];
             $fall['statusverlauf'] = [];
             $fall['eintrag_ids'] = [];
@@ -643,6 +645,63 @@ final class SprechstundenService
     {
         $this->assertBrMember($memberUid);
         return $this->store->listAllFaelle();
+    }
+
+    /**
+     * Setzt die MoG-Markierung (Monatsgespräch) eines Eintrags. Nur Ersteller
+     * oder eingeladene Bearbeiter der zugehörigen Sprechstunde dürfen markieren.
+     * @return array<string, mixed> der aktualisierte Eintrag
+     */
+    public function setEntryMog(string $memberUid, int $eintragId, bool $mog): array
+    {
+        $existing = $this->store->getEntryById($eintragId);
+        if ($existing === null)
+        {
+            throw new SprechstundenAccessDeniedException('Nur der Ersteller oder eingeladene Bearbeiter dürfen diese Sprechstunde bearbeiten.');
+        }
+        $sprechstundenId = (int)$existing['sprechstunden_id'];
+        return $this->store->withSprechstundeLock($sprechstundenId, function () use ($memberUid, $sprechstundenId, $eintragId, $mog): array
+        {
+            $this->assertCanEdit($memberUid, $sprechstundenId);
+            $updated = $this->store->updateEntry($eintragId, ['mog' => $mog])
+                ?? throw new \DomainException('Eintrag nicht gefunden.');
+            return $updated;
+        });
+    }
+
+    /**
+     * Setzt die MoG-Markierung (Monatsgespräch) eines Einzelfalls.
+     * @return array<string, mixed> der aktualisierte Fall
+     */
+    public function setFallMog(string $memberUid, int $fallId, bool $mog): array
+    {
+        $existing = $this->assertFallAccess($memberUid, $fallId);
+        $work = function () use ($fallId, $mog): array
+        {
+            return $this->store->updateFall($fallId, [
+                'mog' => $mog,
+                'updated_at' => new DateTimeImmutable('now', new DateTimeZone('UTC')),
+            ]);
+        };
+        if ($existing['sprechstunden_id'] !== null)
+        {
+            return $this->store->withSprechstundeLock((int)$existing['sprechstunden_id'], $work);
+        }
+        return $work();
+    }
+
+    /**
+     * MoG-Liste für das Monatsgespräch zwischen BR und GF: alle mit MoG
+     * markierten Einträge und Einzelfälle (lesender Zugriff für BR-Mitglieder).
+     * @return array{eintraege: list<array<string, mixed>>, faelle: list<array<string, mixed>>}
+     */
+    public function listMog(string $memberUid): array
+    {
+        $this->assertBrMember($memberUid);
+        return [
+            'eintraege' => $this->store->listMogEntries(),
+            'faelle' => $this->store->listMogFaelle(),
+        ];
     }
 
     /** @param array<string, mixed> $changes @return array<string, mixed> */
@@ -684,6 +743,10 @@ final class SprechstundenService
             if (array_key_exists('tags', $changes))
             {
                 $validated['tags'] = $this->validateTags($changes['tags']);
+            }
+            if (array_key_exists('mog', $changes))
+            {
+                $validated['mog'] = (bool)$changes['mog'];
             }
             $validated['updated_at'] = new DateTimeImmutable('now', new DateTimeZone('UTC'));
             $updatedFall = $this->store->updateFall((int)$fall['id'], $validated);

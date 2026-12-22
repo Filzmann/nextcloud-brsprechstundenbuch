@@ -21,9 +21,14 @@ namespace {
 
     use OCA\BrSprechstundenbuch\PublicApi\V1\SprechstundenberichtService;
     use OCA\BrSprechstundenbuch\PublicApi\V1\SprechstundenprotokollService;
+    use OCA\BrSprechstundenbuch\Service\AnhangLifecycleService;
+    use OCA\BrSprechstundenbuch\Service\BereichsKonfigurationService;
     use OCA\BrSprechstundenbuch\Service\BrRoleGateway;
     use OCA\BrSprechstundenbuch\Service\SprechstundenAccessDeniedException;
     use OCA\BrSprechstundenbuch\Service\SprechstundenAccessService;
+    use OCA\BrSprechstundenbuch\Service\SprechstundenService;
+    use OCA\BrSprechstundenbuch\Tests\Support\FakeAppConfig;
+    use OCA\BrSprechstundenbuch\Tests\Support\InMemoryAnhangStorage;
     use OCA\BrSprechstundenbuch\Tests\Support\InMemorySprechstundenStore;
     use OCA\BrSprechstundenbuch\Service\BrMembershipSnapshot;
     use OCP\IGroupManager;
@@ -44,7 +49,14 @@ namespace {
     };
     $snapshot = new BrMembershipSnapshot('BR-Mitglieder');
     $serviceWith = static function (array $members, InMemorySprechstundenStore $store) use ($gatewayWith, $groupsWith, $snapshot): SprechstundenberichtService {
-        return new SprechstundenberichtService(new SprechstundenAccessService($gatewayWith($snapshot), $groupsWith($members)), $store);
+        $access = new SprechstundenAccessService($gatewayWith($snapshot), $groupsWith($members));
+        $fach = new SprechstundenService(
+            $access,
+            $store,
+            new BereichsKonfigurationService(new FakeAppConfig(), new InMemorySprechstundenStore()),
+            new AnhangLifecycleService($store, new InMemoryAnhangStorage()),
+        );
+        return new SprechstundenberichtService($access, $store, $fach);
     };
 
     $store = new InMemorySprechstundenStore();
@@ -84,7 +96,8 @@ namespace {
     }
 
     // Negativ: Provider unbekannt -> fail-closed
-    $unknown = new SprechstundenberichtService(new SprechstundenAccessService($gatewayWith(null), $groupsWith([])), $store);
+    $unknownAccess = new SprechstundenAccessService($gatewayWith(null), $groupsWith([]));
+    $unknown = new SprechstundenberichtService($unknownAccess, $store, new SprechstundenService($unknownAccess, $store, new BereichsKonfigurationService(new FakeAppConfig(), new InMemorySprechstundenStore()), new AnhangLifecycleService($store, new InMemoryAnhangStorage())));
     try {
         $unknown->snapshotSince('alice', '2026-11-27');
         throw new RuntimeException('Ohne gültigen Rollenvertrag muss fail-closed gelten.');

@@ -6,7 +6,7 @@ Fachliche Verticals umgesetzt: Sprechstunde anlegen/auflisten/bearbeiten. Die Ap
 besitzt die Tabelle `brsprech_sp` (id, member_uid, sprechstunde_date JJJJ-MM-TT,
 anlass, start_time, end_time, vorbereitung, nachbereitung, created_at; unique
 member_uid+sprechstunde_date), `brsprech_eintraege` (id, sprechstunden_id,
-bereich, absender, kurzinhalt, aktion, digital, wichtig, termin_start,
+bereich, absender, kurzinhalt, aktion, digital, wichtig, mog, termin_start,
 termin_ende, kalender_event_uid, created_at; Index auf sprechstunden_id),
 `brsprech_faelle`, `brsprech_sp_editoren` (sprechstunden_id, member_uid,
 invited_by, invited_at; unique sprechstunden_id+member_uid) und
@@ -15,7 +15,8 @@ created_at; Index auf eintrag_id; Binärdaten in der AppData-Ablage). JSON-API:
 `GET/POST /api/sprechstunden`, `DELETE /api/sprechstunden/{id}`,
 `GET/POST /api/sprechstunden/{id}/eintraege`, `POST/DELETE /api/sprechstunden/{id}/bearbeiter[/{uid}]`,
 `GET/POST /api/sprechstunden/{id}/faelle`, `GET /api/faelle`, `PUT /api/faelle/{id}`,
-`POST /api/faelle/{id}/status`, `POST /api/eintraege/{id}/anhaenge`,
+`POST /api/faelle/{id}/status`, `GET /api/mog`, `POST /api/eintraege/{id}/mog`,
+`POST /api/faelle/{id}/mog`, `POST /api/eintraege/{id}/anhaenge`,
 `GET/DELETE /api/anhaenge/{id}`, `POST /api/eintraege/{id}/kalendertermin`
 plus die lesende Einstiegsseite `GET /` (Tabs: Sprechstunden-Tabelle rückwärts
 sortiert + Plus-Button, Einzelfälle, Einstellungen nur für Admins; Detailansicht
@@ -51,6 +52,17 @@ Der weitere fachliche Zielzustand ist in `README.md` und `ROADMAP.md` beschriebe
   einen anderen Kalender auszuweichen; die
   Event-UID wird am Eintrag vermerkt (`kalender_event_uid`).
 - **Wichtige** Einträge sind markierbar.
+- Einträge und Einzelfälle sind zusätzlich als **MoG** (Monatsgespräch BR/GF)
+  markierbar (`mog`, boolesch). Die MoG-Liste (Tab „Monatsgespräch",
+  `GET /api/mog`) sammelt alle markierten Einträge und Fälle als Vorbereitung
+  auf das Monatsgespräch; öffentlich über
+  `SprechstundenberichtService::monatsgespraechListe()` (V1, additiv, read-only)
+  sowie — als einzige explizit beauftragte Ausnahme des read-only-Vertrags —
+  `SprechstundenberichtService::setMogMarkierung()` (V1, additiv) zum Entmarkieren
+  in der Sitzung (brtop, TOP „Bericht aus den Sprechstunden“). Beide Methoden nur
+  für BR-Mitglieder; das Schreiben erfordert zusätzlich das Bearbeitungsrecht am
+  Objekt (Ersteller/Bearbeiter) über `SprechstundenService::setEntryMog()` /
+  `setFallMog()`.
 - Aus einem Eintrag kann **explizit** ein **Einzelfall** entstehen (niemals
   automatisch); die Einzelfall-Vorlage umfasst Notiz/Datum, Name/Kontakt/Tel./
   E-Mail, Status, Betriebszugehörigkeit, Einsätze (aktuell/evtl. alt),

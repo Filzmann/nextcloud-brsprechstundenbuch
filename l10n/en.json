@@ -415,6 +415,21 @@
     "Entfernt die synthetischen Demo-Sprechstunden samt Demokonto vollständig wieder.": "Completely removes the synthetic demo consultation hours and the demo account again.",
     "synthetische Demo-Sprechstunden wurden entfernt.": "synthetic demo consultation hours were removed.",
     "Demokonten und": "demo accounts and",
-    "Demogruppen entfernt.": "demo groups removed."
+    "Demogruppen entfernt.": "demo groups removed.",
+    "Monatsgespräch": "Monthly meeting",
+    "MoG": "MoG",
+    "MoG-Liste: alle für das Monatsgespräch zwischen BR und Geschäftsführung markierten Einträge und Einzelfälle.": "MoM list: all entries and individual cases marked for the monthly meeting between the works council and the management.",
+    "Die MoG-Liste wird geladen …": "Loading the MoM list …",
+    "Einträge für das Monatsgespräch": "Entries for the monthly meeting",
+    "Einzelfälle für das Monatsgespräch": "Individual cases for the monthly meeting",
+    "Keine Einträge für das Monatsgespräch markiert.": "No entries marked for the monthly meeting.",
+    "Keine Einzelfälle für das Monatsgespräch markiert.": "No individual cases marked for the monthly meeting.",
+    "Für das Monatsgespräch markieren": "Mark for the monthly meeting",
+    "MoG-Markierung entfernen": "Remove the MoM marking",
+    "MoG entfernen": "Remove MoM",
+    "MoG-Markierung konnte nicht geändert werden.": "The MoM marking could not be changed.",
+    "Für das Monatsgespräch markiert.": "Marked for the monthly meeting.",
+    "MoG-Markierung entfernt.": "MoM marking removed.",
+    "MoG-Liste konnte nicht geladen werden.": "The MoM list could not be loaded."
   }
 }

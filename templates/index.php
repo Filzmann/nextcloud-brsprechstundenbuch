@@ -18,6 +18,7 @@ $spDatum = static fn(string $date): string => (new DateTimeImmutable($date))->fo
 <?php require __DIR__ . '/partials/frontend/tabs.php'; ?>
 <?php require __DIR__ . '/partials/frontend/panel-sprechstunden.php'; ?>
 <?php require __DIR__ . '/partials/frontend/panel-faelle.php'; ?>
+<?php require __DIR__ . '/partials/frontend/panel-mog.php'; ?>
   <?php if ($isAdmin): ?>
 <?php require __DIR__ . '/partials/frontend/panel-einstellungen.php'; ?>
   <?php endif; ?>

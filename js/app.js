@@ -197,6 +197,7 @@ if (brsprechRoot) {
       const panel = document.getElementById(other.getAttribute('aria-controls'))
       if (panel) panel.hidden = !selected
     })
+    if (tab.id === 'tab-mog') ladeMogListe()
     if (focus) tab.focus()
   }
   tabs.forEach((tab, index) => {
@@ -254,7 +255,8 @@ if (brsprechRoot) {
         const bet = (Array.isArray(e.beteiligte) ? e.beteiligte : []).join(', ')
         const tags = (Array.isArray(e.tags) ? e.tags : []).map(tg => `<span class="brsprech-badge">${esc(tg)}</span>`).join(' ')
         const wichtig = e.wichtig ? ` <span class="brsprech-badge brsprech-badge-wichtig">${esc(l10n.t('Wichtig'))}</span>` : ''
-        return `<li><span class="brsprech-badge">${esc(bereichLabel(e.bereich))}</span> ${highlightTreffer(e.kurzinhalt || e.aktion || '', q)}${wichtig} <span class="brsprech-suche-meta">${esc(bet)}${bet && tags ? ' · ' : ''}${tags}</span></li>`
+        const mog = e.mog ? ` <span class="brsprech-badge brsprech-badge-mog">${esc(l10n.t('MoG'))}</span>` : ''
+        return `<li><span class="brsprech-badge">${esc(bereichLabel(e.bereich))}</span> ${highlightTreffer(e.kurzinhalt || e.aktion || '', q)}${wichtig}${mog} <span class="brsprech-suche-meta">${esc(bet)}${bet && tags ? ' · ' : ''}${tags}</span></li>`
       }).join('')
       return `<section class="brsprech-suche-gruppe"><h4>${esc(l10n.t('Sprechstunde {datum} - {mitglied}', { datum: fmtDatum(sp.sprechstunde_date), mitglied: sp.member_uid }))}</h4><ul class="brsprech-suche-liste">${rows}</ul><p><button type="button" class="brsprech-suche-oeffnen" data-sp-id="${esc(sp.id)}">${esc(l10n.t('Öffnen'))}</button></p></section>`
     }).join('')
@@ -365,6 +367,7 @@ if (brsprechRoot) {
       const ergaenzungen = (Array.isArray(e.ergaenzungen) ? e.ergaenzungen : []).map(g => `<li>${esc(g.text || '')} <span class="brsprech-ergaenzung-meta">${esc(l10n.t('Korrektur von {autor} am {datum}', { autor: String(g.actor_uid || ''), datum: fmtDatum(String(g.created_at || '').slice(0, 10)) }))}</span></li>`).join('')
       const ergHtml = ergaenzungen ? `<ul class="brsprech-ergaenzungen">${ergaenzungen}</ul>` : ''
       const pen = canEdit ? `<button type="button" class="brsprech-eintrag-bearbeiten" data-entry-id="${esc(e.id)}" aria-label="${esc(l10n.t('Eintrag bearbeiten'))}" title="${esc(l10n.t('Eintrag bearbeiten'))}"><span class="icon-rename" aria-hidden="true"></span><span class="hidden-visually">${esc(l10n.t('Eintrag bearbeiten'))}</span></button> ` : ''
+      const mogBtn = canEdit ? `<button type="button" class="brsprech-mog-btn${e.mog ? ' brsprech-mog-aktiv' : ''}" data-entry-id="${esc(e.id)}" aria-pressed="${e.mog ? 'true' : 'false'}" aria-label="${esc(e.mog ? l10n.t('MoG-Markierung entfernen') : l10n.t('Für das Monatsgespräch markieren'))}" title="${esc(e.mog ? l10n.t('MoG-Markierung entfernen') : l10n.t('Für das Monatsgespräch markieren'))}">${esc(l10n.t('MoG'))}</button> ` : ''
       // Lese-Ansicht: Termin als "dd.mm.YY HH:ii <Titel>" direkt in der Zelle sichtbar; der
       // Termin-/Anhang-Button wird erst im Bearbeitungsmodus (Stift gedrückt) gerendert
       const terminAnzeige = e.termin_start
@@ -372,7 +375,8 @@ if (brsprechRoot) {
         : ''
       // Aktionen-Spalte der Lese-Zeile: nur der Stift (Bearbeiten). Korrektur = Bearbeiten (kein
       // eigener Button/Overlay mehr); Fallaufnahme hängt am „→ Fallaufnahme“-Button vorn beim Inhalt
-      return `<tr data-entry-id="${esc(e.id)}" class="brsprech-zeile"><td data-label="${esc(l10n.t('Bereich'))}">${esc(bereichLabel(e.bereich))}</td><td data-label="${esc(l10n.t('Beteiligte'))}">${bet || esc(e.absender || '')}</td><td data-label="${esc(l10n.t('Inhalt'))}">${esc(e.kurzinhalt || '')}${e.wichtig ? ` <span class="brsprech-badge brsprech-badge-wichtig">${esc(l10n.t('Wichtig'))}</span>` : ''}${ergHtml}</td><td data-label="${esc(l10n.t('Tags'))}" class="brsprech-tags-zelle">${tags}</td><td data-label="${esc(l10n.t('Aktion'))}">${esc(e.aktion || '')}</td><td data-label="${esc(l10n.t('Termin'))}">${terminAnzeige}</td><td data-label="${esc(l10n.t('Anhänge'))}"><span class="brsprech-anhang-zelle">${anhangLinksHtml(e)}</span></td><td>${pen}</td></tr>`
+      const mogBadge = e.mog ? ` <span class="brsprech-badge brsprech-badge-mog">${esc(l10n.t('MoG'))}</span>` : ''
+      return `<tr data-entry-id="${esc(e.id)}" class="brsprech-zeile"><td data-label="${esc(l10n.t('Bereich'))}">${esc(bereichLabel(e.bereich))}</td><td data-label="${esc(l10n.t('Beteiligte'))}">${bet || esc(e.absender || '')}</td><td data-label="${esc(l10n.t('Inhalt'))}">${esc(e.kurzinhalt || '')}${e.wichtig ? ` <span class="brsprech-badge brsprech-badge-wichtig">${esc(l10n.t('Wichtig'))}</span>` : ''}${mogBadge}${ergHtml}</td><td data-label="${esc(l10n.t('Tags'))}" class="brsprech-tags-zelle">${tags}</td><td data-label="${esc(l10n.t('Aktion'))}">${esc(e.aktion || '')}</td><td data-label="${esc(l10n.t('Termin'))}">${terminAnzeige}</td><td data-label="${esc(l10n.t('Anhänge'))}"><span class="brsprech-anhang-zelle">${anhangLinksHtml(e)}</span></td><td>${mogBtn}${pen}</td></tr>`
     }).join('')
   }
   // Zeilen-Buttons idempotent binden (dataset-Flag); Buttons in einer offenen Edit-Zeile bleiben der Edit-Zeile vorbehalten
@@ -392,6 +396,26 @@ if (brsprechRoot) {
     bindeNeu('.brsprech-kalender-btn', btn => openKalenderOverlay(btn.getAttribute('data-entry-id') || '', entryOf(btn), null, btn))
     bindeNeu('.brsprech-anhang-btn', btn => openAnhangOverlay(entryOf(btn), btn))
     bindeNeu('.brsprech-tag-overlay-btn', btn => openTagOverlay(entryOf(btn), btn))
+    bindeNeu('.brsprech-mog-btn', btn => toggleEntryMog(btn))
+  }
+  // MoG-Button in der Eintrags-Zeile: Markierung serverseitig umschalten, lokale Daten + Anzeige aktualisieren
+  const toggleEntryMog = async btn => {
+    const entry = detailEntries.find(e => String(e.id) === String(btn.getAttribute('data-entry-id')))
+    if (!entry) return
+    const mog = !(entry.mog === true)
+    try {
+      const result = await postJson(`/apps/brsprechstundenbuch/api/eintraege/${entry.id}/mog`, { mog })
+      if (!result.ok) {
+        brsprechSetStatus((result.body && result.body.error) || l10n.t('MoG-Markierung konnte nicht geändert werden.'))
+        return
+      }
+      entry.mog = mog
+      if (result.body && result.body.eintrag) Object.assign(entry, result.body.eintrag)
+      aktualisiereEintragsZeilen()
+      brsprechSetStatus(mog ? l10n.t('Für das Monatsgespräch markiert.') : l10n.t('MoG-Markierung entfernt.'))
+    } catch (error) {
+      brsprechSetStatus(l10n.t('MoG-Markierung konnte nicht geändert werden.'))
+    }
   }
   // Nur die Anzeige-Zeilen neu aufbauen — das Tablehead mit den Filterfeldern bleibt unangetastet,
   // damit Fokus und Caret-Position im gerade benutzten Filterfeld erhalten bleiben.
@@ -1295,7 +1319,7 @@ if (brsprechRoot) {
     return `
       <td data-label="${esc(l10n.t('Bereich'))}"><select class="brsprech-edit-bereich" aria-label="${esc(l10n.t('Bereich'))}">${aktiveBereiche.map(b => `<option value="${esc(b)}">${esc(bereichLabel(b))}</option>`).join('')}</select></td>
       <td data-label="${esc(l10n.t('Beteiligte'))}">${badgeInputHtml(betId, 'beteiligte')}</td>
-      <td data-label="${esc(l10n.t('Inhalt'))}"><div class="brsprech-edit-inhalt"><div class="brsprech-edit-inhalt-kopf"><label><input type="checkbox" class="brsprech-edit-wichtig"> ${esc(l10n.t('Wichtig'))}</label><button type="button" class="brsprech-edit-zu-fallaufnahme" title="${esc(l10n.t('Als Fallaufnahme öffnen'))}" aria-label="${esc(l10n.t('Als Fallaufnahme öffnen'))}">&rarr; ${esc(l10n.t('Fallaufnahme'))}</button></div><textarea class="brsprech-edit-kurzinhalt" rows="5" maxlength="2000" aria-label="${esc(l10n.t('Inhalt'))}"></textarea></div></td>
+      <td data-label="${esc(l10n.t('Inhalt'))}"><div class="brsprech-edit-inhalt"><div class="brsprech-edit-inhalt-kopf"><label><input type="checkbox" class="brsprech-edit-wichtig"> ${esc(l10n.t('Wichtig'))}</label><label><input type="checkbox" class="brsprech-edit-mog" aria-label="${esc(l10n.t('MoG'))}" title="${esc(l10n.t('Für das Monatsgespräch markieren'))}"> ${esc(l10n.t('MoG'))}</label><button type="button" class="brsprech-edit-zu-fallaufnahme" title="${esc(l10n.t('Als Fallaufnahme öffnen'))}" aria-label="${esc(l10n.t('Als Fallaufnahme öffnen'))}">&rarr; ${esc(l10n.t('Fallaufnahme'))}</button></div><textarea class="brsprech-edit-kurzinhalt" rows="5" maxlength="2000" aria-label="${esc(l10n.t('Inhalt'))}"></textarea></div></td>
       <td data-label="${esc(l10n.t('Tags'))}">${badgeInputHtml(tagId, 'tags')}</td>
       <td data-label="${esc(l10n.t('Aktion'))}"><input type="text" class="brsprech-edit-aktion" maxlength="255" list="brsprech-aktion-datalist-inline" autocomplete="off" aria-label="${esc(l10n.t('Aktion'))}"></td>
       <td data-label="${esc(l10n.t('Termin'))}"><button type="button" class="brsprech-kalender-btn" data-entry-id="${esc(id)}" title="${esc(l10n.t('Termin bearbeiten'))}" aria-label="${esc(l10n.t('Termin bearbeiten'))}">${kalenderIconSvg}<span class="hidden-visually">${esc(l10n.t('Termin bearbeiten'))}</span></button></td>
@@ -1317,6 +1341,8 @@ if (brsprechRoot) {
     if (aktionInput) aktionInput.value = (entry && entry.aktion) || ''
     const wichtigInput = q('.brsprech-edit-wichtig')
     if (wichtigInput) wichtigInput.checked = !!(entry && entry.wichtig)
+    const mogInput = q('.brsprech-edit-mog')
+    if (mogInput) mogInput.checked = !!(entry && entry.mog)
     // Termin wird nur über das Kalender-Overlay gesetzt (neue Zeile: lokal bis zum Autosave)
     let terminOverride = null
     const betInput = setupBadgeInput(q('#' + betId), vorschlaege.beteiligte || [])
@@ -1340,6 +1366,7 @@ if (brsprechRoot) {
       aktion: val('.brsprech-edit-aktion'),
       tags: tagInput.values(),
       wichtig: chk('.brsprech-edit-wichtig'),
+      mog: chk('.brsprech-edit-mog'),
       termin_start: entry ? (entry.termin_start || '') : (terminOverride ? terminOverride.start : ''),
       termin_ende: entry ? (entry.termin_ende || '') : (terminOverride ? terminOverride.ende : ''),
       termin_titel: entry ? (entry.termin_titel || '') : (terminOverride ? (terminOverride.titel || '') : ''),
@@ -1352,6 +1379,7 @@ if (brsprechRoot) {
       if (val('.brsprech-edit-aktion').trim() !== '') return true
       if (betInput.values().length > 0 || tagInput.values().length > 0) return true
       if (chk('.brsprech-edit-wichtig')) return true
+      if (chk('.brsprech-edit-mog')) return true
       if (terminOverride) return true
       if (val('.brsprech-edit-bereich') !== (aktiveBereiche[0] || '')) return true
       return false
@@ -1810,6 +1838,75 @@ if (brsprechRoot) {
       }
     })
   })
+
+  // MoG-Button je Einzelfall in der Fälle-Tabelle: Markierung umschalten
+  document.querySelectorAll('.brsprech-fall-mog').forEach(button => {
+    button.addEventListener('click', async () => {
+      const fallId = button.getAttribute('data-fall-id')
+      const mog = button.getAttribute('aria-pressed') !== 'true'
+      try {
+        const result = await postJson(`/apps/brsprechstundenbuch/api/faelle/${fallId}/mog`, { mog })
+        if (result.ok) {
+          button.setAttribute('aria-pressed', mog ? 'true' : 'false')
+          button.classList.toggle('brsprech-mog-aktiv', mog)
+          const label = mog ? l10n.t('MoG-Markierung entfernen') : l10n.t('Für das Monatsgespräch markieren')
+          button.setAttribute('aria-label', label)
+          button.setAttribute('title', label)
+          brsprechSetStatus(mog ? l10n.t('Für das Monatsgespräch markiert.') : l10n.t('MoG-Markierung entfernt.'))
+          return
+        }
+        brsprechSetStatus(result.body.error || l10n.t('MoG-Markierung konnte nicht geändert werden.'))
+      } catch (error) {
+        brsprechSetStatus(l10n.t('MoG-Markierung konnte nicht geändert werden.'))
+      }
+    })
+  })
+
+  // ---- MoG-Liste (Tab „Monatsgespräch“): gesammelte MoG-markierte Einträge und Fälle ----
+  const ladeMogListe = async () => {
+    const host = document.getElementById('brsprech-mog-liste')
+    if (!host) return
+    const eintraegeHost = document.getElementById('brsprech-mog-eintraege')
+    const faelleHost = document.getElementById('brsprech-mog-faelle')
+    const ladeEl = document.getElementById('brsprech-mog-lade')
+    let data = null
+    try {
+      const result = await getJson('/apps/brsprechstundenbuch/api/mog')
+      if (result.ok && result.body) data = result.body
+      else brsprechSetStatus((result.body && result.body.error) || l10n.t('MoG-Liste konnte nicht geladen werden.'))
+    } catch (error) {
+      brsprechSetStatus(l10n.t('MoG-Liste konnte nicht geladen werden.'))
+    }
+    if (ladeEl) ladeEl.hidden = true
+    if (!data) return
+    const eintraege = Array.isArray(data.eintraege) ? data.eintraege : []
+    const faelle = Array.isArray(data.faelle) ? data.faelle : []
+    const entmarkenBtn = (typ, id) => `<button type="button" class="brsprech-mog-entmarken" data-mog-typ="${esc(typ)}" data-mog-id="${esc(id)}" aria-label="${esc(l10n.t('MoG-Markierung entfernen'))}" title="${esc(l10n.t('MoG-Markierung entfernen'))}">${esc(l10n.t('MoG entfernen'))}</button>`
+    if (eintraegeHost) {
+      eintraegeHost.innerHTML = `<h3>${esc(l10n.t('Einträge für das Monatsgespräch'))}</h3>` + (eintraege.length
+        ? `<ul class="brsprech-mog-liste">${eintraege.map(e => `<li><span class="brsprech-badge">${esc(bereichLabel(e.bereich))}</span> <strong>${esc(fmtDatum(String(e.date || '')))}</strong> ${esc(e.kurzinhalt || '')}${e.wichtig ? ` <span class="brsprech-badge brsprech-badge-wichtig">${esc(l10n.t('Wichtig'))}</span>` : ''} ${entmarkenBtn('eintrag', e.id)}</li>`).join('')}</ul>`
+        : `<p>${esc(l10n.t('Keine Einträge für das Monatsgespräch markiert.'))}</p>`)
+    }
+    if (faelleHost) {
+      faelleHost.innerHTML = `<h3>${esc(l10n.t('Einzelfälle für das Monatsgespräch'))}</h3>` + (faelle.length
+        ? `<ul class="brsprech-mog-liste">${faelle.map(f => `<li><strong>${esc(fmtDatum(String(f.date || '')))}</strong> ${esc(f.thema || '')}${f.kontakt_name ? ` (${esc(f.kontakt_name)})` : ''} · ${esc(l10n.t(String(f.status || 'offen')))} ${entmarkenBtn('fall', f.id)}</li>`).join('')}</ul>`
+        : `<p>${esc(l10n.t('Keine Einzelfälle für das Monatsgespräch markiert.'))}</p>`)
+    }
+    document.querySelectorAll('.brsprech-mog-entmarken').forEach(button => {
+      button.addEventListener('click', async () => {
+        const typ = button.getAttribute('data-mog-typ')
+        const id = button.getAttribute('data-mog-id')
+        const url = typ === 'fall' ? `/apps/brsprechstundenbuch/api/faelle/${id}/mog` : `/apps/brsprechstundenbuch/api/eintraege/${id}/mog`
+        try {
+          const result = await postJson(url, { mog: false })
+          if (result.ok) { brsprechSetStatus(l10n.t('MoG-Markierung entfernt.')); await ladeMogListe(); return }
+          brsprechSetStatus(result.body.error || l10n.t('MoG-Markierung konnte nicht geändert werden.'))
+        } catch (error) {
+          brsprechSetStatus(l10n.t('MoG-Markierung konnte nicht geändert werden.'))
+        }
+      })
+    })
+  }
 
   // ---- Einstellungen: Bereiche anlegen/löschen (Lösch-Verfahren bei Alteinträgen) ----
   const slugifyBereich = label => {

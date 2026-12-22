@@ -27,6 +27,12 @@
 #brsprechstundenbuch-app .brsprech-badge { display: inline-flex; align-items: center; gap: 2px; border: 1px solid var(--color-border-dark); border-radius: 10px; background: var(--color-background-dark); padding: 1px 4px 1px 8px; margin: 1px 3px 1px 0; font-size: 0.9em; }
 /* NC 35: --color-error ist ein helles Rosa (#FFE7E7) — Textfarbe ist --color-error-text (#8A0000), nicht --color-primary-text (weiß), sonst ist der Kontrast zu schlecht */
 #brsprechstundenbuch-app .brsprech-badge-wichtig { background: var(--color-error); color: var(--color-error-text); border-color: var(--color-error-text); font-weight: 600; }
+#brsprechstundenbuch-app .brsprech-badge-mog { background: var(--color-primary-element); color: var(--color-primary-text); border-color: var(--color-primary-element); font-weight: 600; }
+#brsprechstundenbuch-app .brsprech-mog-btn, #brsprechstundenbuch-app .brsprech-fall-mog, #brsprechstundenbuch-app .brsprech-mog-entmarken { border: 1px solid var(--color-border-dark); background: var(--color-main-background); color: var(--color-main-text); border-radius: 4px; cursor: pointer; padding: 2px 6px; font-weight: 600; }
+#brsprechstundenbuch-app .brsprech-mog-btn.brsprech-mog-aktiv, #brsprechstundenbuch-app .brsprech-fall-mog.brsprech-mog-aktiv { background: var(--color-primary-element); color: var(--color-primary-text); border-color: var(--color-primary-element); }
+#brsprechstundenbuch-app .brsprech-mog-btn:focus-visible, #brsprechstundenbuch-app .brsprech-fall-mog:focus-visible, #brsprechstundenbuch-app .brsprech-mog-entmarken:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 1px; }
+#brsprechstundenbuch-app .brsprech-mog-liste { list-style: none; padding: 0; margin: 4px 0 12px; }
+#brsprechstundenbuch-app .brsprech-mog-liste li { padding: 4px 0; border-bottom: 1px solid var(--color-border); }
 #brsprechstundenbuch-app .brsprech-badge-remove { border: none; background: transparent; cursor: pointer; padding: 0 2px; color: inherit; font-weight: bold; }
 #brsprechstundenbuch-app .brsprech-badge-input { position: relative; border: 1px solid var(--color-border-dark); border-radius: 4px; padding: 2px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; background: var(--color-main-background); }
 #brsprechstundenbuch-app .brsprech-badge-input:focus-within { outline: 2px solid var(--color-primary); outline-offset: 1px; }

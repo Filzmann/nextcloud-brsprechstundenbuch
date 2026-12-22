@@ -188,7 +188,7 @@ final class DbSprechstundenStore implements SprechstundenStore
 
     private const TABLE_ENTRIES = 'brsprech_eintraege';
 
-    private const ENTRY_COLUMNS = ['id', 'sprechstunden_id', 'bereich', 'absender', 'beteiligte', 'tags', 'kurzinhalt', 'aktion', 'digital', 'wichtig', 'termin_start', 'termin_ende', 'termin_titel', 'kalender_event_uid', 'ergaenzungen', 'created_at'];
+    private const ENTRY_COLUMNS = ['id', 'sprechstunden_id', 'bereich', 'absender', 'beteiligte', 'tags', 'kurzinhalt', 'aktion', 'digital', 'wichtig', 'mog', 'termin_start', 'termin_ende', 'termin_titel', 'kalender_event_uid', 'ergaenzungen', 'created_at'];
 
     public function insertEntry(int $sprechstundenId, array $entry): array
     {
@@ -497,7 +497,7 @@ final class DbSprechstundenStore implements SprechstundenStore
 
     private const TABLE_FAELLE = 'brsprech_faelle';
 
-    private const FALL_COLUMNS = ['id', 'sprechstunden_id', 'sprechstunden_ids', 'eintrag_id', 'status', 'tags', 'statusverlauf', 'eintrag_ids', 'eintrag_verlauf', 'kontakt_name', 'kontakt_tel', 'kontakt_email', 'betriebszugehoerigkeit', 'einsaetze', 'buero', 'einsatzbegleitung', 'thema', 'notiz', 'information', 'bisherige_massnahmen', 'bookmarks', 'massnahmen', 'weiterleiten_an', 'uebergeben_an', 'created_at', 'updated_at'];
+    private const FALL_COLUMNS = ['id', 'sprechstunden_id', 'sprechstunden_ids', 'eintrag_id', 'status', 'tags', 'statusverlauf', 'eintrag_ids', 'eintrag_verlauf', 'kontakt_name', 'kontakt_tel', 'kontakt_email', 'betriebszugehoerigkeit', 'einsaetze', 'buero', 'einsatzbegleitung', 'thema', 'notiz', 'information', 'bisherige_massnahmen', 'bookmarks', 'massnahmen', 'weiterleiten_an', 'uebergeben_an', 'mog', 'created_at', 'updated_at'];
 
     public function insertFall(int $sprechstundenId, array $fall): array
     {
@@ -557,6 +557,33 @@ final class DbSprechstundenStore implements SprechstundenStore
         $rows = $qb->select(...[...array_map(static fn (string $column): string => 'f.' . $column, self::FALL_COLUMNS), 's.sprechstunde_date'])
             ->from(self::TABLE_FAELLE, 'f')
             ->leftJoin('f', self::TABLE, 's', $qb->expr()->eq('f.sprechstunden_id', 's.id'))
+            ->orderBy('f.id', 'DESC')
+            ->executeQuery()
+            ->fetchAllAssociative();
+        return array_map(fn(array $row): array => $this->normalizeFall($row), $rows);
+    }
+
+    public function listMogEntries(): array
+    {
+        $qb = $this->db->getQueryBuilder();
+        $rows = $qb->select(...[...array_map(static fn (string $column): string => 'e.' . $column, self::ENTRY_COLUMNS), 's.sprechstunde_date', 's.member_uid'])
+            ->from(self::TABLE_ENTRIES, 'e')
+            ->innerJoin('e', self::TABLE, 's', $qb->expr()->eq('e.sprechstunden_id', 's.id'))
+            ->where($qb->expr()->eq('e.mog', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)))
+            ->orderBy('s.sprechstunde_date', 'DESC')
+            ->addOrderBy('e.id', 'DESC')
+            ->executeQuery()
+            ->fetchAllAssociative();
+        return array_map(fn(array $row): array => $this->normalizeEntry($row), $rows);
+    }
+
+    public function listMogFaelle(): array
+    {
+        $qb = $this->db->getQueryBuilder();
+        $rows = $qb->select(...[...array_map(static fn (string $column): string => 'f.' . $column, self::FALL_COLUMNS), 's.sprechstunde_date'])
+            ->from(self::TABLE_FAELLE, 'f')
+            ->leftJoin('f', self::TABLE, 's', $qb->expr()->eq('f.sprechstunden_id', 's.id'))
+            ->where($qb->expr()->eq('f.mog', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)))
             ->orderBy('f.id', 'DESC')
             ->executeQuery()
             ->fetchAllAssociative();
@@ -797,6 +824,7 @@ final class DbSprechstundenStore implements SprechstundenStore
                 $row[$key] = $row[$key]->setTimezone(new DateTimeZone('UTC'))->format(DATE_ATOM);
             }
         }
+        $row['mog'] = (bool)($row['mog'] ?? false);
         return $row;
     }
 
@@ -807,6 +835,7 @@ final class DbSprechstundenStore implements SprechstundenStore
         $row['sprechstunden_id'] = (int)$row['sprechstunden_id'];
         $row['digital'] = (bool)$row['digital'];
         $row['wichtig'] = (bool)$row['wichtig'];
+        $row['mog'] = (bool)($row['mog'] ?? false);
         foreach (['beteiligte', 'tags'] as $key)
         {
             if (isset($row[$key]) && is_string($row[$key]))
@@ -963,7 +992,7 @@ final class DbSprechstundenStore implements SprechstundenStore
         return match ($key)
         {
             'id', 'sprechstunden_id', 'eintrag_id', 'size' => IQueryBuilder::PARAM_INT,
-            'digital', 'wichtig', 'vorbereitung', 'nachbereitung' => IQueryBuilder::PARAM_BOOL,
+            'digital', 'wichtig', 'mog', 'vorbereitung', 'nachbereitung' => IQueryBuilder::PARAM_BOOL,
             'created_at', 'updated_at', 'termin_start', 'termin_ende', 'invited_at' => IQueryBuilder::PARAM_DATETIME_IMMUTABLE,
             default => null,
         };

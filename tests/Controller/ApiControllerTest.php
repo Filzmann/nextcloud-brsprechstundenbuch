@@ -331,5 +331,42 @@ namespace {
         throw new RuntimeException('PDF-Export „wichtig“ darf nur wichtige Einträge enthalten.');
     }
 
+    // MoG-Endpunkte: Markierung setzen/entfernen (200), Liste lesen (200), 422 bei ungültigem mog, 401/403 bei fehlenden Rechten
+    [$controllerM, $serviceM, $storeM] = $stack();
+    $spM = $serviceM->create('synthetic-a', '2026-12-10');
+    $entryM = $serviceM->addEntry('synthetic-a', (int)$spM['id'], ['bereich' => 'tel', 'kurzinhalt' => 'Synthetic MoG-Eintrag']);
+    $fallM = $serviceM->createFall('synthetic-a', (int)$spM['id'], ['thema' => 'Synthetic MoG-Fall']);
+    if ($controllerM(null, ['mog' => true])->setEntryMog((int)$entryM['id'])->getStatus() !== Http::STATUS_UNAUTHORIZED) {
+        throw new RuntimeException('MoG ohne Anmeldung muss 401 liefern.');
+    }
+    if ($controllerM('outsider', ['mog' => true])->setEntryMog((int)$entryM['id'])->getStatus() !== Http::STATUS_FORBIDDEN) {
+        throw new RuntimeException('MoG durch Nicht-Mitglied muss 403 liefern.');
+    }
+    if ($controllerM('synthetic-a', ['mog' => 'ja'])->setEntryMog((int)$entryM['id'])->getStatus() !== Http::STATUS_UNPROCESSABLE_ENTITY) {
+        throw new RuntimeException('Ungültiger mog-Wert muss 422 liefern.');
+    }
+    $markiert = $controllerM('synthetic-a', ['mog' => true])->setEntryMog((int)$entryM['id']);
+    if ($markiert->getStatus() !== Http::STATUS_OK || ($markiert->getData()['eintrag']['mog'] ?? null) !== true) {
+        throw new RuntimeException('MoG-Markierung muss 200 mit mog=true liefern.');
+    }
+    $fallMarkiert = $controllerM('synthetic-a', ['mog' => true])->setFallMog((int)$fallM['id']);
+    if ($fallMarkiert->getStatus() !== Http::STATUS_OK || ($fallMarkiert->getData()['fall']['mog'] ?? null) !== true) {
+        throw new RuntimeException('MoG-Fall-Markierung muss 200 mit mog=true liefern.');
+    }
+    $liste = $controllerM('synthetic-a')->listMog();
+    $listeData = $liste->getData();
+    if ($liste->getStatus() !== Http::STATUS_OK
+        || count($listeData['eintraege'] ?? []) !== 1
+        || count($listeData['faelle'] ?? []) !== 1) {
+        throw new RuntimeException('MoG-Liste muss genau den markierten Eintrag und Fall liefern.');
+    }
+    if ($controllerM('outsider')->listMog()->getStatus() !== Http::STATUS_FORBIDDEN) {
+        throw new RuntimeException('MoG-Liste durch Nicht-Mitglied muss 403 liefern.');
+    }
+    $entmarkiert = $controllerM('synthetic-a', ['mog' => false])->setEntryMog((int)$entryM['id']);
+    if (($entmarkiert->getData()['eintrag']['mog'] ?? null) !== false || count($controllerM('synthetic-a')->listMog()->getData()['eintraege']) !== 0) {
+        throw new RuntimeException('MoG-Entmarkierung muss mog=false liefern und die Liste leeren.');
+    }
+
     echo "ApiControllerTest: OK\n";
 }
