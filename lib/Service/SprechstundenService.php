@@ -6,8 +6,10 @@ namespace OCA\BrSprechstundenbuch\Service;
 
 use DateTimeImmutable;
 use DateTimeZone;
+use DomainException;
 use InvalidArgumentException;
 use OCA\BrSprechstundenbuch\Repository\SprechstundenStore;
+use OCP\IUserManager;
 
 /**
  * Fachlogik der Sprechstunden: Anlegen und Auflisten eigener Sprechstunden,
@@ -20,6 +22,9 @@ final class SprechstundenService
 
     /** Anlässe einer Sprechstunde: regulärer Slot, Nachbereitung der BR-Sitzung oder sonstiger Anlass. */
     public const ANLAESSE = ['regel', 'br_sitzung', 'sonstiges'];
+
+    /** Optionale Eintragsarten; NULL/leer bedeutet regulärer Eintrag. */
+    public const ARTEN = ['dpa_veraengerung'];
 
     private const LIMITS = [
         'absender' => 255,
@@ -34,6 +39,8 @@ final class SprechstundenService
         private BereichsKonfigurationService $bereiche,
         private AnhangLifecycleService $anhaenge,
         private ?TagKonfigurationService $tagKonfig = null,
+        private ?IUserManager $users = null,
+        private ?DpaExtensionGateway $dpaGateway = null,
     )
     {
     }
@@ -344,6 +351,12 @@ final class SprechstundenService
             throw new InvalidArgumentException('Der Bereich ist nicht zulässig.');
         }
         $entry = ['bereich' => $bereich];
+        $art = $data['art'] ?? null;
+        if ($art !== null && $art !== '' && (!is_string($art) || !in_array($art, self::ARTEN, true)))
+        {
+            throw new InvalidArgumentException('Die Eintragsart ist nicht zulässig.');
+        }
+        $entry['art'] = is_string($art) && $art !== '' ? $art : null;
         $beteiligte = self::normalizeStringList($data['beteiligte'] ?? null, 'beteiligte');
         if ($beteiligte === [] && is_string($data['absender'] ?? null) && trim($data['absender']) !== '')
         {
@@ -1023,6 +1036,60 @@ final class SprechstundenService
             $this->assertCanEdit($memberUid, (int)$fall['sprechstunden_id']);
         }
         return $fall;
+    }
+
+    /**
+     * DPA-Verlängerung (Eintragsart dpa_veraengerung): erfasst „bitte um weitere
+     * Absicherung ergänzen" über den öffentlichen V1-Vertrag direkt im offenen
+     * DPA-Fall der Assistenzkraft und legt den Sprechstundeneintrag an. BR-only;
+     * ohne erreichbaren Vertrag (fail-closed null) wird kein Eintrag angelegt.
+     *
+     * @return array<string, mixed> der gespeicherte Eintrag
+     */
+    public function addDpaVerlaengerung(string $memberUid, int $sprechstundenId, string $asUid, string $notiz, ?string $bereich = null): array
+    {
+        if ($this->users === null || $this->dpaGateway === null)
+        {
+            throw new DomainException('Die DPA-Verlängerung ist ohne angebundene DPA-Fallsteuerung nicht verfügbar.');
+        }
+        return $this->store->withSprechstundeLock($sprechstundenId, function () use ($memberUid, $sprechstundenId, $asUid, $notiz, $bereich): array
+        {
+            $this->assertCanEdit($memberUid, $sprechstundenId);
+            $asUid = trim($asUid);
+            $notiz = trim($notiz);
+            if ($asUid === '' || strlen($asUid) > 64)
+            {
+                throw new InvalidArgumentException('Die betroffene Assistenzkraft ist ungültig.');
+            }
+            if ($notiz === '' || strlen($notiz) > self::LIMITS['kurzinhalt'])
+            {
+                throw new InvalidArgumentException('Die Notiz ist ungültig oder zu lang.');
+            }
+            $user = $this->users->get($asUid);
+            if ($user === null || !$user->isEnabled())
+            {
+                throw new InvalidArgumentException('Die betroffene Person muss ein aktives natives Benutzerkonto besitzen.');
+            }
+            $result = $this->dpaGateway->requestExtension($asUid, $notiz);
+            if ($result === null)
+            {
+                throw new InvalidArgumentException('Für diese Person ist kein offener DPA-Fall vorhanden oder die DPA-Fallsteuerung ist nicht verfügbar.');
+            }
+            $entry = $this->validateEntryFields([
+                'bereich' => $bereich ?? ($this->bereiche->activeBereiche()[0] ?? ''),
+                'art' => 'dpa_veraengerung',
+                'beteiligte' => [$asUid],
+                'tags' => [],
+                'kurzinhalt' => $notiz,
+                'aktion' => 'DPA-Verlängerung erfasst (Fall #' . (int)$result['case_id'] . ', gültig ab ' . (string)$result['applies_month'] . ')',
+                'digital' => true,
+                'wichtig' => false,
+                'mog' => false,
+            ]);
+            $entry['kalender_event_uid'] = null;
+            $entry['created_at'] = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+            return $this->store->insertEntry($sprechstundenId, $entry);
+        });
     }
 
     private function assertBrMember(string $memberUid): void

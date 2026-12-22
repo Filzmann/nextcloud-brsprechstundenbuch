@@ -22,6 +22,7 @@ namespace OCP\Migration {
 }
 
 namespace {
+    $source = file_get_contents(__FILE__);
     require_once dirname(__DIR__) . '/bootstrap.php';
 
     use OCA\BrSprechstundenbuch\Migration\Version000001Date202611280001;
@@ -38,6 +39,10 @@ namespace {
             $this->columns[$name] = ['type' => $type, 'options' => $options];
         }
         public function setPrimaryKey(array $columns): void { $this->primaryKey = $columns; }
+        public function changeColumn(string $name, array $options): void {
+            if (!isset($this->columns[$name])) throw new RuntimeException('Spalte fehlt: ' . $name);
+            $this->columns[$name]['options'] = array_merge($this->columns[$name]['options'], $options);
+        }
         public function addUniqueIndex(array $columns, string $name): void { $this->indices[$name] = ['columns' => $columns, 'unique' => true]; }
         public function addIndex(array $columns, string $name): void { $this->indices[$name] = ['columns' => $columns, 'unique' => false]; }
     }
@@ -150,6 +155,35 @@ namespace {
     $migration5->changeSchema(new class implements \OCP\Migration\IOutput {}, static fn() => $schema, []);
     if (count($entries->columns) !== $eintragSpaltenVorher || count($schema->tables) !== 5) throw new RuntimeException('Fünfte Migration ist nicht idempotent.');
 
+    // Sechste Migration: Gremiendaten gehören dem Gremium — Fallakte entkoppelt (sprechstunden_id NULL erlaubt),
+    // JSON-Spalten tags/statusverlauf/eintrag_ids an der Fallakte, ergaenzungen am Eintrag, status/abgeschlossen_am an der Sprechstunde
+    $migration6 = new \OCA\BrSprechstundenbuch\Migration\Version000006Date202612020006();
+    $migration6->changeSchema(new class implements \OCP\Migration\IOutput {}, static fn() => $schema, []);
+    foreach (['status', 'abgeschlossen_am'] as $column) {
+        if (!isset($sp->columns[$column])) throw new RuntimeException('Spalte fehlt in brsprech_sp: ' . $column);
+    }
+    if (($sp->columns['status']['options']['default'] ?? null) !== 'offen') throw new RuntimeException('status default muss offen sein.');
+    if (!isset($entries->columns['ergaenzungen'])) throw new RuntimeException('Spalte ergaenzungen fehlt in brsprech_eintraege.');
+    foreach (['tags', 'statusverlauf', 'eintrag_ids'] as $column) {
+        if (!isset($faelle->columns[$column])) throw new RuntimeException('Spalte fehlt in brsprech_faelle: ' . $column);
+        if (($faelle->columns[$column]['options']['notnull'] ?? true) === true) throw new RuntimeException($column . ' muss NULL erlauben (leere JSON-Liste).');
+    }
+    if (($faelle->columns['sprechstunden_id']['options']['notnull'] ?? true) === true) throw new RuntimeException('sprechstunden_id der Fallakte muss NULL erlauben (Entkopplung vom Gremium).');
+    $spaltenVorher = count($sp->columns);
+    $eintragSpaltenVorher = count($entries->columns);
+    $fallSpaltenVorher = count($faelle->columns);
+    $migration6->changeSchema(new class implements \OCP\Migration\IOutput {}, static fn() => $schema, []);
+    if (count($sp->columns) !== $spaltenVorher || count($entries->columns) !== $eintragSpaltenVorher || count($faelle->columns) !== $fallSpaltenVorher) throw new RuntimeException('Sechste Migration ist nicht idempotent.');
+
+    // Siebte Migration: chronologischer Eintragsverlauf der Fallakte (eintrag_verlauf als JSON-Liste, NULL erlaubt)
+    $migration7 = new \OCA\BrSprechstundenbuch\Migration\Version000007Date202612030007();
+    $migration7->changeSchema(new class implements \OCP\Migration\IOutput {}, static fn() => $schema, []);
+    if (!isset($faelle->columns['eintrag_verlauf'])) throw new RuntimeException('Spalte eintrag_verlauf fehlt in brsprech_faelle.');
+    if (($faelle->columns['eintrag_verlauf']['options']['notnull'] ?? true) === true) throw new RuntimeException('eintrag_verlauf muss NULL erlauben.');
+    $fallSpaltenVorher = count($faelle->columns);
+    $migration7->changeSchema(new class implements \OCP\Migration\IOutput {}, static fn() => $schema, []);
+    if (count($faelle->columns) !== $fallSpaltenVorher) throw new RuntimeException('Siebte Migration ist nicht idempotent.');
+
     // Achte Migration: Termin-Titel (termin_titel) am Eintrag, NULL erlaubt, 255 Zeichen
     $migration8 = new \OCA\BrSprechstundenbuch\Migration\Version000008Date202612060008();
     $migration8->changeSchema(new class implements \OCP\Migration\IOutput {}, static fn() => $schema, []);
@@ -168,6 +202,33 @@ namespace {
     $faelleSpaltenVorher = count($faelle->columns);
     $migration9->changeSchema(new class implements \OCP\Migration\IOutput {}, static fn() => $schema, []);
     if (count($faelle->columns) !== $faelleSpaltenVorher) throw new RuntimeException('Neunte Migration ist nicht idempotent.');
+
+    // Zehnte Migration: MoG-Markierung (mog) an Eintrag und Fall, BOOLEAN NULL erlaubt
+    $migration10 = new \OCA\BrSprechstundenbuch\Migration\Version000010Date202612220010();
+    $migration10->changeSchema(new class implements \OCP\Migration\IOutput {}, static fn() => $schema, []);
+    foreach ([[$entries, 'mog'], [$faelle, 'mog']] as [$tabelle, $spalte]) {
+        if (!isset($tabelle->columns[$spalte])) throw new RuntimeException('Spalte ' . $spalte . ' fehlt.');
+        if (($tabelle->columns[$spalte]['options']['notnull'] ?? false) !== true || ($tabelle->columns[$spalte]['options']['default'] ?? true) !== false) throw new RuntimeException($spalte . ' muss NOT NULL DEFAULT false sein (false = nicht markiert).');
+    }
+    $eintragSpaltenVorher = count($entries->columns);
+    $fallSpaltenVorher = count($faelle->columns);
+    $migration10->changeSchema(new class implements \OCP\Migration\IOutput {}, static fn() => $schema, []);
+    if (count($entries->columns) !== $eintragSpaltenVorher || count($faelle->columns) !== $fallSpaltenVorher) throw new RuntimeException('Zehnte Migration ist nicht idempotent.');
+
+    // Elfte Migration: optionale Eintragsart „art" (z. B. dpa_veraengerung), STRING NULL erlaubt
+    $migration11 = new \OCA\BrSprechstundenbuch\Migration\Version000011Date202612220011();
+    $migration11->changeSchema(new class implements \OCP\Migration\IOutput {}, static fn() => $schema, []);
+    if (!isset($entries->columns['art'])) throw new RuntimeException('Spalte art fehlt in brsprech_eintraege.');
+    if (($entries->columns['art']['options']['notnull'] ?? true) === true) throw new RuntimeException('art muss NULL erlauben (regulärer Eintrag).');
+    $eintragSpaltenVorher = count($entries->columns);
+    $migration11->changeSchema(new class implements \OCP\Migration\IOutput {}, static fn() => $schema, []);
+    if (count($entries->columns) !== $eintragSpaltenVorher) throw new RuntimeException('Elfte Migration ist nicht idempotent.');
+
+    // Alle Migrationen aus lib/Migration müssen im Schema-Test verankert sein (Regression: ungeprüfte/fehlende Migration caused Prod-1054).
+    foreach (glob(dirname(__DIR__, 2) . '/lib/Migration/Version*.php') ?: [] as $migrationFile) {
+        $class = 'Version' . substr(basename($migrationFile, '.php'), 7);
+        if (strpos($source, $class) === false) throw new RuntimeException('Migration nicht im InitialSchemaTest verankert: ' . $class);
+    }
 
     echo "InitialSchemaTest: OK\n";
 }

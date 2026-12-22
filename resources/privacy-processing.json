@@ -11,6 +11,7 @@
       },
       "data_categories": [
         "Sprechstunden-Einträge je Bereich (Post, Telefon, E-Mail, Fax, Kopano, Besuch, TODOs): Absender/Beteiligte, Kurzinhalt, ausgeführte Aktion/Ablage, digital/analog, Wichtig-Markierung",
+        "Optionale Eintragsart je Eintrag (z. B. DPA-Verlängerung): bei einer DPA-Verlängerung werden die UID der betroffenen Assistenzkraft und die Notiz über den öffentlichen V1-Vertrag „dpa-extension“ an die DPA-Fallsteuerung (flz_dpa) übergeben und dort im offenen Fall festgehalten (Geltungsmonat nach Stichtag)",
         "BR-Mitglied-UID als erfassende Person der Sprechstunde",
         "Verknüpfung zu einem Einzelfall",
         "Anlass, Uhrzeiten sowie Vor-/Nachbereitung der Sprechstunde (regulärer Slot montags/freitags 10-13 Uhr, mittwochs 12-15 Uhr; Nachbereitung der BR-Sitzung als eigener Anlass)",
@@ -55,8 +56,26 @@
             "Die angefragte UID muss dem angemeldeten Nextcloud-Konto entsprechen und Mitglied der app-lokal gewählten Gremiengruppe sein.",
             "BR-TOP prüft die Sitzungsberechtigung und begrenzt den Abruf auf die Sprechstunden nach der vorigen bis einschließlich der aktuellen regulären BR-Sitzung."
           ]
-        }
-      ],
+        },
+            {
+              "category": "DPA-Fallsteuerung (flz_dpa) über den öffentlichen V1-Vertrag „dpa-extension“",
+              "allowed_disclosures": [
+                "Bei Eintragsart DPA-Verlängerung: UID der betroffenen Assistenzkraft und Notiz („bitte um weitere Absicherung ergänzen“), erfasst im offenen DPA-Fall der Person mit Geltungsmonat nach konfigurierbarem Stichtag. Nur BR-Mitglieder mit Schreibrecht an der Sprechstunde; fail-closed ohne aktivierte App oder offenen Fall."
+              ],
+              "conditions": [
+                "flz_dpa muss für den abrufenden Nutzer aktiviert sein und den V1-Handshake (Contract::supports) erfüllen; die Erfassung erfolgt serverseitig ausschließlich durch BR-Mitglieder."
+              ]
+            },
+            {
+              "category": "OrgSuite für Navigation und berechtigte Kontovorschau",
+              "allowed_disclosures": [
+                "Nur Sichtbarkeit, Prüfumfang und statische Bezeichnungen sichtbarer Bereiche und Bedienelemente"
+              ],
+              "conditions": [
+                "OrgSuite prüft den Zugriff gemäß orgsuite/suite_access_preview. Die App prüft für das Zielkonto: Mitgliedschaft in der eingestellten Gremiengruppe."
+              ]
+            }
+          ],
       "data_sources": [
         "Manuelle Erfassung durch das BR-Mitglied während der Sprechstunde",
         "Keine Übernahme aus Fremdsystemen"
@@ -107,7 +126,8 @@
       "special_safeguards": [
         "Kein SQL-, Reflection-, Datei-, AppConfig- oder Migrator-Fallback auf Fremddaten",
         "Fachrechte ausschließlich über app-eigene native Gruppenwahl; keine Matrix-Pflicht und kein Fachvollzugriff allein durch Nextcloud-Administration",
-        "Konfigurierbare Bereiche begrenzen die erfassten Daten auf das fachlich Erforderliche"
+        "Konfigurierbare Bereiche begrenzen die erfassten Daten auf das fachlich Erforderliche",
+        "Die Sichtprüfung für orgsuite/suite_access_preview verarbeitet die Zielkennung nur während der Anfrage. Sie gibt keine Fachdaten aus, wechselt keine Sitzung und führt keine Fachaktion aus."
       ],
       "systems": [
         "Nextcloud",

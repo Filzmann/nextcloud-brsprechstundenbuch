@@ -20,6 +20,7 @@ use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\DataDownloadResponse;
 use OCP\AppFramework\Http\JSONResponse;
 use OCP\IRequest;
+use OCP\IUserManager;
 use OCP\IUserSession;
 
 final class ApiController extends Controller
@@ -31,6 +32,7 @@ final class ApiController extends Controller
         private AnhangService $anhaenge,
         private KalenderTerminService $kalenderTermine,
         private SprechstundenPdfService $pdfExport,
+        private IUserManager $userManager,
     )
     {
         parent::__construct(Application::APP_ID, $request);
@@ -762,6 +764,77 @@ final class ApiController extends Controller
         {
             return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_UNPROCESSABLE_ENTITY);
         }
+    }
+
+    /**
+     * DPA-Verlängerung als Sprechstundeneintrag (Eintragsart dpa_veraengerung):
+     * POST /api/sprechstunden/{id}/eintraege/dpa-verlaengerung mit as_uid, notiz
+     * (optional bereich). Erfasst die Verlängerung über den öffentlichen
+     * flz_dpa-V1-Vertrag im offenen Fall der Assistenzkraft; fail-closed 422,
+     * wenn kein offener Fall existiert oder flz_dpa nicht verfügbar ist.
+     */
+    #[NoAdminRequired]
+    public function createDpaVerlaengerung(int $id): JSONResponse
+    {
+        $uid = $this->currentUid();
+        if ($uid === null)
+        {
+            return new JSONResponse(['error' => 'Nicht angemeldet.'], Http::STATUS_UNAUTHORIZED);
+        }
+        $params = $this->request->getParams();
+        try
+        {
+            $entry = $this->sprechstunden->addDpaVerlaengerung(
+                $uid,
+                $id,
+                (string)($params['as_uid'] ?? ''),
+                (string)($params['notiz'] ?? ''),
+                isset($params['bereich']) && is_string($params['bereich']) && $params['bereich'] !== '' ? $params['bereich'] : null,
+            );
+            return new JSONResponse(['eintrag' => $entry], Http::STATUS_CREATED);
+        }
+        catch (SprechstundenAccessDeniedException $e)
+        {
+            return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_FORBIDDEN);
+        }
+        catch (InvalidArgumentException | \DomainException $e)
+        {
+            return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_UNPROCESSABLE_ENTITY);
+        }
+    }
+
+    /**
+     * BR-only Nutzersuche für die Assistenzkraft-Suche der DPA-Verlängerung:
+     * GET /api/users?q=… liefert uid + Anzeigename (max. 20 Treffer).
+     */
+    #[NoAdminRequired]
+    #[NoCSRFRequired]
+    public function userSearch(): JSONResponse
+    {
+        $uid = $this->currentUid();
+        if ($uid === null)
+        {
+            return new JSONResponse(['error' => 'Nicht angemeldet.'], Http::STATUS_UNAUTHORIZED);
+        }
+        try
+        {
+            $this->sprechstunden->assertBrMembership($uid);
+        }
+        catch (SprechstundenAccessDeniedException $e)
+        {
+            return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_FORBIDDEN);
+        }
+        $q = trim((string)$this->request->getParam('q', ''));
+        if ($q === '')
+        {
+            return new JSONResponse(['users' => []]);
+        }
+        $users = [];
+        foreach ($this->userManager->search($q, 20) as $user)
+        {
+            $users[] = ['uid' => $user->getUID(), 'displayName' => $user->getDisplayName()];
+        }
+        return new JSONResponse(['users' => $users]);
     }
 
     private function currentUid(): ?string

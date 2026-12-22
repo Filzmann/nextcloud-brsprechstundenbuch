@@ -43,5 +43,19 @@ namespace OCA\BrSprechstundenbuch\Tests\Support {
             if (isset($this->users[$uid])) return null;
             return $this->users[$uid] = new FakeUser($uid);
         }
+
+        public function search(string $pattern, ?int $limit = null, ?int $offset = null): array
+        {
+            $pattern = strtolower($pattern);
+            $found = [];
+            foreach ($this->users as $uid => $user) {
+                if ($user->deleted) continue;
+                if ($pattern === '' || str_contains(strtolower($uid), $pattern) || str_contains(strtolower($user->displayName), $pattern)) {
+                    $found[] = $user;
+                    if ($limit !== null && count($found) >= $limit) break;
+                }
+            }
+            return $found;
+        }
     }
 }

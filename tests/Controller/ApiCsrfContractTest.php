@@ -47,6 +47,12 @@ namespace {
     if (($routeMap['api#create_entry']['verb'] ?? null) !== 'POST' || str_contains($attributesFor($api, 'createEntry'), 'NoCSRFRequired')) {
         throw new RuntimeException('api#create_entry muss schreibend (POST, CSRF aktiv) sein.');
     }
+    if (($routeMap['api#create_dpa_veraengerung']['verb'] ?? null) !== 'POST' || str_contains($attributesFor($api, 'createDpaVerlaengerung'), 'NoCSRFRequired')) {
+        throw new RuntimeException('api#create_dpa_veraengerung muss schreibend (POST, CSRF aktiv) sein.');
+    }
+    if (($routeMap['api#user_search']['verb'] ?? null) !== 'GET' || !str_contains($attributesFor($api, 'userSearch'), 'NoCSRFRequired')) {
+        throw new RuntimeException('api#user_search muss lesend (GET, NoCSRFRequired) sein.');
+    }
 
     if (($routeMap['api#list_faelle']['verb'] ?? null) !== 'GET' || !str_contains($attributesFor($api, 'listFaelle'), 'NoCSRFRequired')) {
         throw new RuntimeException('api#list_faelle (Sprechstunde) muss lesend sein.');

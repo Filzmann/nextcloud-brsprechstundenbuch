@@ -1,6 +1,7 @@
 OC.L10N.register(
     "brsprechstundenbuch",
     {
+    "Gremiengruppe nicht verfügbar.": "Council group unavailable.",
     "! = als wichtig markiert" : "! = marked as important",
     "(geteilt)" : "(shared)",
     "+ Eintrag erfassen" : "+ Record entry",
@@ -403,5 +404,19 @@ OC.L10N.register(
     "Für das Monatsgespräch markiert." : "Marked for the monthly meeting.",
     "MoG-Markierung entfernt." : "MoM marking removed.",
     "MoG-Liste konnte nicht geladen werden." : "The MoM list could not be loaded.",
+    "DPA-Verlängerung" : "DPA extension",
+    "Assistenzkraft" : "Assistant",
+    "Assistenzkraft suchen …" : "Search assistant …",
+    "Notiz" : "Note",
+    "Bitte um weitere Absicherung ergänzen" : "Please add further safeguarding",
+    "Bitte Assistenzkraft auswählen und eine Notiz eingeben." : "Please select an assistant and enter a note.",
+    "DPA-Verlängerung erfasst." : "DPA extension recorded.",
+    "DPA-Verlängerung konnte nicht erfasst werden." : "DPA extension could not be recorded.",
+    "Die Eintragsart ist nicht zulässig." : "The entry type is not allowed.",
+    "Die DPA-Verlängerung ist ohne angebundene DPA-Fallsteuerung nicht verfügbar." : "The DPA extension is unavailable without the connected DPA case management.",
+    "Die betroffene Assistenzkraft ist ungültig." : "The affected assistant is invalid.",
+    "Die Notiz ist ungültig oder zu lang." : "The note is invalid or too long.",
+    "Die betroffene Person muss ein aktives natives Benutzerkonto besitzen." : "The affected person must have an active native user account.",
+    "Für diese Person ist kein offener DPA-Fall vorhanden oder die DPA-Fallsteuerung ist nicht verfügbar." : "No open DPA case exists for this person or the DPA case management is unavailable."
 }
 );

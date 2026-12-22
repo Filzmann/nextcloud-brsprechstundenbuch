@@ -104,13 +104,24 @@ namespace {
         $store = new InMemorySprechstundenStore();
         $access = new SprechstundenAccessService($gateway, $groups);
         $tagKonfig = new TagKonfigurationService(new FakeAppConfig());
-        $service = new SprechstundenService($access, $store, new BereichsKonfigurationService(new FakeAppConfig(), $store), new AnhangLifecycleService($store, new InMemoryAnhangStorage()), $tagKonfig);
+        $userManager = new \OCA\BrSprechstundenbuch\Tests\Support\FakeUserManager();
+        $userManager->createUser('as-demo', 'synthetic')->displayName = 'As Demo';
+        $dpaGateway = new class extends \OCA\BrSprechstundenbuch\Service\DpaExtensionGateway {
+            public function __construct() {}
+            public function requestExtension(string $employeeUid, string $note): ?array
+            {
+                return $employeeUid === 'as-demo'
+                    ? ['case_id' => 7, 'revision' => 3, 'applies_month' => '2026-12', 'note' => $note]
+                    : null;
+            }
+        };
+        $service = new SprechstundenService($access, $store, new BereichsKonfigurationService(new FakeAppConfig(), $store), new AnhangLifecycleService($store, new InMemoryAnhangStorage()), $tagKonfig, $userManager, $dpaGateway);
         $anhangService = new AnhangService($access, $service, $store, new InMemoryAnhangStorage());
         // Wird von den getesteten Endpunkten nicht verwendet.
         $kalender = (new ReflectionClass(KalenderTerminService::class))->newInstanceWithoutConstructor();
         $pdf = new \OCA\BrSprechstundenbuch\Service\SprechstundenPdfService($access, $store, new BereichsKonfigurationService(new FakeAppConfig(), $store));
-        $controller = static fn (?string $uid, array $params = []): ApiController => new ApiController($requestWith($params), $userWith($uid), $service, $anhangService, $kalender, $pdf);
-        return [$controller, $service, $store, $groups];
+        $controller = static fn (?string $uid, array $params = []): ApiController => new ApiController($requestWith($params), $userWith($uid), $service, $anhangService, $kalender, $pdf, $userManager);
+        return [$controller, $service, $store, $groups, $userManager];
     };
 
     // Abschluss: 401 ohne Anmeldung, 403 für Nicht-Mitglied, 200 für Ersteller, danach 403
@@ -366,6 +377,43 @@ namespace {
     $entmarkiert = $controllerM('synthetic-a', ['mog' => false])->setEntryMog((int)$entryM['id']);
     if (($entmarkiert->getData()['eintrag']['mog'] ?? null) !== false || count($controllerM('synthetic-a')->listMog()->getData()['eintraege']) !== 0) {
         throw new RuntimeException('MoG-Entmarkierung muss mog=false liefern und die Liste leeren.');
+    }
+
+    // DPA-Verlängerung: 401 ohne Anmeldung, 403 für Nicht-Mitglied, 422 bei fehlendem Gateway,
+    // 201 mit art=dpa_veraengerung bei gültiger AS; Nutzersuche nur für BR-Mitglieder.
+    [$controllerD, $serviceD, $storeD] = $stack();
+    $spD = $serviceD->create('synthetic-a', '2026-12-22');
+    $spDId = (int)$spD['id'];
+    if ($controllerD(null, ['as_uid' => 'as-demo', 'notiz' => 'Notiz'])->createDpaVerlaengerung($spDId)->getStatus() !== Http::STATUS_UNAUTHORIZED) {
+        throw new RuntimeException('DPA-Verlängerung ohne Anmeldung muss 401 liefern.');
+    }
+    if ($controllerD('outsider', ['as_uid' => 'as-demo', 'notiz' => 'Notiz'])->createDpaVerlaengerung($spDId)->getStatus() !== Http::STATUS_FORBIDDEN) {
+        throw new RuntimeException('DPA-Verlängerung durch Nicht-Mitglied muss 403 liefern.');
+    }
+    $created = $controllerD('synthetic-a', ['as_uid' => 'as-demo', 'notiz' => 'Synthetische Notiz'])->createDpaVerlaengerung($spDId);
+    if ($created->getStatus() !== Http::STATUS_CREATED || ($created->getData()['eintrag']['art'] ?? null) !== 'dpa_veraengerung') {
+        throw new RuntimeException('Gültige DPA-Verlängerung muss 201 mit art=dpa_veraengerung liefern.');
+    }
+    if ($controllerD('synthetic-a', ['as_uid' => 'gibts-nicht', 'notiz' => 'Notiz'])->createDpaVerlaengerung($spDId)->getStatus() !== Http::STATUS_UNPROCESSABLE_ENTITY) {
+        throw new RuntimeException('Unbekannte AS muss 422 liefern.');
+    }
+    if ($controllerD('synthetic-a', ['as_uid' => 'as-demo', 'notiz' => '  '])->createDpaVerlaengerung($spDId)->getStatus() !== Http::STATUS_UNPROCESSABLE_ENTITY) {
+        throw new RuntimeException('Leere Notiz muss 422 liefern.');
+    }
+    // Nutzersuche: 401/403/200 mit uid+displayName.
+    if ($controllerD(null, ['q' => 'as'])->userSearch()->getStatus() !== Http::STATUS_UNAUTHORIZED) {
+        throw new RuntimeException('Nutzersuche ohne Anmeldung muss 401 liefern.');
+    }
+    if ($controllerD('outsider', ['q' => 'as'])->userSearch()->getStatus() !== Http::STATUS_FORBIDDEN) {
+        throw new RuntimeException('Nutzersuche durch Nicht-Mitglied muss 403 liefern.');
+    }
+    $search = $controllerD('synthetic-a', ['q' => 'demo'])->userSearch();
+    $users = $search->getData()['users'] ?? [];
+    if ($search->getStatus() !== Http::STATUS_OK || count($users) !== 1 || ($users[0]['uid'] ?? null) !== 'as-demo' || ($users[0]['displayName'] ?? null) !== 'As Demo') {
+        throw new RuntimeException('Nutzersuche muss uid und Anzeigename des Treffers liefern.');
+    }
+    if (($controllerD('synthetic-a', ['q' => ''])->userSearch()->getData()['users'] ?? null) !== []) {
+        throw new RuntimeException('Leere Suche muss eine leere Liste liefern.');
     }
 
     echo "ApiControllerTest: OK\n";

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace OCA\BrSprechstundenbuch\AppInfo;
 
+use OCA\BrSprechstundenbuch\Listener\SuiteViewListener;
+use OCA\OrgSuite\PublicApi\V1\RegisterSuiteViewProvidersEvent;
 use OCA\BrSprechstundenbuch\Capability\TagPoolCapability;
 use OCA\BrSprechstundenbuch\Listener\DemoContentStateChangedListener;
 use OCA\BrSprechstundenbuch\Listener\StandaloneNavigationListener;
@@ -36,6 +38,7 @@ final class Application extends App implements IBootstrap
 
     public function register(IRegistrationContext $context): void
     {
+        $context->registerEventListener(RegisterSuiteViewProvidersEvent::class, SuiteViewListener::class);
         $context->registerCapability(\OCA\BrSprechstundenbuch\Capability\ProductFamilyCapability::class);
         $context->registerCapability(TagPoolCapability::class);
         $context->registerServiceAlias(SprechstundenStore::class, DbSprechstundenStore::class);

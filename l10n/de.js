@@ -1,6 +1,7 @@
 OC.L10N.register(
     "brsprechstundenbuch",
     {
+  "Gremiengruppe nicht verfügbar.": "Gremiengruppe nicht verfügbar.",
   "! = als wichtig markiert": "! = als wichtig markiert",
   "(geteilt)": "(geteilt)",
   "+ Eintrag erfassen": "+ Eintrag erfassen",
@@ -403,5 +404,19 @@ OC.L10N.register(
     "Für das Monatsgespräch markiert." : "Für das Monatsgespräch markiert.",
     "MoG-Markierung entfernt." : "MoG-Markierung entfernt.",
     "MoG-Liste konnte nicht geladen werden." : "MoG-Liste konnte nicht geladen werden.",
+    "DPA-Verlängerung" : "DPA-Verlängerung",
+    "Assistenzkraft" : "Assistenzkraft",
+    "Assistenzkraft suchen …" : "Assistenzkraft suchen …",
+    "Notiz" : "Notiz",
+    "Bitte um weitere Absicherung ergänzen" : "Bitte um weitere Absicherung ergänzen",
+    "Bitte Assistenzkraft auswählen und eine Notiz eingeben." : "Bitte Assistenzkraft auswählen und eine Notiz eingeben.",
+    "DPA-Verlängerung erfasst." : "DPA-Verlängerung erfasst.",
+    "DPA-Verlängerung konnte nicht erfasst werden." : "DPA-Verlängerung konnte nicht erfasst werden.",
+    "Die Eintragsart ist nicht zulässig." : "Die Eintragsart ist nicht zulässig.",
+    "Die DPA-Verlängerung ist ohne angebundene DPA-Fallsteuerung nicht verfügbar." : "Die DPA-Verlängerung ist ohne angebundene DPA-Fallsteuerung nicht verfügbar.",
+    "Die betroffene Assistenzkraft ist ungültig." : "Die betroffene Assistenzkraft ist ungültig.",
+    "Die Notiz ist ungültig oder zu lang." : "Die Notiz ist ungültig oder zu lang.",
+    "Die betroffene Person muss ein aktives natives Benutzerkonto besitzen." : "Die betroffene Person muss ein aktives natives Benutzerkonto besitzen.",
+    "Für diese Person ist kein offener DPA-Fall vorhanden oder die DPA-Fallsteuerung ist nicht verfügbar." : "Für diese Person ist kein offener DPA-Fall vorhanden oder die DPA-Fallsteuerung ist nicht verfügbar."
 }
 );

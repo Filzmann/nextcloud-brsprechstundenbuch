@@ -43,6 +43,52 @@ namespace {
         return new SprechstundenService($access, $store, new BereichsKonfigurationService(new FakeAppConfig(), new InMemorySprechstundenStore()), new \OCA\BrSprechstundenbuch\Service\AnhangLifecycleService($store, new \OCA\BrSprechstundenbuch\Tests\Support\InMemoryAnhangStorage()), $tagKonfig);
     };
 
+    $previewGroups = new class implements IGroupManager
+    {
+        public function isInGroup($uid, $gid): bool
+        {
+            return $gid === 'br-mitglieder' && in_array($uid, ['member', 'admin-member'], true);
+        }
+        public function isAdmin(string $uid): bool
+        {
+            return $uid === 'admin-member';
+        }
+    };
+    $preview = new \OCA\BrSprechstundenbuch\Service\SuiteViewProvider(
+        new SprechstundenAccessService($gatewayWith($validSnapshot), $previewGroups),
+        $previewGroups,
+        new \OCA\BrSprechstundenbuch\Tests\Support\FakeL10N(),
+    );
+    $member = new \OCA\BrSprechstundenbuch\Tests\Support\FakeUser('member');
+    $admin = new \OCA\BrSprechstundenbuch\Tests\Support\FakeUser('admin-member');
+    $outsider = new \OCA\BrSprechstundenbuch\Tests\Support\FakeUser('outsider');
+    $view = $preview->view($member, true);
+    if (array_column($view['sections'], 'label') !== ['Sprechstunden', 'Einzelfälle', 'Monatsgespräch']
+        || $view['complete'] || !$view['visible'] || $preview->view($member, false)['sections'] !== []
+        || $preview->view($outsider, true)['visible'] || $preview->view($outsider, true)['sections'] !== []
+        || $preview->view($admin, true)['sections'][3]['label'] !== 'Einstellungen')
+    {
+        throw new RuntimeException('OrgSuite muss Mitgliedschaft und Administration für das Zielkonto unterscheiden.');
+    }
+
+    $unknown = new \OCA\BrSprechstundenbuch\Service\SuiteViewProvider(
+        new SprechstundenAccessService($gatewayWith(null), $previewGroups),
+        $previewGroups,
+        new \OCA\BrSprechstundenbuch\Tests\Support\FakeL10N(),
+    );
+    try
+    {
+        $unknown->view($member, true);
+        throw new RuntimeException('Ohne Gremiengruppe darf die Vorschau keine Zugriffsentscheidung melden.');
+    }
+    catch (DomainException $error)
+    {
+        if ($error->getMessage() !== 'Gremiengruppe nicht verfügbar.')
+        {
+            throw $error;
+        }
+    }
+
     // Positiv: BR-Mitglied legt eine Sprechstunde an, sie ist persistiert und listbar
     $store = new InMemorySprechstundenStore();
     $service = $serviceWith($validSnapshot, [['alice', 'br-mitglieder']], $store);

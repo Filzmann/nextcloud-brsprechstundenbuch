@@ -376,7 +376,8 @@ if (brsprechRoot) {
       // Aktionen-Spalte der Lese-Zeile: nur der Stift (Bearbeiten). Korrektur = Bearbeiten (kein
       // eigener Button/Overlay mehr); Fallaufnahme hängt am „→ Fallaufnahme“-Button vorn beim Inhalt
       const mogBadge = e.mog ? ` <span class="brsprech-badge brsprech-badge-mog">${esc(l10n.t('MoG'))}</span>` : ''
-      return `<tr data-entry-id="${esc(e.id)}" class="brsprech-zeile"><td data-label="${esc(l10n.t('Bereich'))}">${esc(bereichLabel(e.bereich))}</td><td data-label="${esc(l10n.t('Beteiligte'))}">${bet || esc(e.absender || '')}</td><td data-label="${esc(l10n.t('Inhalt'))}">${esc(e.kurzinhalt || '')}${e.wichtig ? ` <span class="brsprech-badge brsprech-badge-wichtig">${esc(l10n.t('Wichtig'))}</span>` : ''}${mogBadge}${ergHtml}</td><td data-label="${esc(l10n.t('Tags'))}" class="brsprech-tags-zelle">${tags}</td><td data-label="${esc(l10n.t('Aktion'))}">${esc(e.aktion || '')}</td><td data-label="${esc(l10n.t('Termin'))}">${terminAnzeige}</td><td data-label="${esc(l10n.t('Anhänge'))}"><span class="brsprech-anhang-zelle">${anhangLinksHtml(e)}</span></td><td>${mogBtn}${pen}</td></tr>`
+      const artBadge = e.art === 'dpa_veraengerung' ? ` <span class="brsprech-badge brsprech-badge-dpa">${esc(l10n.t('DPA-Verlängerung'))}</span>` : ''
+      return `<tr data-entry-id="${esc(e.id)}" class="brsprech-zeile"><td data-label="${esc(l10n.t('Bereich'))}">${esc(bereichLabel(e.bereich))}</td><td data-label="${esc(l10n.t('Beteiligte'))}">${bet || esc(e.absender || '')}</td><td data-label="${esc(l10n.t('Inhalt'))}">${esc(e.kurzinhalt || '')}${e.wichtig ? ` <span class="brsprech-badge brsprech-badge-wichtig">${esc(l10n.t('Wichtig'))}</span>` : ''}${mogBadge}${artBadge}${ergHtml}</td><td data-label="${esc(l10n.t('Tags'))}" class="brsprech-tags-zelle">${tags}</td><td data-label="${esc(l10n.t('Aktion'))}">${esc(e.aktion || '')}</td><td data-label="${esc(l10n.t('Termin'))}">${terminAnzeige}</td><td data-label="${esc(l10n.t('Anhänge'))}"><span class="brsprech-anhang-zelle">${anhangLinksHtml(e)}</span></td><td>${mogBtn}${pen}</td></tr>`
     }).join('')
   }
   // Zeilen-Buttons idempotent binden (dataset-Flag); Buttons in einer offenen Edit-Zeile bleiben der Edit-Zeile vorbehalten
@@ -518,7 +519,16 @@ if (brsprechRoot) {
       <datalist id="brsprech-aktion-datalist-inline">${AKTION_VORSCHLAEGE.map(a => `<option value="${esc(l10n.t(a))}"></option>`).join('')}</datalist>
       <p id="brsprech-eintraege-leer"${sichtbare.length === 0 ? '' : ' hidden'}>${esc(leerHinweis())}</p>
       <div class="table-scroll flz-table-wrap"><table class="brsprech-eintraege-table flz-table">${thead}<tbody>${rows}</tbody></table></div>
-      ${canEdit ? `<p class="brsprech-toolbar brsprech-toolbar-unten"><button type="button" class="brsprech-ereignis-plus primary">+ ${esc(l10n.t('Ereignis'))}</button></p>` : ''}
+      ${canEdit ? `<p class="brsprech-toolbar brsprech-toolbar-unten"><button type="button" class="brsprech-ereignis-plus primary">+ ${esc(l10n.t('Ereignis'))}</button>${abgeschlossen ? '' : ` <button type="button" class="brsprech-dpa-toggle">${esc(l10n.t('DPA-Verlängerung'))}</button>`}</p>` : ''}
+      ${canEdit && !abgeschlossen ? `<div class="brsprech-dpa-form" hidden>
+        <p><label for="brsprech-dpa-as">${esc(l10n.t('Assistenzkraft'))}</label>
+        <input type="text" id="brsprech-dpa-as" class="brsprech-dpa-as" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="brsprech-dpa-as-suggest" placeholder="${esc(l10n.t('Assistenzkraft suchen …'))}" aria-label="${esc(l10n.t('Assistenzkraft suchen …'))}">
+        <ul class="brsprech-dpa-suggest" id="brsprech-dpa-as-suggest" role="listbox" hidden></ul>
+        <input type="hidden" class="brsprech-dpa-as-uid"></p>
+        <p><label for="brsprech-dpa-notiz">${esc(l10n.t('Notiz'))}</label>
+        <textarea id="brsprech-dpa-notiz" class="brsprech-dpa-notiz" rows="3" maxlength="2000"></textarea></p>
+        <p><button type="button" class="brsprech-dpa-send primary">${esc(l10n.t('Bitte um weitere Absicherung ergänzen'))}</button></p>
+      </div>` : ''}
       ${isErsteller ? `<p><button type="button" class="brsprech-loeschen">${esc(l10n.t('Sprechstunde löschen'))}</button></p>` : ''}
     `
     detailHost.hidden = false
@@ -1688,6 +1698,66 @@ if (brsprechRoot) {
     detailHost.querySelectorAll('.brsprech-ereignis-plus').forEach(button => {
       button.addEventListener('click', () => starteNeueZeile())
     })
+    // DPA-Verlängerung: eigener Eintrag (Art dpa_veraengerung) über den flz_dpa-V1-Vertrag
+    const dpaToggle = detailHost.querySelector('.brsprech-dpa-toggle')
+    const dpaForm = detailHost.querySelector('.brsprech-dpa-form')
+    if (dpaToggle && dpaForm) {
+      dpaToggle.addEventListener('click', () => { dpaForm.hidden = !dpaForm.hidden })
+      const asInput = dpaForm.querySelector('.brsprech-dpa-as')
+      const asUid = dpaForm.querySelector('.brsprech-dpa-as-uid')
+      const suggest = dpaForm.querySelector('.brsprech-dpa-suggest')
+      let dpaUsers = []
+      const renderSuggest = q => {
+        const matches = dpaUsers.filter(u => !q || u.uid.toLowerCase().includes(q) || u.displayName.toLowerCase().includes(q)).slice(0, 10)
+        suggest.innerHTML = ''
+        for (const u of matches) {
+          const li = document.createElement('li')
+          li.setAttribute('role', 'option')
+          li.textContent = `${u.displayName} (${u.uid})`
+          li.addEventListener('click', () => {
+            asInput.value = `${u.displayName} (${u.uid})`
+            asUid.value = u.uid
+            suggest.hidden = true
+            asInput.setAttribute('aria-expanded', 'false')
+          })
+          suggest.appendChild(li)
+        }
+        suggest.hidden = matches.length === 0
+        asInput.setAttribute('aria-expanded', matches.length ? 'true' : 'false')
+      }
+      let dpaSearchTimer = null
+      if (asInput) asInput.addEventListener('input', () => {
+        asUid.value = ''
+        if (dpaSearchTimer) window.clearTimeout(dpaSearchTimer)
+        const q = asInput.value.trim().toLowerCase()
+        if (q.length < 2) { suggest.hidden = true; dpaUsers = []; return }
+        dpaSearchTimer = window.setTimeout(async () => {
+          const res = await getJson(`/apps/brsprechstundenbuch/api/users?q=${encodeURIComponent(asInput.value.trim())}`)
+          if (!res.ok) { suggest.hidden = true; return }
+          dpaUsers = Array.isArray(res.body.users) ? res.body.users : []
+          renderSuggest(q)
+        }, 250)
+      })
+      const sendBtn = dpaForm.querySelector('.brsprech-dpa-send')
+      const notiz = dpaForm.querySelector('.brsprech-dpa-notiz')
+      if (sendBtn) sendBtn.addEventListener('click', async () => {
+        if (!asUid.value || !notiz.value.trim()) {
+          brsprechSetStatus(l10n.t('Bitte Assistenzkraft auswählen und eine Notiz eingeben.'))
+          return
+        }
+        const result = await postJson(`/apps/brsprechstundenbuch/api/sprechstunden/${spId}/eintraege/dpa-verlaengerung`, {
+          as_uid: asUid.value,
+          notiz: notiz.value.trim(),
+          bereich: (aktiveBereiche[0] || ''),
+        })
+        if (!result.ok) {
+          brsprechSetStatus(result.body.error || l10n.t('DPA-Verlängerung konnte nicht erfasst werden.'))
+          return
+        }
+        brsprechSetStatus(l10n.t('DPA-Verlängerung erfasst.'))
+        if (detailSp) await openDetail(detailSp.id)
+      })
+    }
     // Zeilen-Buttons (Bearbeiten/Kalender/Anhang/Korrektur/Fallaufnahme/Tag-Overlay) idempotent binden
     bindeNeueZeilen()
     // PDF-Export der Ereignisse dieser Sprechstunde (alle / nur wichtige) als Download

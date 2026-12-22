@@ -138,6 +138,7 @@ final class InMemorySprechstundenStore implements SprechstundenStore {
         $entry['sprechstunden_id'] = $sprechstundenId;
         $entry['ergaenzungen'] = $entry['ergaenzungen'] ?? [];
         $entry['mog'] = (bool)($entry['mog'] ?? false);
+        $entry['art'] = is_string($entry['art'] ?? null) && $entry['art'] !== '' ? $entry['art'] : null;
         $this->entries[$sprechstundenId][] = $entry;
         return $entry;
     }

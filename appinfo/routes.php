@@ -6,6 +6,8 @@ return ['routes'=>[
  ['name'=>'api#delete','url'=>'/api/sprechstunden/{id}','verb'=>'DELETE','requirements'=>['id'=>'\\d+']],
  ['name'=>'api#list_entries','url'=>'/api/sprechstunden/{id}/eintraege','verb'=>'GET','requirements'=>['id'=>'\\d+']],
  ['name'=>'api#create_entry','url'=>'/api/sprechstunden/{id}/eintraege','verb'=>'POST','requirements'=>['id'=>'\\d+']],
+ ['name'=>'api#create_dpa_veraengerung','url'=>'/api/sprechstunden/{id}/eintraege/dpa-verlaengerung','verb'=>'POST','requirements'=>['id'=>'\\d+']],
+ ['name'=>'api#user_search','url'=>'/api/users','verb'=>'GET'],
  ['name'=>'api#list_faelle','url'=>'/api/sprechstunden/{id}/faelle','verb'=>'GET','requirements'=>['id'=>'\\d+']],
  ['name'=>'api#create_fall','url'=>'/api/sprechstunden/{id}/faelle','verb'=>'POST','requirements'=>['id'=>'\\d+']],
  ['name'=>'api#list_all_faelle','url'=>'/api/faelle','verb'=>'GET'],

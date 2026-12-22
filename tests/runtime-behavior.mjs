@@ -133,6 +133,18 @@ function run(locale, withTranslations, opts = {}) {
     detailHost.qsa['.brsprech-anhang-btn'] = [detailEls.anhang]
     detailHost.qsa['.brsprech-abschluss-btn'] = [detailEls.abschluss]
     detailHost.qsa['.brsprech-loeschen'] = [detailEls.loeschen]
+    // DPA-Verlängerung: Toggle + Formular (AS-Suche, Notiz, Absicherungs-Button)
+    detailEls.dpaToggle = makeEl('dpa-toggle')
+    detailEls.dpaForm = makeEl('dpa-form')
+    detailEls.dpaForm.hidden = true
+    detailEls.dpaForm.children['.brsprech-dpa-as'] = makeEl('dpa-as')
+    detailEls.dpaForm.children['.brsprech-dpa-as-uid'] = makeEl('dpa-as-uid')
+    detailEls.dpaForm.children['.brsprech-dpa-suggest'] = makeEl('dpa-suggest')
+    detailEls.dpaForm.children['.brsprech-dpa-suggest'].hidden = true
+    detailEls.dpaForm.children['.brsprech-dpa-notiz'] = makeEl('dpa-notiz')
+    detailEls.dpaForm.children['.brsprech-dpa-send'] = makeEl('dpa-send')
+    detailHost.children['.brsprech-dpa-toggle'] = detailEls.dpaToggle
+    detailHost.children['.brsprech-dpa-form'] = detailEls.dpaForm
     // Tag-Overlay-Button der Eintragszeile, Sortier-Buttons und Filterfelder im Tablehead
     detailEls.tagOverlay = (() => { const b = makeEl('tag-overlay-9'); b.setAttribute('data-entry-id', '9'); return b })()
     detailHost.qsa['.brsprech-tag-overlay-btn'] = [detailEls.tagOverlay]
@@ -469,6 +481,8 @@ function run(locale, withTranslations, opts = {}) {
             if (method === 'GET' && url.includes('/api/sprechstunden/7/eintraege')) return ok({ eintraege: opts.eintraege7 ? JSON.parse(JSON.stringify(opts.eintraege7)) : [JSON.parse(JSON.stringify(ENTRY9))] })
             if (method === 'GET' && url.includes('/api/suche')) return ok({ treffer: [{ sprechstunde: { id: 7, sprechstunde_date: '2026-12-01', member_uid: 'admin', anlass: 'regel', start_time: '10:00', end_time: '13:00', bearbeiter: [] }, eintraege: [{ ...JSON.parse(JSON.stringify(ENTRY9)), kurzinhalt: 'Urlaubsantrag eingegangen' }] }] })
             if (method === 'GET' && url.includes('/api/sprechstunden/8/eintraege')) return ok({ eintraege: [] })
+            if (method === 'GET' && url.includes('/api/users')) return ok({ users: [{ uid: 'as-demo', displayName: 'As Demo' }] })
+            if (method === 'POST' && url.includes('/eintraege/dpa-verlaengerung')) return ok({ eintrag: { id: 21, art: 'dpa_veraengerung', kurzinhalt: 'Synthetische Notiz' } })
             if (method === 'GET' && url.includes('/api/sprechstunden/9/eintraege')) return ok({ eintraege: [JSON.parse(JSON.stringify(ENTRY9))] })
             if (method === 'GET' && url.endsWith('/api/kalender')) return ok({ kalender: [{ uri: 'personal', display_name: 'Persönlich', shared: false, color: '#0082c9' }, { uri: 'team', display_name: 'Teamkalender', shared: true, color: '#ff8800' }] })
             if (method === 'GET' && /\/api\/faelle\/3\/eintraege/.test(url)) return ok({ eintraege: [JSON.parse(JSON.stringify(ENTRY9))] })
@@ -1899,6 +1913,41 @@ function dialogsHostSecPens(r) {
     for (const label of ['Bereich', 'Beteiligte', 'Inhalt', 'Tags', 'Aktion', 'Termin', 'Anhänge', 'Aktionen']) {
         assert.ok(editLabels.includes(label), `Edit-Zeile trägt data-label "${label}" für die mobile Kartenansicht: ${editLabels.join(', ')}`)
     }
+}
+
+// DPA-Verlängerung: Toggle klappt das Formular auf, Art-Badge in der Zeile, POST an den V1-Vertrag
+{
+    const r = run('de-DE', false, { oeffnenId: 7, eintraege7: [{ ...JSON.parse(JSON.stringify(ENTRY9)), id: 21, art: 'dpa_veraengerung', kurzinhalt: 'Synthetische Notiz' }] })
+    await tick()
+    assert.ok(r.detailHost.innerHTML.includes('brsprech-dpa-toggle'), 'Toolbar enthält DPA-Verlängerung-Toggle (offen + can_edit)')
+    assert.ok(r.detailHost.innerHTML.includes('Bitte um weitere Absicherung ergänzen'), 'Formular enthält Absicherungs-Button')
+    assert.ok(r.detailHost.innerHTML.includes('brsprech-dpa-as') && r.detailHost.innerHTML.includes('brsprech-dpa-notiz'), 'Formular enthält AS-Suche und Notizfeld')
+    const rowStart = r.detailHost.innerHTML.indexOf('<tr data-entry-id="21"')
+    assert.ok(rowStart >= 0, 'Eintrag mit art wird gerendert')
+    const rowHtml = r.detailHost.innerHTML.slice(rowStart, r.detailHost.innerHTML.indexOf('</tr>', rowStart))
+    assert.ok(rowHtml.includes('brsprech-badge-dpa'), 'Eintrag mit art=dpa_veraengerung trägt das DPA-Badge')
+    // Toggle klappt das Formular auf, Senden schickt as_uid+notiz an den Vertrag
+    const form = r.detailHost.children['.brsprech-dpa-form']
+    r.detailHost.children['.brsprech-dpa-toggle'].click()
+    assert.equal(form.hidden, false, 'Toggle klappt das DPA-Formular auf')
+    form.children['.brsprech-dpa-as-uid'].value = 'as-demo'
+    form.children['.brsprech-dpa-notiz'].value = 'Synthetische Notiz'
+    const before = r.fetches.length
+    form.children['.brsprech-dpa-send'].click()
+    await tick()
+    const post = r.fetches.slice(before).find(f => f.init && f.init.method === 'POST' && f.url.includes('/eintraege/dpa-verlaengerung'))
+    assert.ok(post, 'Senden POSTet an /eintraege/dpa-verlaengerung')
+    const body = JSON.parse(post.init.body)
+    assert.equal(body.as_uid, 'as-demo')
+    assert.equal(body.notiz, 'Synthetische Notiz')
+    // Leerer Versand wird abgewiesen (kein POST)
+    const r2 = run('de-DE', false, { oeffnenId: 7 })
+    await tick()
+    const form2 = r2.detailHost.children['.brsprech-dpa-form']
+    const before2 = r2.fetches.length
+    form2.children['.brsprech-dpa-send'].click()
+    await tick()
+    assert.ok(!r2.fetches.slice(before2).some(f => f.init && f.init.method === 'POST' && f.url.includes('dpa-verlaengerung')), 'Ohne AS/Notiz wird kein POST abgesetzt')
 }
 
 console.log('runtime-behavior: OK')

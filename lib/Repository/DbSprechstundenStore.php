@@ -188,7 +188,7 @@ final class DbSprechstundenStore implements SprechstundenStore
 
     private const TABLE_ENTRIES = 'brsprech_eintraege';
 
-    private const ENTRY_COLUMNS = ['id', 'sprechstunden_id', 'bereich', 'absender', 'beteiligte', 'tags', 'kurzinhalt', 'aktion', 'digital', 'wichtig', 'mog', 'termin_start', 'termin_ende', 'termin_titel', 'kalender_event_uid', 'ergaenzungen', 'created_at'];
+    private const ENTRY_COLUMNS = ['id', 'sprechstunden_id', 'bereich', 'art', 'absender', 'beteiligte', 'tags', 'kurzinhalt', 'aktion', 'digital', 'wichtig', 'mog', 'termin_start', 'termin_ende', 'termin_titel', 'kalender_event_uid', 'ergaenzungen', 'created_at'];
 
     public function insertEntry(int $sprechstundenId, array $entry): array
     {
@@ -836,6 +836,7 @@ final class DbSprechstundenStore implements SprechstundenStore
         $row['digital'] = (bool)$row['digital'];
         $row['wichtig'] = (bool)$row['wichtig'];
         $row['mog'] = (bool)($row['mog'] ?? false);
+        $row['art'] = is_string($row['art'] ?? null) && $row['art'] !== '' ? $row['art'] : null;
         foreach (['beteiligte', 'tags'] as $key)
         {
             if (isset($row[$key]) && is_string($row[$key]))

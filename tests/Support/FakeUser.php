@@ -34,5 +34,7 @@ namespace OCA\BrSprechstundenbuch\Tests\Support {
         public function setPassword(string $password): bool { return true; }
         public function setDisplayName(string $displayName): void { $this->displayName = $displayName; }
         public function delete(): bool { $this->deleted = true; return true; }
+        public function isEnabled(): bool { return !$this->deleted; }
+        public function getDisplayName(): string { return $this->displayName !== '' ? $this->displayName : $this->uid; }
     }
 }
