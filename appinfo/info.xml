@@ -27,7 +27,7 @@ Server-side permissions (app-locally selected council group), council data reten
 Available in the official Nextcloud App Store.
 
 All data stays on your own Nextcloud server (self-hosted / on-prem): no US cloud, no third-country transfer, no DPA with US providers required. Open source under the AGPL — the source code and data sovereignty stay with you.</description>
-    <version>0.2.1</version>
+    <version>0.2.3</version>
     <licence>agpl</licence>
     <author>Filzmann Software</author>
     <namespace>BrSprechstundenbuch</namespace>
@@ -35,6 +35,7 @@ All data stays on your own Nextcloud server (self-hosted / on-prem): no US cloud
     <website>https://github.com/Filzmann/flz-full-suite</website>
     <bugs>https://github.com/Filzmann/nextcloud-brsprechstundenbuch/issues</bugs>
     <repository type="git">https://github.com/Filzmann/nextcloud-brsprechstundenbuch</repository>
+    <screenshot>https://raw.githubusercontent.com/Filzmann/nextcloud-brsprechstundenbuch/main/img/screenshots/brsprechstundenbuch-titelbild.png</screenshot>
     <dependencies>
         <php min-version="8.3"/>
         <nextcloud min-version="33" max-version="35"/>
