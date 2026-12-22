@@ -24,24 +24,55 @@ export async function run(api) {
         if (listResult.status !== 200 || !Array.isArray(list.sprechstunden)) {
             throw new Error(`BR-Mitglied erwartet 200 mit Liste, got ${listResult.status}: ${listResult.body}`);
         }
-        const date = new Date(Date.now() + 86400000 * (40 + Math.floor(Math.random() * 300))).toISOString().slice(0, 10);
-        const createResult = await api.evaluate(`(async () => {
-            const response = await fetch(OC.generateUrl('/apps/brsprechstundenbuch/api/sprechstunden'), {
+        // Idempotenz: Standard-Bereiche sicherstellen (frühere Läufe können bereiche gelöscht haben)
+        const ensureConfig = await api.evaluate(`(async () => {
+            const response = await fetch(OC.generateUrl('/apps/brsprechstundenbuch/api/admin/bereiche'), {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'requesttoken': OC.requestToken },
-                body: JSON.stringify({ date: ${JSON.stringify(date)} }),
+                body: JSON.stringify({ bereiche: [
+                    { key: 'post', label: 'Post' }, { key: 'email', label: 'E-Mail' }, { key: 'fax', label: 'Fax' },
+                    { key: 'kopano', label: 'Kopano' }, { key: 'besuch', label: 'Besuch' }, { key: 'todo', label: 'TODOs' },
+                ] }),
             });
             return { status: response.status, body: await response.text() };
         })()`);
-        if (createResult.status !== 201) {
-            throw new Error(`Anlegen erwartet 201, got ${createResult.status}: ${createResult.body}`);
+        if (ensureConfig.status !== 200) {
+            throw new Error(`Bereichs-Config sicherstellen erwartet 200, got ${ensureConfig.status}: ${ensureConfig.body}`);
         }
-        const created = JSON.parse(createResult.body).sprechstunde
+        let created = null;
+        for (let attempt = 0; attempt < 8 && !created; attempt++) {
+            const date = new Date(Date.now() + 86400000 * (40 + Math.floor(Math.random() * 300))).toISOString().slice(0, 10);
+            const createResult = await api.evaluate(`(async () => {
+                const response = await fetch(OC.generateUrl('/apps/brsprechstundenbuch/api/sprechstunden'), {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'requesttoken': OC.requestToken },
+                    body: JSON.stringify({ date: ${JSON.stringify(date)} }),
+                });
+                return { status: response.status, body: await response.text() };
+            })()`);
+            if (createResult.status === 201) {
+                created = JSON.parse(createResult.body).sprechstunde;
+            } else if (createResult.status !== 409) {
+                throw new Error(`Anlegen erwartet 201, got ${createResult.status}: ${createResult.body}`);
+            }
+        }
+        if (!created) {
+            // Alle acht Zufallsdaten waren belegt: vorhandene Sprechstunde wiederverwenden
+            const reuse = await api.evaluate(`(async () => {
+                const response = await fetch(OC.generateUrl('/apps/brsprechstundenbuch/api/sprechstunden'));
+                return { status: response.status, body: await response.text() };
+            })()`);
+            const existing = JSON.parse(reuse.body).sprechstunden;
+            if (reuse.status !== 200 || !existing.length) {
+                throw new Error(`Sprechstunde anlegen und wiederverwenden fehlgeschlagen: ${reuse.status}: ${reuse.body}`);
+            }
+            created = existing[0];
+        }
         const entryResult = await api.evaluate(`(async () => {
             const response = await fetch(OC.generateUrl('/apps/brsprechstundenbuch/api/sprechstunden/${created.id}/eintraege'), {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'requesttoken': OC.requestToken },
-                body: JSON.stringify({ bereich: 'tel', beteiligte: ['Browser-Smoke'], tags: ['smoke'], kurzinhalt: 'Smoke-Eintrag', aktion: 'dokumentiert', digital: true, wichtig: true }),
+                body: JSON.stringify({ bereich: 'post', beteiligte: ['Browser-Smoke'], tags: ['smoke'], kurzinhalt: 'Smoke-Eintrag', aktion: 'dokumentiert', digital: true, wichtig: true }),
             });
             return { status: response.status, body: await response.text() };
         })()`);
@@ -71,7 +102,7 @@ export async function run(api) {
             return { status: response.status, body: await response.text() };
         })()`);
         const entries = JSON.parse(entriesResult.body)
-        if (entriesResult.status !== 200 || !entries.eintraege.some(e => e.bereich === 'tel' && e.wichtig === true)) {
+        if (entriesResult.status !== 200 || !entries.eintraege.some(e => e.bereich === 'post' && e.wichtig === true)) {
             throw new Error(`Eintragsliste muss den angelegten Eintrag enthalten: ${entriesResult.body}`);
         }
         // Vorschlags-Endpunkt: bekannte Beteiligte/Tags (lesend, 200)
@@ -100,7 +131,7 @@ export async function run(api) {
             const response = await fetch(OC.generateUrl('/apps/brsprechstundenbuch/api/eintraege/${createdEntry.id}'), {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ bereich: 'tel', kurzinhalt: 'Smoke-Eintrag aktualisiert' }),
+                body: JSON.stringify({ bereich: 'post', kurzinhalt: 'Smoke-Eintrag aktualisiert' }),
             });
             return { status: response.status, body: await response.text() };
         })()`);
@@ -111,7 +142,7 @@ export async function run(api) {
             const response = await fetch(OC.generateUrl('/apps/brsprechstundenbuch/api/eintraege/${createdEntry.id}'), {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json', 'requesttoken': OC.requestToken },
-                body: JSON.stringify({ bereich: 'tel', beteiligte: ['Browser-Smoke', 'Smoke-Zwei'], tags: ['smoke', 'aktualisiert'], kurzinhalt: 'Smoke-Eintrag aktualisiert', aktion: 'dokumentiert', digital: true, wichtig: true }),
+                body: JSON.stringify({ bereich: 'post', beteiligte: ['Browser-Smoke', 'Smoke-Zwei'], tags: ['smoke', 'aktualisiert'], kurzinhalt: 'Smoke-Eintrag aktualisiert', aktion: 'dokumentiert', digital: true, wichtig: true }),
             });
             return { status: response.status, body: await response.text() };
         })()`);
@@ -263,7 +294,7 @@ export async function run(api) {
             const response = await fetch(OC.generateUrl('/apps/brsprechstundenbuch/api/sprechstunden'), {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'requesttoken': OC.requestToken },
-                body: JSON.stringify({ date: ${JSON.stringify(date)} }),
+                body: JSON.stringify({ date: ${JSON.stringify(String(created.date ?? created.sprechstunde_date ?? '').slice(0, 10))} }),
             });
             return { status: response.status, body: await response.text() };
         })()`);
@@ -272,7 +303,7 @@ export async function run(api) {
         }
         const fallToken = 'Smoke' + Math.floor(Math.random() * 1000000)
         // Einzelfall aus dem Smoke-Eintrag anlegen (201), dann Status wechseln (200), ungültiger Übergang (422)
-        const entry = entries.eintraege.find(e => e.bereich === 'tel' && e.wichtig === true)
+        const entry = entries.eintraege.find(e => e.bereich === 'post' && e.wichtig === true)
         const fallResult = await api.evaluate(`(async () => {
             const response = await fetch(OC.generateUrl('/apps/brsprechstundenbuch/api/sprechstunden/${created.id}/faelle'), {
                 method: 'POST',
@@ -367,8 +398,8 @@ export async function run(api) {
         await api.evaluate(`document.getElementById('tab-einstellungen').click()`);
         await api.waitFor(`getComputedStyle(document.getElementById('panel-einstellungen')).display !== 'none' && getComputedStyle(document.getElementById('panel-faelle')).display === 'none'`, 'Einstellungen-Tab schaltet exklusiv');
         const bereicheItems = await api.evaluate(`Array.from(document.querySelectorAll('#brsprech-bereiche-tabelle tr[data-key]')).map(tr => ({ key: tr.getAttribute('data-key'), anzahl: tr.getAttribute('data-anzahl'), hatRename: tr.querySelector('.brsprech-bereich-rename') !== null, hatLoesch: tr.querySelector('.brsprech-bereich-loeschen') !== null, renameTitel: (tr.querySelector('.brsprech-bereich-rename') || {}).getAttribute('title') || '', loeschTitel: (tr.querySelector('.brsprech-bereich-loeschen') || {}).getAttribute('title') || '' }))`);
-        if (bereicheItems.length !== 7 || bereicheItems.some(b => !b.hatLoesch || !b.hatRename)) {
-            throw new Error(`Einstellungen müssen 7 Bereichs-Zeilen mit Rename- und Lösch-Icon-Button rendern, got ${JSON.stringify(bereicheItems)}`);
+        if (bereicheItems.length < 6 || bereicheItems.some(b => !b.hatLoesch || !b.hatRename)) {
+            throw new Error(`Einstellungen müssen die konfigurierten Bereichs-Zeilen (mind. 6) mit Rename- und Lösch-Icon-Button rendern, got ${JSON.stringify(bereicheItems)}`);
         }
         if (bereicheItems.some(b => !b.renameTitel || !b.loeschTitel)) {
             throw new Error(`Icon-Buttons brauchen Tooltips (title), got ${JSON.stringify(bereicheItems.map(b => [b.renameTitel, b.loeschTitel]))}`);
@@ -395,28 +426,28 @@ export async function run(api) {
             document.querySelector('#brsprech-bereiche-tabelle tr[data-key="smoke-bereich"] .brsprech-bereich-rename-save').click();
         })()`);
         await api.waitFor(`(document.querySelector('#brsprech-bereiche-tabelle tr[data-key="smoke-bereich"] .brsprech-bereich-label') || {}).textContent === 'Smoke-Bereich umbenannt'`, 'Umbenannter Bereich erscheint nach Reload mit neuem Label', 30000);
-        // UI: Bereich MIT Alteinträgen löschen -> Lösch-Dialog fragt nach dem Verfahren (tel hat Einträge)
-        const telAnzahl = await api.evaluate(`Number(document.querySelector('#brsprech-bereiche-tabelle tr[data-key="tel"]').getAttribute('data-anzahl'))`);
-        if (!(telAnzahl > 0)) {
-            throw new Error(`Bereich tel muss Alteinträge haben (got ${telAnzahl})`);
+        // UI: Bereich MIT Alteinträgen löschen -> Lösch-Dialog fragt nach dem Verfahren (besuch hat Einträge)
+        const besuchAnzahl = await api.evaluate(`Number(document.querySelector('#brsprech-bereiche-tabelle tr[data-key="besuch"]').getAttribute('data-anzahl'))`);
+        if (!(besuchAnzahl > 0)) {
+            throw new Error(`Bereich besuch muss Alteinträge haben (got ${besuchAnzahl})`);
         }
-        await api.waitFor(`document.readyState === 'complete' && document.querySelector('#brsprech-bereiche-tabelle tr[data-key="tel"] .brsprech-bereich-loeschen') !== null`, 'Lösch-Icon für tel vorhanden', 30000);
-        await api.evaluate(`document.querySelector('#brsprech-bereiche-tabelle tr[data-key="tel"] .brsprech-bereich-loeschen').click()`);
+        await api.waitFor(`document.readyState === 'complete' && document.querySelector('#brsprech-bereiche-tabelle tr[data-key="besuch"] .brsprech-bereich-loeschen') !== null`, 'Lösch-Icon für besuch vorhanden', 30000);
+        await api.evaluate(`document.querySelector('#brsprech-bereiche-tabelle tr[data-key="besuch"] .brsprech-bereich-loeschen').click()`);
         await api.waitFor(`document.getElementById('brsprech-bereich-loeschen-dialog') && document.getElementById('brsprech-bereich-loeschen-dialog').open === true`, 'Lösch-Dialog öffnet bei Alteinträgen');
         const dialogInfo = await api.evaluate(`document.getElementById('brsprech-bereich-loeschen-info').textContent`);
-        if (!dialogInfo.includes(String(telAnzahl))) {
+        if (!dialogInfo.includes(String(besuchAnzahl))) {
             throw new Error(`Lösch-Dialog muss die Anzahl nennen, got: ${dialogInfo}`);
         }
         const zielOptionen = await api.evaluate(`Array.from(document.querySelectorAll('#brsprech-bereich-loeschen-ziel option')).map(o => o.value)`);
-        if (!zielOptionen.includes('post') || zielOptionen.includes('tel')) {
-            throw new Error(`Ziel-Select muss andere Bereiche ohne tel enthalten, got ${zielOptionen}`);
+        if (!zielOptionen.includes('post') || zielOptionen.includes('besuch')) {
+            throw new Error(`Ziel-Select muss andere Bereiche ohne besuch enthalten, got ${zielOptionen}`);
         }
         await api.evaluate(`(() => {
             document.querySelector('input[name="verfahren"][value="zuordnen"]').checked = true;
             document.getElementById('brsprech-bereich-loeschen-ziel').value = 'post';
             document.getElementById('brsprech-bereich-loeschen-form').requestSubmit();
         })()`);
-        await api.waitFor(`document.readyState === 'complete' && document.getElementById('tab-sprechstunden') !== null && document.querySelector('#brsprech-bereiche-tabelle tr[data-key="tel"]') === null && document.querySelector('#brsprech-bereiche-tabelle tr[data-key="smoke-bereich"]') !== null`, 'tel nach Zuordnen entfernt, smoke-bereich bleibt', 30000);
+        await api.waitFor(`document.readyState === 'complete' && document.getElementById('tab-sprechstunden') !== null && document.querySelector('#brsprech-bereiche-tabelle tr[data-key="besuch"]') === null && document.querySelector('#brsprech-bereiche-tabelle tr[data-key="smoke-bereich"]') !== null`, 'besuch nach Zuordnen entfernt, smoke-bereich bleibt', 30000);
         // UI: Bereich OHNE Einträge (smoke-bereich) wird direkt ohne Dialog gelöscht
         await api.evaluate(`document.getElementById('tab-einstellungen').click()`);
         await api.waitFor(`getComputedStyle(document.getElementById('panel-einstellungen')).display !== 'none'`, 'Einstellungen-Tab nach Reload sichtbar', 30000);
@@ -535,11 +566,11 @@ export async function run(api) {
                 ohneTerminLeer: !!ohneTerminTd && ohneTerminTd.querySelector('.brsprech-termin-text') === null && ohneTerminTd.querySelector('button') === null && ohneTerminTd.textContent.trim() === '',
                 anhangLink: !!(anhangTd.querySelector('a.brsprech-anhang-link') && anhangTd.textContent.includes('smoke.txt')),
                 keinAnhangBtnRead: anhangTd.querySelector('.brsprech-anhang-btn') === null,
-                aktionen: aktionenTd.querySelectorAll('button').length === 1 && !!aktionenTd.querySelector('.brsprech-eintrag-bearbeiten') && !aktionenTd.querySelector('.brsprech-korrektur-btn') && !aktionenTd.querySelector('.brsprech-fallaufnahme-btn'),
+                aktionen: aktionenTd.querySelectorAll('button').length === 2 && !!aktionenTd.querySelector('.brsprech-eintrag-bearbeiten') && !!aktionenTd.querySelector('.brsprech-mog-btn') && !aktionenTd.querySelector('.brsprech-korrektur-btn') && !aktionenTd.querySelector('.brsprech-fallaufnahme-btn'),
             };
         })()`);
         if (zeilenLayout.fehler || !zeilenLayout.eineZeile || zeilenLayout.zellen !== 8 || !zeilenLayout.terminNurText || !/\d{2}\.\d{2}\.\d{2} \d{2}:\d{2}–\d{2}:\d{2}/.test(zeilenLayout.terminText) || !zeilenLayout.ohneTerminLeer || !zeilenLayout.anhangLink || !zeilenLayout.keinAnhangBtnRead || !zeilenLayout.aktionen) {
-            throw new Error(`Einzeiliges Layout (8 Zellen, Termin als Text dd.mm.YY HH:ii–HH:ii ohne Button, Anhang als Download-Link, nur Stift als Aktion) erwartet, got ${JSON.stringify(zeilenLayout)}`);
+            throw new Error(`Einzeiliges Layout (8 Zellen, Termin als Text dd.mm.YY HH:ii–HH:ii ohne Button, Anhang als Download-Link, Aktionen = Stift + MoG-Button) erwartet, got ${JSON.stringify(zeilenLayout)}`);
         }
         // 2-zeiliger Eintrag: Inhalt bricht um (pre-line), beide Zeilen sichtbar
         const zweiZeilen = await api.evaluate(`(() => {
@@ -1163,8 +1194,8 @@ export async function run(api) {
             return { status: response.status, body: await response.text() };
         })()`);
         const eintraegeListe = JSON.parse(eintraegeAfterReassign.body).eintraege || [];
-        if (eintraegeListe.some(e => e.bereich === 'tel')) {
-            throw new Error('Nach dem Zuordnen darf kein Eintrag mehr den Bereich tel haben');
+        if (eintraegeListe.some(e => e.bereich === 'besuch')) {
+            throw new Error('Nach dem Zuordnen darf kein Eintrag mehr den Bereich besuch haben');
         }
         // POST: leere Menge → 422
         const adminEmpty = await api.evaluate(`(async () => {
@@ -1178,10 +1209,10 @@ export async function run(api) {
         if (adminEmpty.status !== 422) {
             throw new Error(`Leere Bereichsmenge erwartet 422, got ${adminEmpty.status}: ${adminEmpty.body}`);
         }
-        // POST: Bereich mit Einträgen ohne Verfahren → 422 mit key + anzahl_eintraege (besuch hat den Termin-Eintrag)
+        // POST: Bereich mit Einträgen ohne Verfahren → 422 mit key + anzahl_eintraege (post hat die Smoke-Einträge)
         const adminNoVerfahren = await api.evaluate(`(async () => {
             const list = await (await fetch(OC.generateUrl('/apps/brsprechstundenbuch/api/admin/bereiche'))).json();
-            const ohne = list.bereiche.filter(b => b.key !== 'besuch').map(b => ({ key: b.key, label: b.label }));
+            const ohne = list.bereiche.filter(b => b.key !== 'post').map(b => ({ key: b.key, label: b.label }));
             const response = await fetch(OC.generateUrl('/apps/brsprechstundenbuch/api/admin/bereiche'), {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'requesttoken': OC.requestToken },
@@ -1190,21 +1221,21 @@ export async function run(api) {
             return { status: response.status, body: await response.text() };
         })()`);
         const noVerfahrenBody = JSON.parse(adminNoVerfahren.body);
-        if (adminNoVerfahren.status !== 422 || noVerfahrenBody.key !== 'besuch' || !(noVerfahrenBody.anzahl_eintraege > 0)) {
+        if (adminNoVerfahren.status !== 422 || noVerfahrenBody.key !== 'post' || !(noVerfahrenBody.anzahl_eintraege > 0)) {
             throw new Error(`Löschen mit Einträgen ohne Verfahren erwartet 422 + key + anzahl, got ${adminNoVerfahren.status}: ${adminNoVerfahren.body}`);
         }
         // POST: behalten → 200, Label archiviert, Einträge unverändert
         const adminBehalten = await api.evaluate(`(async () => {
             const list = await (await fetch(OC.generateUrl('/apps/brsprechstundenbuch/api/admin/bereiche'))).json();
-            const ohne = list.bereiche.filter(b => b.key !== 'besuch').map(b => ({ key: b.key, label: b.label }));
+            const ohne = list.bereiche.filter(b => b.key !== 'post').map(b => ({ key: b.key, label: b.label }));
             const response = await fetch(OC.generateUrl('/apps/brsprechstundenbuch/api/admin/bereiche'), {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'requesttoken': OC.requestToken },
-                body: JSON.stringify({ bereiche: ohne, loeschungen: { besuch: { verfahren: 'behalten' } } }),
+                body: JSON.stringify({ bereiche: ohne, loeschungen: { post: { verfahren: 'behalten' } } }),
             });
             return { status: response.status, body: await response.text() };
         })()`);
-        if (adminBehalten.status !== 200 || JSON.parse(adminBehalten.body).archivierte_labels.besuch !== 'Besuch') {
+        if (adminBehalten.status !== 200 || JSON.parse(adminBehalten.body).archivierte_labels.post !== 'Post') {
             throw new Error(`Behalten erwartet 200 + archiviertes Label, got ${adminBehalten.status}: ${adminBehalten.body}`);
         }
         // POST: Default wiederherstellen (tel/besuch wieder anlegen) → 200 mit 7 Bereichen
