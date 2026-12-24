@@ -71,9 +71,12 @@ final class BrSprechstundenbuchDemoPackService implements DemoContentPackInterfa
             ]);
             $sprechstundenIds[] = (int)$row['id'];
             foreach ($demo['eintraege'] as $entry) {
+                // 'fall' ist ein UI-Marker der Demo-Fixture, keine Tabellenspalte.
+                $entryHasFall = !empty($entry['fall']);
+                unset($entry['fall']);
                 $stored = $this->store->insertEntry((int)$row['id'], $entry + ['created_at' => new DateTimeImmutable('now', new DateTimeZone('UTC'))]);
                 $eintraege++;
-                if (!empty($demo['fall']) && ($entry['fall'] ?? false)) {
+                if (!empty($demo['fall']) && $entryHasFall) {
                     $this->store->insertFall((int)$row['id'], $demo['fall'] + [
                         'eintrag_id' => (int)$stored['id'],
                         'eintrag_ids' => [(int)$stored['id']],
