@@ -18,7 +18,7 @@ use OCP\IUserManager;
 final class SprechstundenService
 {
     /** Konfigurierbare Bereiche der Sprechstunde (Spec: Post, Tel, E-Mail, Fax, Kopano, Besuch, TODOs). */
-    public const BEREICHE = ['post', 'tel', 'email', 'fax', 'kopano', 'besuch', 'todo'];
+    public const BEREICHE = ['post', 'tel', 'email', 'fax', 'kopano', 'besuch', 'todo', 'dpa_verlaengerung'];
 
     /** Anlässe einer Sprechstunde: regulärer Slot, Nachbereitung der BR-Sitzung oder sonstiger Anlass. */
     public const ANLAESSE = ['regel', 'br_sitzung', 'sonstiges'];

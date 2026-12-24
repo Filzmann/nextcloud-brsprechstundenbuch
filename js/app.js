@@ -139,7 +139,7 @@ if (brsprechRoot) {
     dialogImViewport(dialog)
   }
 
-  let bereichLabels = { post: 'Post', tel: 'Telefon', email: 'E-Mail', fax: 'Fax', kopano: 'Kopano', besuch: 'Besuch', todo: 'TODOs' }
+  let bereichLabels = { post: 'Post', tel: 'Telefon', email: 'E-Mail', fax: 'Fax', kopano: 'Kopano', besuch: 'Besuch', todo: 'TODOs', dpa_verlaengerung: 'DPA-Verlängerung' }
   try { bereichLabels = Object.assign(bereichLabels, JSON.parse(brsprechRoot.getAttribute('data-bereich-labels') || '{}')) } catch (error) { /* Attribut ungültig ignorieren */ }
   const BEREICH_LABELS = bereichLabels
   const ANLASS_LABELS = { regel: 'Reguläre Sprechstunde', br_sitzung: 'Nachbereitung der BR-Sitzung', sonstiges: 'Sonstiger Anlass' }
@@ -777,8 +777,10 @@ if (brsprechRoot) {
   }
 
   // Badge-Eingabefelder (Beteiligte / Tags): Badges im Eingabefeld, Vorschläge aus bekannten Werten
-  const setupBadgeInput = (container, suggestions) => {
+  const setupBadgeInput = (container, suggestions, opts) => {
     if (!container) return { add: () => {}, values: () => [], clear: () => {} }
+    const userSearch = Boolean(opts && opts.userSearch)
+    let userMatches = []
     const badgesHost = container.querySelector('.brsprech-badges')
     const input = container.querySelector('.brsprech-badge-text')
     const suggest = container.querySelector('.brsprech-badge-suggest')
@@ -817,7 +819,8 @@ if (brsprechRoot) {
     const renderSuggest = query => {
       if (!suggest) return
       const q = String(query || '').trim().toLowerCase()
-      const matches = (suggestions || []).filter(s => s.toLowerCase().includes(q) && !values.includes(s)).slice(0, 20)
+      const pool = (suggestions || []).concat(userSearch ? userMatches : [])
+      const matches = pool.filter(s => s.toLowerCase().includes(q) && !values.includes(s)).slice(0, 20)
       suggest.innerHTML = ''
       matches.forEach(match => {
         const li = document.createElement('li')
@@ -842,7 +845,21 @@ if (brsprechRoot) {
         else if (event.key === 'Backspace' && input.value === '' && values.length > 0) { values.pop(); render() }
         else if (event.key === 'Escape' && suggest) { suggest.hidden = true }
       })
-      input.addEventListener('input', () => renderSuggest(input.value))
+      let searchTimer = null
+      input.addEventListener('input', () => {
+        renderSuggest(input.value)
+        if (!userSearch) return
+        const q = input.value.trim()
+        if (searchTimer) window.clearTimeout(searchTimer)
+        if (q.length < 2) { userMatches = []; return }
+        searchTimer = window.setTimeout(async () => {
+          const res = await getJson(`/apps/brsprechstundenbuch/api/users?q=${encodeURIComponent(q)}`)
+          if (!res.ok) return
+          const users = Array.isArray(res.body.users) ? res.body.users : []
+          userMatches = users.map(u => `${u.displayName} (${u.uid})`)
+          renderSuggest(input.value)
+        }, 250)
+      })
       input.addEventListener('blur', () => { window.setTimeout(() => { if (suggest) suggest.hidden = true }, 150) })
     }
     return { add, values: () => values.slice(), clear: () => { values.length = 0; render() } }
@@ -1355,7 +1372,7 @@ if (brsprechRoot) {
     if (mogInput) mogInput.checked = !!(entry && entry.mog)
     // Termin wird nur über das Kalender-Overlay gesetzt (neue Zeile: lokal bis zum Autosave)
     let terminOverride = null
-    const betInput = setupBadgeInput(q('#' + betId), vorschlaege.beteiligte || [])
+    const betInput = setupBadgeInput(q('#' + betId), vorschlaege.beteiligte || [], { userSearch: true })
     const tagInput = setupBadgeInput(q('#' + tagId), vorschlaege.tags || [])
     ;(entry && Array.isArray(entry.beteiligte) ? entry.beteiligte : []).forEach(v => betInput.add(v))
     ;(entry && Array.isArray(entry.tags) ? entry.tags : []).forEach(v => tagInput.add(v))

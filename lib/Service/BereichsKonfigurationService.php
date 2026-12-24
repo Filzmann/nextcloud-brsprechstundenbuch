@@ -41,6 +41,7 @@ final class BereichsKonfigurationService
         ['key' => 'kopano', 'label' => 'Kopano'],
         ['key' => 'besuch', 'label' => 'Besuch'],
         ['key' => 'todo', 'label' => 'TODOs'],
+        ['key' => 'dpa_verlaengerung', 'label' => 'DPA-Verlängerung'],
     ];
 
     public function __construct(
