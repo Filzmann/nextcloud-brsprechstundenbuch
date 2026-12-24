@@ -32,7 +32,7 @@ script('brsprechstundenbuch', 'admin-demo');
         <select id="brsprech-member-group" name="member_group_id" required aria-describedby="brsprech-membership-help">
             <option value=""><?php p($l->t('Bitte Gruppe wählen …')); ?></option>
             <?php foreach (($groupOptions ?? []) as $option): ?>
-                <option value="<?php p((string)$option['groupId']); ?>"<?php if ((string)$membership['group_id'] === (string)$option['groupId']): ?> selected<?php endif; ?><?php if (empty($option['exists'])): ?> disabled<?php endif; ?>><?php p((string)$option['label']); ?><?php if (empty($option['exists'])): ?> (<?php p($l->t('Gruppe fehlt in Nextcloud')); ?>)<?php endif; ?></option>
+                <option value="<?php p(empty($option['exists']) ? 'new:' . (string)$option['groupId'] : (string)$option['groupId']); ?>"<?php if ((string)$membership['group_id'] === (string)$option['groupId']): ?> selected<?php endif; ?>><?php p((string)$option['label']); ?><?php if (empty($option['exists'])): ?> (<?php p($l->t('Gruppe fehlt in Nextcloud – wird beim Speichern neu angelegt')); ?>)<?php endif; ?></option>
             <?php endforeach; ?>
         </select>
         <p id="brsprech-membership-help"><?php p($l->t('Die Gruppe wird in der Nextcloud-Benutzerverwaltung gepflegt. Ein Wechsel ändert den fachlichen Zugriff; bestehende Gremiendaten bleiben erhalten.')); ?></p>

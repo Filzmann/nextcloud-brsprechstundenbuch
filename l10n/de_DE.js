@@ -448,5 +448,6 @@ OC.L10N.register(
     "Die betroffene Person muss ein aktives natives Benutzerkonto besitzen.": "Die betroffene Person muss ein aktives natives Benutzerkonto besitzen.",
     "Für diese Person ist kein offener DPA-Fall vorhanden oder die DPA-Fallsteuerung ist nicht verfügbar.": "Für diese Person ist kein offener DPA-Fall vorhanden oder die DPA-Fallsteuerung ist nicht verfügbar."
 },
-    {"pluralForm":"nplurals=2; plural=(n != 1);"}
+    {"pluralForm":"nplurals=2; plural=(n != 1);"    "Gruppe fehlt in Nextcloud – wird beim Speichern neu angelegt": "Gruppe fehlt in Nextcloud – wird beim Speichern neu angelegt",
+}
 )
