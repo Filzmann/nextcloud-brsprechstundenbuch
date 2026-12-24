@@ -50,10 +50,10 @@ namespace {
     if ($demoUser === null) {
         throw new RuntimeException('install() muss das Demokonto flz-demo-sprechstunde-br anlegen.');
     }
-    if ($groups->get('flz-demo-sprechstunde') !== null) {
+    if ($groups->get('BR-Mitglieder') !== null) {
         throw new RuntimeException('install() darf die Demo-Gruppe flz-demo-sprechstunde nicht automatisch anlegen.');
     }
-    if (!in_array('flz-demo-sprechstunde', $result['accounts']['proposedGroups'] ?? [], true)) {
+    if (!in_array('BR-Mitglieder', $result['accounts']['proposedGroups'] ?? [], true)) {
         throw new RuntimeException('Die Demo-Gruppe muss als Neuanlage-Vorschlag gemeldet werden.');
     }
     $registry = json_decode($config->getValueString('flz-suite-demo', 'demo_account_registry', ''), true);
@@ -107,7 +107,7 @@ namespace {
     if (($cleanup['deletedUsers'] ?? null) !== 1 || ($cleanup['deletedGroups'] ?? null) !== 0) {
         throw new RuntimeException('cleanup() muss das Demokonto entfernen; nicht angelegte Demo-Gruppen werden nicht gelöscht.');
     }
-    if ($users->get('flz-demo-sprechstunde-br') !== null || $groups->get('flz-demo-sprechstunde') !== null) {
+    if ($users->get('flz-demo-sprechstunde-br') !== null || $groups->get('BR-Mitglieder') !== null) {
         throw new RuntimeException('cleanup() muss das Demokonto tatsächlich löschen; die nie angelegte Demo-Gruppe bleibt abwesend.');
     }
     // Fremddaten unberührt.
