@@ -74,6 +74,11 @@ final class BrSprechstundenbuchDemoPackService implements DemoContentPackInterfa
                 // 'fall' ist ein UI-Marker der Demo-Fixture, keine Tabellenspalte.
                 $entryHasFall = !empty($entry['fall']);
                 unset($entry['fall']);
+                foreach (['termin_start', 'termin_ende'] as $terminKey) {
+                    if (is_string($entry[$terminKey] ?? null)) {
+                        $entry[$terminKey] = new DateTimeImmutable($entry[$terminKey], new DateTimeZone('UTC'));
+                    }
+                }
                 $stored = $this->store->insertEntry((int)$row['id'], $entry + ['created_at' => new DateTimeImmutable('now', new DateTimeZone('UTC'))]);
                 $eintraege++;
                 if (!empty($demo['fall']) && $entryHasFall) {
