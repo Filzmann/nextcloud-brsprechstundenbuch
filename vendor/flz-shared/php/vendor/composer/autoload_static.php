@@ -4,7 +4,7 @@
 
 namespace Composer\Autoload;
 
-class ComposerStaticInitBrSprechstundenbuchFlzShared2c1505f22e0fa117
+class ComposerStaticInitBrSprechstundenbuchFlzShared05756a76a09ee6e5
 {
     public static $prefixLengthsPsr4 = array (
         'O' => 
@@ -36,6 +36,13 @@ class ComposerStaticInitBrSprechstundenbuchFlzShared2c1505f22e0fa117
         'OCA\\BrSprechstundenbuch\\Vendor\\Filzmann\\Shared\\Event\\DemoContentStateChangedEvent' => __DIR__ . '/../..' . '/src/Event/DemoContentStateChangedEvent.php',
         'OCA\\BrSprechstundenbuch\\Vendor\\Filzmann\\Shared\\Html\\AllowlistHtmlSanitizer' => __DIR__ . '/../..' . '/src/Html/AllowlistHtmlSanitizer.php',
         'OCA\\BrSprechstundenbuch\\Vendor\\Filzmann\\Shared\\Model\\ModelApiTrait' => __DIR__ . '/../..' . '/src/Model/ModelApiTrait.php',
+        'OCA\\BrSprechstundenbuch\\Vendor\\Filzmann\\Shared\\Permission\\V1\\Contract' => __DIR__ . '/../..' . '/src/Permission/V1/Contract.php',
+        'OCA\\BrSprechstundenbuch\\Vendor\\Filzmann\\Shared\\Permission\\V1\\GroupPermissionLine' => __DIR__ . '/../..' . '/src/Permission/V1/GroupPermissionLine.php',
+        'OCA\\BrSprechstundenbuch\\Vendor\\Filzmann\\Shared\\Permission\\V1\\GroupPermissionModel' => __DIR__ . '/../..' . '/src/Permission/V1/GroupPermissionModel.php',
+        'OCA\\BrSprechstundenbuch\\Vendor\\Filzmann\\Shared\\Permission\\V1\\GroupPermissionModelProvider' => __DIR__ . '/../..' . '/src/Permission/V1/GroupPermissionModelProvider.php',
+        'OCA\\BrSprechstundenbuch\\Vendor\\Filzmann\\Shared\\Permission\\V1\\PermissionOperation' => __DIR__ . '/../..' . '/src/Permission/V1/PermissionOperation.php',
+        'OCA\\BrSprechstundenbuch\\Vendor\\Filzmann\\Shared\\Permission\\V1\\PermissionScope' => __DIR__ . '/../..' . '/src/Permission/V1/PermissionScope.php',
+        'OCA\\BrSprechstundenbuch\\Vendor\\Filzmann\\Shared\\Permission\\V1\\RegisterGroupPermissionModelsEvent' => __DIR__ . '/../..' . '/src/Permission/V1/RegisterGroupPermissionModelsEvent.php',
         'OCA\\BrSprechstundenbuch\\Vendor\\Filzmann\\Shared\\Service\\AppLogger' => __DIR__ . '/../..' . '/src/Service/AppLogger.php',
         'OCA\\BrSprechstundenbuch\\Vendor\\Filzmann\\Shared\\Service\\BrRoleGroupDetector' => __DIR__ . '/../..' . '/src/Service/BrRoleGroupDetector.php',
         'OCA\\BrSprechstundenbuch\\Vendor\\Filzmann\\Shared\\Service\\DemoAccountProvisioningService' => __DIR__ . '/../..' . '/src/Service/DemoAccountProvisioningService.php',
@@ -48,9 +55,9 @@ class ComposerStaticInitBrSprechstundenbuchFlzShared2c1505f22e0fa117
     public static function getInitializer(ClassLoader $loader)
     {
         return \Closure::bind(function () use ($loader) {
-            $loader->prefixLengthsPsr4 = ComposerStaticInitBrSprechstundenbuchFlzShared2c1505f22e0fa117::$prefixLengthsPsr4;
-            $loader->prefixDirsPsr4 = ComposerStaticInitBrSprechstundenbuchFlzShared2c1505f22e0fa117::$prefixDirsPsr4;
-            $loader->classMap = ComposerStaticInitBrSprechstundenbuchFlzShared2c1505f22e0fa117::$classMap;
+            $loader->prefixLengthsPsr4 = ComposerStaticInitBrSprechstundenbuchFlzShared05756a76a09ee6e5::$prefixLengthsPsr4;
+            $loader->prefixDirsPsr4 = ComposerStaticInitBrSprechstundenbuchFlzShared05756a76a09ee6e5::$prefixDirsPsr4;
+            $loader->classMap = ComposerStaticInitBrSprechstundenbuchFlzShared05756a76a09ee6e5::$classMap;
 
         }, null, ClassLoader::class);
     }

@@ -66,6 +66,25 @@ namespace {
     $admin = $result->rules()[4];
     if ($admin->condition()->operator() !== 'nextcloud-admin') throw new RuntimeException('Bereichskonfig muss Nextcloud-Admin verlangen.');
 
+    // Gruppen-Berechtigungsmodell V1 wird mitgeliefert und ist fail-closed parsebar
+    $modelData = $result->groupPermissionModel();
+    if (!is_array($modelData)) throw new RuntimeException('Provider muss das gruppenbezogene Berechtigungsmodell (Array) liefern.');
+    $model = \OCA\BrSprechstundenbuch\Vendor\Filzmann\Shared\Permission\V1\GroupPermissionModel::fromArray($modelData);
+    if ($model->appId() !== 'brsprechstundenbuch' || count($model->lines()) !== 2) throw new RuntimeException('Modell muss 2 Zeilen (own/group) liefern.');
+    [$own, $group] = $model->lines();
+    if ($own->scope() !== \OCA\BrSprechstundenbuch\Vendor\Filzmann\Shared\Permission\V1\PermissionScope::Own
+        || $own->operations() !== [\OCA\BrSprechstundenbuch\Vendor\Filzmann\Shared\Permission\V1\PermissionOperation::Read, \OCA\BrSprechstundenbuch\Vendor\Filzmann\Shared\Permission\V1\PermissionOperation::Write, \OCA\BrSprechstundenbuch\Vendor\Filzmann\Shared\Permission\V1\PermissionOperation::Execute]) {
+        throw new RuntimeException('own-Zeile: read/write/execute erwartet.');
+    }
+    if ($own->condition() !== ['operator' => 'all', 'children' => [['operator' => 'group', 'group_id' => 'BR-Mitglieder'], ['operator' => 'self']]]) {
+        throw new RuntimeException('own-Zeile muss group+self verlangen.');
+    }
+    if ($group->scope() !== \OCA\BrSprechstundenbuch\Vendor\Filzmann\Shared\Permission\V1\PermissionScope::Group
+        || $group->operations() !== [\OCA\BrSprechstundenbuch\Vendor\Filzmann\Shared\Permission\V1\PermissionOperation::Read]
+        || $group->condition() !== ['operator' => 'group', 'group_id' => 'BR-Mitglieder']) {
+        throw new RuntimeException('group-Zeile: read auf die BR-Mitgliedergruppe erwartet.');
+    }
+
     // Negativ (fail-closed): ohne Provider-Snapshot keine Regeln, incomplete mit Warnung
     $result = (new BrSprechstundenbuchPermissionProvider($gatewayWith(null)))->collect();
     if (count($result->rules()) !== 2 || $result->complete() || count($result->warnings()) !== 1) {

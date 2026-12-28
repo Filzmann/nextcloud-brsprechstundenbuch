@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace OCA\BrSprechstundenbuch\Permission;
 
 use OCA\BrSprechstundenbuch\Service\BrRoleGateway;
+use OCA\BrSprechstundenbuch\Vendor\Filzmann\Shared\Permission\V1\GroupPermissionLine;
+use OCA\BrSprechstundenbuch\Vendor\Filzmann\Shared\Permission\V1\GroupPermissionModel;
+use OCA\BrSprechstundenbuch\Vendor\Filzmann\Shared\Permission\V1\PermissionOperation;
+use OCA\BrSprechstundenbuch\Vendor\Filzmann\Shared\Permission\V1\PermissionScope;
 use OCA\FlzPermissionMatrix\PublicApi\V1\PermissionCondition;
 use OCA\FlzPermissionMatrix\PublicApi\V1\PermissionProvider;
 use OCA\FlzPermissionMatrix\PublicApi\V1\PermissionProviderDescriptor;
@@ -49,6 +53,7 @@ final class BrSprechstundenbuchPermissionProvider implements PermissionProvider
             ]);
         }
         $member = PermissionCondition::group($memberId);
+        $model = $this->groupPermissionModel($memberId);
         $rules = [
             $this->rule(
                 $this->t('Sprechstundenbuch'),
@@ -87,7 +92,43 @@ final class BrSprechstundenbuchPermissionProvider implements PermissionProvider
                 PermissionCondition::all([$member, PermissionCondition::objectInvite()]),
             ),
         ];
-        return new PermissionProviderResult(array_merge($rules, $this->administrationRules()), true);
+        return new PermissionProviderResult(array_merge($rules, $this->administrationRules()), true, [], $model);
+    }
+
+    /**
+     * Gruppen-Berechtigungsmodell V1 (flz_shared/group-permission-model): Die
+     * standardisierten own/group/foreign-Zeilen des Sprechstundenbuchs — eigene
+     * Sprechstunde anlegen/bearbeiten/einladen, alle Sprechstunden der
+     * BR-Mitglieder lesen. Fremde (Nicht-BR) haben keinen Zugriff (keine Zeile).
+     *
+     * @return array<string, mixed>|null serialisiertes Modell (toArray), null ohne gültige Gremiengruppe
+     */
+    private function groupPermissionModel(string $memberId): ?array
+    {
+        $member = PermissionCondition::group($memberId);
+        $model = new GroupPermissionModel('brsprechstundenbuch', $this->t('BR-Sprechstundenbuch'), [
+            new GroupPermissionLine(
+                $this->t('Sprechstundeneintrag'),
+                $this->t('Eigene Sprechstunde'),
+                $this->t('Einträge der eigenen Sprechstunde lesen, anlegen/bearbeiten und Bearbeiter einladen'),
+                PermissionScope::Own,
+                [PermissionOperation::Read, PermissionOperation::Write, PermissionOperation::Execute],
+                PermissionCondition::all([$member, PermissionCondition::self()])->toArray(),
+                'brsprechstundenbuch:SprechstundenAccessService',
+                'high',
+            ),
+            new GroupPermissionLine(
+                $this->t('Sprechstundeneintrag'),
+                $this->t('Alle Sprechstunden'),
+                $this->t('Sprechstunden, Einträge und Einzelfälle aller BR-Mitglieder lesen'),
+                PermissionScope::Group,
+                [PermissionOperation::Read],
+                $member->toArray(),
+                'brsprechstundenbuch:SprechstundenAccessService',
+                'high',
+            ),
+        ]);
+        return $model->toArray();
     }
 
     /** @return list<PermissionRule> */
