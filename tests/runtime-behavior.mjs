@@ -3,6 +3,9 @@ import vm from 'node:vm'
 import assert from 'node:assert/strict'
 import {fileURLToPath} from 'node:url'
 
+// Fest auf Europe/Berlin: Termin-Zeiten müssen Sommer-/Winterzeit korrekt abbilden (UTC-Offset +2/+1)
+process.env.TZ = 'Europe/Berlin'
+
 const l10nPath = fileURLToPath(new URL('../js/shared/l10n.js', import.meta.url))
 const appPath = fileURLToPath(new URL('../js/app.js', import.meta.url))
 const l10nSource = fs.readFileSync(l10nPath, 'utf8')
@@ -120,6 +123,7 @@ function run(locale, withTranslations, opts = {}) {
         bearbeiterEntfernen: (() => { const b = makeEl('bearb-entf'); b.setAttribute('data-uid', 'bob'); b.textContent = 'Entfernen'; return b })(),
         ereignisPlus: makeEl('ereignis-plus'),
         pen: (() => { const b = makeEl('pen-9'); b.setAttribute('data-entry-id', '9'); return b })(),
+        delEntry: (() => { const b = makeEl('del-9'); b.setAttribute('data-entry-id', '9'); return b })(),
         kalender: (() => { const b = makeEl('kal-9'); b.setAttribute('data-entry-id', '9'); return b })(),
         anhang: (() => { const b = makeEl('anhang-9'); b.setAttribute('data-entry-id', '9'); b.children['.brsprech-anhang-anzahl'] = makeEl('anhang-anzahl-9'); return b })(),
         abschluss: (() => { const b = makeEl('abschluss-7'); b.textContent = 'Sprechstunde abschließen'; return b })(),
@@ -129,6 +133,7 @@ function run(locale, withTranslations, opts = {}) {
     detailHost.qsa['.brsprech-bearbeiter-entfernen'] = [detailEls.bearbeiterEntfernen]
     detailHost.qsa['.brsprech-ereignis-plus'] = [detailEls.ereignisPlus]
     detailHost.qsa['.brsprech-eintrag-bearbeiten'] = [detailEls.pen]
+    detailHost.qsa['.brsprech-eintrag-loeschen'] = [detailEls.delEntry]
     detailHost.qsa['.brsprech-kalender-btn'] = [detailEls.kalender]
     detailHost.qsa['.brsprech-anhang-btn'] = [detailEls.anhang]
     detailHost.qsa['.brsprech-abschluss-btn'] = [detailEls.abschluss]
@@ -156,15 +161,15 @@ function run(locale, withTranslations, opts = {}) {
     }
     detailHost.qsa['.brsprech-sort-btn'] = Object.values(detailEls.sortBtns)
     detailEls.filterInputs = {}
-    for (const feld of ['beteiligte', 'inhalt']) {
+    for (const feld of ['beteiligte', 'inhalt', 'aktion']) {
         const i = makeEl('filter-' + feld)
         i.setAttribute('data-filter', feld)
         detailEls.filterInputs[feld] = i
     }
     detailHost.qsa['.brsprech-filter-input'] = Object.values(detailEls.filterInputs)
-    // Kombifelder (Tags/Aktion): Button mit aufklappbarem Checkbox-Panel als Fake-Elemente
+    // Kombifeld (Tags): Button mit aufklappbarem Checkbox-Panel als Fake-Elemente; Aktion ist Textfeld (s. filterInputs)
     detailEls.kombis = {}
-    for (const feld of ['tags', 'aktion']) {
+    for (const feld of ['tags']) {
         const kombi = makeEl('kombi-' + feld)
         const btn = makeEl('kombi-btn-' + feld)
         const btnInhalt = makeEl('kombi-btn-inhalt-' + feld)
@@ -179,9 +184,9 @@ function run(locale, withTranslations, opts = {}) {
         detailEls.kombis[feld] = { kombi, btn, btnInhalt, panel }
         detailHost.children[`.brsprech-kombi[data-kombi-feld="${feld}"]`] = kombi
     }
-    detailHost.qsa['.brsprech-kombi-btn'] = ['tags', 'aktion'].map(f => detailEls.kombis[f].btn)
+    detailHost.qsa['.brsprech-kombi-btn'] = ['tags'].map(f => detailEls.kombis[f].btn)
     detailEls.kombiCheckboxen = {}
-    for (const [feld, wert] of [['tags', 'dringend'], ['aktion', 'Beratung']]) {
+    for (const [feld, wert] of [['tags', 'dringend']]) {
         const cb = makeEl('kombi-cb-' + feld)
         cb.setAttribute('data-kombi', feld)
         cb.value = wert
@@ -773,6 +778,49 @@ const tick = async (n = 3) => { for (let i = 0; i < n; i++) await new Promise(re
     await tick()
     assert.ok(!r.fetches.some(f => f.init && f.init.method === 'POST' && f.url.endsWith('/eintraege')), 'leere Zeile wird nicht per POST gespeichert')
     assert.ok(r.elements['brsprechstundenbuch-status'].textContent.includes('leer'), r.elements['brsprechstundenbuch-status'].textContent)
+}
+
+// 7e. Beteiligte als Freitext (nicht im System bekannt): Text im Badge-Feld wird beim Verlassen/Speichern übernommen
+{
+    const r = run('de-DE', false)
+    r.oeffnenButtons[0].listeners.click()
+    await tick()
+    r.detailEls.ereignisPlus.listeners.click()
+    await tick()
+    const tr = r.eintraegeTbody.appended[0]
+    const betInput = tr.children['#brsprech-edit-beteiligte-neu'].children['.brsprech-badge-text']
+    const tagInput = tr.children['#brsprech-edit-tags-neu'].children['.brsprech-badge-text']
+    betInput.value = 'Unbekannte Person'
+    betInput.listeners.input()
+    tagInput.value = 'freier-tag'
+    tagInput.listeners.input()
+    betInput.listeners.blur()
+    tagInput.listeners.blur()
+    await tr.children['.brsprech-edit-save'].listeners.click()
+    await tick()
+    const post = r.fetches.find(f => f.init && f.init.method === 'POST' && f.url.includes('/api/sprechstunden/7/eintraege'))
+    assert.ok(post, 'Zeile mit Freitext-Beteiligtem wird gespeichert')
+    const body = JSON.parse(post.init.body)
+    assert.ok(Array.isArray(body.beteiligte) && body.beteiligte.includes('Unbekannte Person'), 'Freitext-Beteiligter landet im Payload: ' + JSON.stringify(body.beteiligte))
+    assert.ok(Array.isArray(body.tags) && body.tags.includes('freier-tag'), 'Freitext-Tag landet im Payload: ' + JSON.stringify(body.tags))
+}
+
+// 7f. Eintrag löschen: Lese-Zeile hat Lösch-Button; zweistufige Bestätigung; dann DELETE + Reload der Detailansicht
+{
+    const r = run('de-DE', false)
+    r.oeffnenButtons[0].listeners.click()
+    await tick()
+    assert.ok(r.detailHost.innerHTML.includes('brsprech-eintrag-loeschen'), 'Lese-Zeile enthält Lösch-Button (can_edit)')
+    const btn = r.detailEls.delEntry
+    btn.listeners.click()
+    await tick()
+    assert.ok(!r.fetches.some(f => f.init && f.init.method === 'DELETE' && f.url.includes('/api/eintraege/9')), 'erster Klick löscht noch nicht (Bestätigung)')
+    assert.equal(btn.dataset.armed, '1', 'erster Klick armiert den Button')
+    btn.listeners.click()
+    await tick()
+    const del = r.fetches.find(f => f.init && f.init.method === 'DELETE' && f.url.includes('/api/eintraege/9'))
+    assert.ok(del, 'zweiter Klick sendet DELETE auf den Eintrag')
+    assert.ok(r.context.window.location.href.includes('oeffnen=7'), 'nach dem Löschen wird die Detailansicht neu geladen: ' + r.context.window.location.href)
 }
 
 // 8. Stift: Zeile wechselt in Inline-Edit-Modus (vorbefüllte Felder, Badges, Anhänge); Speichern ist PUT
@@ -1723,6 +1771,41 @@ function dialogsHostSecPens(r) {
     await tick()
     assert.equal(r.detailHost.innerHTML, htmlVorher2, 'auch das zweite Zeichen im Filterfeld rendert das Detail nicht neu')
     assert.ok(!r.eintraegeTbody.innerHTML.includes('data-entry-id="20"') && r.eintraegeTbody.innerHTML.includes('data-entry-id="21"'), 'Filter weiterhin aktiv')
+    // Aktions-Filter ist ein Textfeld (kein Checkbox-Panel) und filtert per Teilstring (case-insensitive)
+    assert.ok(r.detailHost.innerHTML.includes('data-filter="aktion"'), 'Aktions-Filter wird als Textfeld gerendert (data-filter="aktion")')
+    assert.ok(!r.detailHost.innerHTML.includes('data-kombi-feld="aktion"'), 'Aktions-Filter ist kein Kombifeld mehr (kein data-kombi-feld="aktion")')
+    r.detailEls.filterInputs.aktion.value = 'BERAT'
+    r.detailEls.filterInputs.aktion.listeners.input()
+    await tick()
+    assert.ok(r.eintraegeTbody.innerHTML.includes('data-entry-id="21"') && !r.eintraegeTbody.innerHTML.includes('data-entry-id="20"'), 'Aktions-Textfilter „BERAT“ (case-insensitive Teilstring): nur E21 (Aktion „Beratung“) sichtbar: ' + r.eintraegeTbody.innerHTML.slice(0, 200))
+    r.detailEls.filterInputs.aktion.value = 'abl age'
+    r.detailEls.filterInputs.aktion.listeners.input()
+    await tick()
+    assert.ok(!r.eintraegeTbody.innerHTML.includes('data-entry-id="20"') && !r.eintraegeTbody.innerHTML.includes('data-entry-id="21"'), 'Aktions-Textfilter ohne Treffer: beide ausgeblendet')
+    r.detailEls.filterInputs.aktion.value = ''
+    r.detailEls.filterInputs.aktion.listeners.input()
+    await tick()
+    assert.ok(!r.eintraegeTbody.innerHTML.includes('data-entry-id="20"') && r.eintraegeTbody.innerHTML.includes('data-entry-id="21"'), 'Aktions-Filter geleert: nur noch Inhaltsfilter „alph“ aktiv (E21 sichtbar, E20 nicht)')
+    r.detailEls.filterInputs.inhalt.value = ''
+    r.detailEls.filterInputs.inhalt.listeners.input()
+    await tick()
+    r.detailHost.children['.brsprech-filter-bereich'].value = ''
+    r.detailHost.children['.brsprech-filter-bereich'].listeners.change()
+    await tick()
+    assert.ok(r.eintraegeTbody.innerHTML.includes('data-entry-id="20"') && r.eintraegeTbody.innerHTML.includes('data-entry-id="21"'), 'alle Filter geleert: beide Einträge sichtbar')
+}
+
+// 34b. Zeitzone/Sommerzeit: naive UTC-Datetime-Strings (so liefert die DB sie) duerfen nicht als
+// Lokalzeit geparst werden — sonst verschiebt sich die Terminzeit um den UTC-Offset (Sommer +2h)
+{
+    const E30 = { id: 30, sprechstunden_id: 7, bereich: 'tel', absender: '', beteiligte: [], tags: [], kurzinhalt: 'Sommerzeit-Test', aktion: '', digital: true, wichtig: false, termin_start: '2026-07-15 13:00:00', termin_ende: '2026-07-15 14:00:00', termin_titel: 'DST', anhaenge: [], ergaenzungen: [] }
+    const E31 = { id: 31, sprechstunden_id: 7, bereich: 'tel', absender: '', beteiligte: [], tags: [], kurzinhalt: 'Winterzeit-Test', aktion: '', digital: true, wichtig: false, termin_start: '2026-01-15 13:00:00', termin_ende: '2026-01-15 14:00:00', termin_titel: 'DST', anhaenge: [], ergaenzungen: [] }
+    const r = run('de-DE', false, { eintraege7: [E30, E31] })
+    r.oeffnenButtons[0].listeners.click()
+    await tick()
+    const texte = [...r.detailHost.innerHTML.matchAll(/brsprech-termin-text[^>]*>([^<]*)/g)].map(m => m[1])
+    assert.ok(texte.some(t => t.includes('15:00') && t.includes('16:00')), 'Sommerzeit: naive UTC 13:00–14:00 wird als 15:00–16:00 Europe/Berlin angezeigt: ' + JSON.stringify(texte))
+    assert.ok(texte.some(t => t.includes('14:00') && t.includes('15:00')), 'Winterzeit: naive UTC 13:00–14:00 wird als 14:00–15:00 Europe/Berlin angezeigt: ' + JSON.stringify(texte))
 }
 
 // 35. Volltextsuche über alle Sprechstunden: GET /api/suche, Trefferliste mit Highlight + Öffnen ins Detail
@@ -1763,7 +1846,7 @@ function dialogsHostSecPens(r) {
     assert.ok(r.context.window.location.href.includes('/api/sprechstunden/7/export/pdf?modus=wichtig'), 'PDF nur wichtige Ereignisse: ' + r.context.window.location.href)
 }
 
-// 37. Kombifelder Tags/Aktion in der Filterzeile: Multi-Select mit Checkboxen, ohne Voll-Rerender des Details
+// 37. Tag-Kombifeld + Aktions-Textfeld in der Filterzeile, ohne Voll-Rerender des Details
 {
     const E20 = { id: 20, sprechstunden_id: 7, bereich: 'post', absender: '', beteiligte: [], tags: [], kurzinhalt: 'Beta-Eintrag', aktion: '', digital: true, wichtig: false, termin_start: '', termin_ende: '', anhaenge: [], ergaenzungen: [] }
     const E21 = { id: 21, sprechstunden_id: 7, bereich: 'tel', absender: 'Max', beteiligte: ['Max'], tags: ['dringend'], kurzinhalt: 'Alpha-Eintrag', aktion: 'Beratung', digital: true, wichtig: true, termin_start: '2026-12-05T10:00:00.000Z', termin_ende: '2026-12-05T11:00:00.000Z', anhaenge: [], ergaenzungen: [] }
@@ -1772,10 +1855,10 @@ function dialogsHostSecPens(r) {
     await tick()
     // Kombifelder sitzen im Tablehead, Freitext-Filter für tags/aktion sind entfallen
     assert.ok(r.detailHost.innerHTML.includes('brsprech-kombi" data-kombi-feld="tags"'), 'Tag-Kombifeld im Tablehead')
-    assert.ok(r.detailHost.innerHTML.includes('brsprech-kombi" data-kombi-feld="aktion"'), 'Aktions-Kombifeld im Tablehead')
+    assert.ok(r.detailHost.innerHTML.includes('data-filter="aktion"'), 'Aktions-Filter als Textfeld im Tablehead')
     assert.ok(r.detailHost.innerHTML.includes('data-kombi="tags" value="dringend"'), 'Tag-Option „dringend“ in der Checkbox-Liste')
-    assert.ok(r.detailHost.innerHTML.includes('data-kombi="aktion" value="Beratung"'), 'verwendete Aktion „Beratung“ in der Checkbox-Liste')
-    assert.ok(!r.detailHost.innerHTML.includes('data-filter="tags"') && !r.detailHost.innerHTML.includes('data-filter="aktion"'), 'keine Freitext-Filter mehr für Tags/Aktion')
+    assert.ok(!r.detailHost.innerHTML.includes('data-filter="tags"'), 'kein Freitext-Filter für Tags')
+    assert.ok(r.detailHost.innerHTML.includes('placeholder="Aktion filtern …"'), 'Aktions-Filter als Freitext-Textfeld')
     // Button klappt das Panel auf und wieder zu
     const kombiTags = r.detailEls.kombis.tags
     assert.equal(kombiTags.panel.hidden, true, 'Panel startet zugeklappt')
@@ -1794,13 +1877,11 @@ function dialogsHostSecPens(r) {
     assert.ok(r.eintraegeTbody.innerHTML.includes('data-entry-id="21"') && !r.eintraegeTbody.innerHTML.includes('data-entry-id="20"'), 'Tag-Filter „dringend“ blendet E20 in den Tabellenzeilen aus: ' + r.eintraegeTbody.innerHTML.slice(0, 200))
     assert.equal(r.detailHost.innerHTML, htmlVorher, 'Kombi-Filter rendert das Detail NICHT neu (Fokus bleibt erhalten)')
     assert.ok(kombiTags.btnInhalt.innerHTML.includes('dringend'), 'Kombi-Button zeigt gewählten Tag als Badge: ' + kombiTags.btnInhalt.innerHTML)
-    // Aktions-Filter dazu: E21 hat Aktion „Beratung“ -> bleibt sichtbar
-    const cbAktion = r.detailEls.kombiCheckboxen.aktion
-    cbAktion.checked = true
-    cbAktion.listeners.change()
+    // Aktions-Filter dazu (Textfeld, Teilstring): E21 hat Aktion „Beratung“ -> bleibt sichtbar
+    r.detailEls.filterInputs.aktion.value = 'berat'
+    r.detailEls.filterInputs.aktion.listeners.input()
     await tick()
     assert.ok(r.eintraegeTbody.innerHTML.includes('data-entry-id="21"') && !r.eintraegeTbody.innerHTML.includes('data-entry-id="20"'), 'Tag+Aktion kombiniert: nur E21 sichtbar')
-    assert.ok(r.detailEls.kombis.aktion.btnInhalt.innerHTML.includes('Beratung'), 'Aktions-Button zeigt Badge „Beratung“')
     // Tag-Checkbox wieder aus: nur Aktions-Filter aktiv -> E21 bleibt, E20 nicht
     cbTags.checked = false
     cbTags.listeners.change()
@@ -1808,10 +1889,10 @@ function dialogsHostSecPens(r) {
     assert.ok(r.eintraegeTbody.innerHTML.includes('data-entry-id="21"') && !r.eintraegeTbody.innerHTML.includes('data-entry-id="20"'), 'nur Aktions-Filter aktiv: E21 sichtbar, E20 nicht')
     assert.ok(kombiTags.btnInhalt.innerHTML.includes('Alle') && !kombiTags.btnInhalt.innerHTML.includes('dringend'), 'Tag-Button-Badge fällt auf „Alle“ zurück: ' + kombiTags.btnInhalt.innerHTML)
     // Auch Aktion aus -> beide Einträge wieder sichtbar
-    cbAktion.checked = false
-    cbAktion.listeners.change()
+    r.detailEls.filterInputs.aktion.value = ''
+    r.detailEls.filterInputs.aktion.listeners.input()
     await tick()
-    assert.ok(r.eintraegeTbody.innerHTML.includes('data-entry-id="20"') && r.eintraegeTbody.innerHTML.includes('data-entry-id="21"'), 'alle Kombi-Filter aus: beide Einträge sichtbar')
+    assert.ok(r.eintraegeTbody.innerHTML.includes('data-entry-id="20"') && r.eintraegeTbody.innerHTML.includes('data-entry-id="21"'), 'alle Filter aus: beide Einträge sichtbar')
 }
 
 // 38. Mehrfach-Upload pro Ereignis (Drag'n'Drop + Datei-Picker) und Download-Links in der Lese-Zeile

@@ -632,5 +632,53 @@ namespace {
         throw new RuntimeException('Nach gescheiterter Validierung darf nichts gelöscht worden sein.');
     }
 
+    // deleteEntry: Eintrag löschbar für Ersteller/Bearbeiter; Fall-Verknüpfung wird entkoppelt (Text bleibt im Verlauf); Nicht-Bearbeiter und Fremde dürfen nicht löschen
+    {
+        $store7 = new InMemorySprechstundenStore();
+        $svc = $serviceWith($validSnapshot, [['alice', 'br-mitglieder'], ['bob', 'br-mitglieder'], ['carol', 'br-mitglieder']], $store7);
+        $spId = (int)$svc->create('alice', '2026-12-08')['id'];
+        $e1 = $svc->addEntry('alice', $spId, ['bereich' => 'tel', 'kurzinhalt' => 'Zu löschender Eintrag', 'beteiligte' => ['Max']]);
+        $e2 = $svc->addEntry('alice', $spId, ['bereich' => 'post', 'kurzinhalt' => 'Bleibt bestehen']);
+        $fall = $store7->insertFall($spId, ['eintrag_id' => (int)$e1['id'], 'eintrag_ids' => [(int)$e1['id'], (int)$e2['id']], 'eintrag_verlauf' => [
+            ['eintrag_id' => (int)$e1['id'], 'sprechstunden_id' => $spId, 'bereich' => 'tel', 'aktion' => '', 'kurzinhalt' => 'Zu löschender Eintrag', 'datum' => '2026-12-08', 'removed' => false],
+        ], 'thema' => 'Testfall']);
+        // Fremder darf nicht löschen
+        try {
+            $svc->deleteEntry('carol', (int)$e1['id']);
+            throw new RuntimeException('Nicht-Bearbeiter darf Einträge nicht löschen.');
+        } catch (SprechstundenAccessDeniedException) {
+        }
+        if ($store7->getEntryById((int)$e1['id']) === null) {
+            throw new RuntimeException('Verweigertes Löschen darf den Eintrag nicht entfernen.');
+        }
+        // Unbekannter Eintrag -> AccessDenied (fail-closed)
+        try {
+            $svc->deleteEntry('alice', 9999);
+            throw new RuntimeException('Unbekannter Eintrag muss fail-closed abgelehnt werden.');
+        } catch (SprechstundenAccessDeniedException) {
+        }
+        // Ersteller löscht: Eintrag weg, anderer Eintrag bleibt, Fall entkoppelt mit Verlaufstext
+        $svc->deleteEntry('alice', (int)$e1['id']);
+        if ($store7->getEntryById((int)$e1['id']) !== null) {
+            throw new RuntimeException('Gelöschter Eintrag darf nicht mehr abrufbar sein.');
+        }
+        if ($store7->getEntryById((int)$e2['id']) === null) {
+            throw new RuntimeException('Unbeteiligter Eintrag darf nicht mitgelöscht werden.');
+        }
+        $fallAfter = $store7->getFallById((int)$fall['id']);
+        if (($fallAfter['eintrag_id'] ?? null) !== null) {
+            throw new RuntimeException('Fall muss vom gelöschten Eintrag entkoppelt werden (eintrag_id null).');
+        }
+        if (in_array((int)$e1['id'], array_map('intval', $fallAfter['eintrag_ids'] ?? []), true)) {
+            throw new RuntimeException('Gelöschter Eintrag darf nicht mehr in eintrag_ids stehen.');
+        }
+        $verlauf = $fallAfter['eintrag_verlauf'] ?? [];
+        $v1 = null;
+        foreach ($verlauf as $v) { if ((int)($v['eintrag_id'] ?? 0) === (int)$e1['id']) $v1 = $v; }
+        if ($v1 === null || ($v1['removed'] ?? false) !== true || ($v1['kurzinhalt'] ?? '') !== 'Zu löschender Eintrag') {
+            throw new RuntimeException('Gelöschter Eintrag muss im Fall-Verlauf mit removed=true und erhaltenem Text stehen: ' . json_encode($verlauf));
+        }
+    }
+
     echo "SprechstundenServiceTest: OK\n";
 }

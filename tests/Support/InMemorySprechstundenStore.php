@@ -547,6 +547,82 @@ final class InMemorySprechstundenStore implements SprechstundenStore {
         return $affected;
     }
 
+    public function detachFaelleFromEntry(int $eintragId): int
+    {
+        $entry = $this->getEntryById($eintragId);
+        if ($entry === null)
+        {
+            return 0;
+        }
+        $sprechstundenId = (int)$entry['sprechstunden_id'];
+        $spDatum = (string)($this->rows[$sprechstundenId]['sprechstunde_date'] ?? substr((string)($entry['created_at'] ?? ''), 0, 10));
+        $affected = 0;
+        foreach ($this->faelle as $id => $fall)
+        {
+            if ((int)($fall['eintrag_id'] ?? 0) === $eintragId)
+            {
+                $this->faelle[$id]['eintrag_id'] = null;
+                $affected++;
+            }
+            $ids = array_map('intval', $fall['eintrag_ids'] ?? []);
+            $kept = array_values(array_filter($ids, static fn (int $eid): bool => $eid !== $eintragId));
+            if ($kept !== $ids)
+            {
+                $this->faelle[$id]['eintrag_ids'] = $kept;
+            }
+            $verlauf = is_array($fall['eintrag_verlauf'] ?? null) ? $fall['eintrag_verlauf'] : [];
+            $found = false;
+            foreach ($verlauf as $i => $v)
+            {
+                if (isset($v['eintrag_id']) && (int)$v['eintrag_id'] === $eintragId)
+                {
+                    $found = true;
+                    $verlauf[$i]['removed'] = true;
+                    $verlauf[$i]['kurzinhalt'] = (string)($entry['kurzinhalt'] ?? '');
+                    $verlauf[$i]['bereich'] = (string)($entry['bereich'] ?? '');
+                    $verlauf[$i]['aktion'] = (string)($entry['aktion'] ?? '');
+                    $verlauf[$i]['datum'] = $spDatum;
+                }
+            }
+            if (!$found)
+            {
+                $verlauf[] = [
+                    'eintrag_id' => $eintragId,
+                    'sprechstunden_id' => $sprechstundenId,
+                    'bereich' => (string)($entry['bereich'] ?? ''),
+                    'aktion' => (string)($entry['aktion'] ?? ''),
+                    'kurzinhalt' => (string)($entry['kurzinhalt'] ?? ''),
+                    'datum' => $spDatum,
+                    'removed' => true,
+                ];
+            }
+            if ($kept !== $ids || !$found)
+            {
+                $this->faelle[$id]['eintrag_verlauf'] = $verlauf;
+            }
+        }
+        return $affected;
+    }
+
+    public function deleteEntry(int $eintragId): bool
+    {
+        $entry = $this->getEntryById($eintragId);
+        if ($entry === null)
+        {
+            return false;
+        }
+        $spId = (int)$entry['sprechstunden_id'];
+        foreach ($this->anhaenge as $anhangId => $meta)
+        {
+            if ((int)$meta['eintrag_id'] === $eintragId)
+            {
+                unset($this->anhaenge[$anhangId]);
+            }
+        }
+        $this->entries[$spId] = array_values(array_filter($this->entries[$spId] ?? [], static fn (array $e): bool => (int)$e['id'] !== $eintragId));
+        return true;
+    }
+
     public function closeSprechstunde(int $sprechstundenId, string $abgeschlossenAm): ?array
     {
         if (!isset($this->rows[$sprechstundenId]))

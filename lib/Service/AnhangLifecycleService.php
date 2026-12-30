@@ -39,6 +39,29 @@ final class AnhangLifecycleService
         });
     }
 
+    /**
+     * Löscht einen einzelnen Eintrag: Binärdateien der Anhänge zuerst, dann
+     * Fall-Entkopplung (Text bleibt im Verlauf), dann Metadaten + Eintrag.
+     */
+    public function deleteEntry(int $eintragId): bool
+    {
+        $entry = $this->store->getEntryById($eintragId);
+        if ($entry === null)
+        {
+            return false;
+        }
+        return $this->store->withSprechstundeLock((int)$entry['sprechstunden_id'], function () use ($eintragId): bool
+        {
+            if ($this->store->getEntryById($eintragId) === null)
+            {
+                return false;
+            }
+            $this->storage->deleteForEntry($eintragId);
+            $this->store->detachFaelleFromEntry($eintragId);
+            return $this->store->deleteEntry($eintragId);
+        });
+    }
+
     public function deleteForMember(string $memberUid): int
     {
         $count = 0;

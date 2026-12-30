@@ -57,8 +57,16 @@ if (brsprechRoot) {
     return { ok: response.ok, status: response.status, body }
   }
   const pad2 = n => String(n).padStart(2, '0')
+  // Termin-Zeiten kommen als UTC-ISO (mit Z) oder als naive DB-Strings (Y-m-d H:i:s = UTC-Walltime).
+  // Naive Strings duerfen NICHT als Lokalzeit geparst werden, sonst verschiebt sich die Zeit um den
+  // UTC-Offset (Sommerzeit Europe/Berlin +2h, Winter +1h).
+  const parseTerminDate = value => {
+    const s = String(value || '')
+    if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2})?(\.\d+)?$/.test(s)) return new Date(s.replace(' ', 'T') + 'Z')
+    return new Date(s)
+  }
   const isoToLocalInput = iso => {
-    const d = new Date(iso)
+    const d = parseTerminDate(iso)
     if (Number.isNaN(d.getTime())) return ''
     return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`
   }
@@ -151,13 +159,13 @@ if (brsprechRoot) {
     return m ? `${m[3]}.${m[2]}.${m[1]}` : String(value || '')
   }
   const fmtTermin = iso => {
-    const d = new Date(iso)
+    const d = parseTerminDate(iso)
     if (Number.isNaN(d.getTime())) return ''
     return `${l10n.date(d, { day: '2-digit', month: '2-digit', year: 'numeric' })} ${l10n.time(d)}`
   }
   // Kompaktes Termin-Format der Lese-Ansicht: dd.mm.YY HH:ii (lokale Zeit)
   const fmtTerminKurz = iso => {
-    const d = new Date(iso)
+    const d = parseTerminDate(iso)
     if (Number.isNaN(d.getTime())) return ''
     return `${pad2(d.getDate())}.${pad2(d.getMonth() + 1)}.${String(d.getFullYear()).slice(-2)} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`
   }
@@ -165,8 +173,8 @@ if (brsprechRoot) {
   const fmtTerminBereich = (startIso, endeIso) => {
     const start = fmtTerminKurz(startIso)
     if (!endeIso) return start
-    const dStart = new Date(startIso)
-    const dEnde = new Date(endeIso)
+    const dStart = parseTerminDate(startIso)
+    const dEnde = parseTerminDate(endeIso)
     if (Number.isNaN(dStart.getTime()) || Number.isNaN(dEnde.getTime())) return start
     const gleicherTag = dStart.getFullYear() === dEnde.getFullYear() && dStart.getMonth() === dEnde.getMonth() && dStart.getDate() === dEnde.getDate()
     if (gleicherTag) return `${start}–${pad2(dEnde.getHours())}:${pad2(dEnde.getMinutes())}`
@@ -299,8 +307,8 @@ if (brsprechRoot) {
   // Sortierung/Filter der Ereignistabelle: Klick auf eine Kopfzeile sortiert (asc/desc),
   // die Filterzeile im Tablehead schränkt die sichtbaren Zeilen ein.
   let eintragSort = { key: 'default', dir: 1 }
-  // tags/aktion sind Kombifelder (Multi-Select mit Checkboxen) -> Arrays; Treffer per Schnittmenge
-  let eintragFilter = { bereich: '', beteiligte: '', inhalt: '', tags: [], aktion: [], wichtig: false }
+  // tags ist Kombifeld (Multi-Select mit Checkboxen) -> Array; aktion ist Textfeld -> Teilstring
+  let eintragFilter = { bereich: '', beteiligte: '', inhalt: '', tags: [], aktion: '', wichtig: false }
   // Referenz auf die automatisch gestartete leere Edit-Zeile (data-entry-id="neu")
   let neuRowTr = null
   // Globale Panel-Zuklapp-Listener (Klick außerhalb/Escape) nur einmal registrieren
@@ -317,7 +325,7 @@ if (brsprechRoot) {
       }
       if (f.inhalt && !norm(e.kurzinhalt).includes(norm(f.inhalt))) return false
       if (Array.isArray(f.tags) && f.tags.length && !(Array.isArray(e.tags) ? e.tags : []).some(t => f.tags.includes(t))) return false
-      if (Array.isArray(f.aktion) && f.aktion.length && !f.aktion.includes(e.aktion || '')) return false
+      if (f.aktion && !norm(e.aktion).includes(norm(f.aktion))) return false
       return true
     })
     if (eintragSort.key !== 'default') {
@@ -367,6 +375,7 @@ if (brsprechRoot) {
       const ergaenzungen = (Array.isArray(e.ergaenzungen) ? e.ergaenzungen : []).map(g => `<li>${esc(g.text || '')} <span class="brsprech-ergaenzung-meta">${esc(l10n.t('Korrektur von {autor} am {datum}', { autor: String(g.actor_uid || ''), datum: fmtDatum(String(g.created_at || '').slice(0, 10)) }))}</span></li>`).join('')
       const ergHtml = ergaenzungen ? `<ul class="brsprech-ergaenzungen">${ergaenzungen}</ul>` : ''
       const pen = canEdit ? `<button type="button" class="brsprech-eintrag-bearbeiten" data-entry-id="${esc(e.id)}" aria-label="${esc(l10n.t('Eintrag bearbeiten'))}" title="${esc(l10n.t('Eintrag bearbeiten'))}"><span class="icon-rename" aria-hidden="true"></span><span class="hidden-visually">${esc(l10n.t('Eintrag bearbeiten'))}</span></button> ` : ''
+      const del = canEdit ? `<button type="button" class="brsprech-eintrag-loeschen icon-delete" data-entry-id="${esc(e.id)}" aria-label="${esc(l10n.t('Eintrag löschen'))}" title="${esc(l10n.t('Eintrag löschen'))}"><span class="hidden-visually">${esc(l10n.t('Eintrag löschen'))}</span></button>` : ''
       const mogBtn = canEdit ? `<button type="button" class="brsprech-mog-btn${e.mog ? ' brsprech-mog-aktiv' : ''}" data-entry-id="${esc(e.id)}" aria-pressed="${e.mog ? 'true' : 'false'}" aria-label="${esc(e.mog ? l10n.t('MoG-Markierung entfernen') : l10n.t('Für das Monatsgespräch markieren'))}" title="${esc(e.mog ? l10n.t('MoG-Markierung entfernen') : l10n.t('Für das Monatsgespräch markieren'))}">${esc(l10n.t('MoG'))}</button> ` : ''
       // Lese-Ansicht: Termin als "dd.mm.YY HH:ii <Titel>" direkt in der Zelle sichtbar; der
       // Termin-/Anhang-Button wird erst im Bearbeitungsmodus (Stift gedrückt) gerendert
@@ -377,7 +386,7 @@ if (brsprechRoot) {
       // eigener Button/Overlay mehr); Fallaufnahme hängt am „→ Fallaufnahme“-Button vorn beim Inhalt
       const mogBadge = e.mog ? ` <span class="brsprech-badge brsprech-badge-mog">${esc(l10n.t('MoG'))}</span>` : ''
       const artBadge = e.art === 'dpa_veraengerung' ? ` <span class="brsprech-badge brsprech-badge-dpa">${esc(l10n.t('DPA-Verlängerung'))}</span>` : ''
-      return `<tr data-entry-id="${esc(e.id)}" class="brsprech-zeile"><td data-label="${esc(l10n.t('Bereich'))}">${esc(bereichLabel(e.bereich))}</td><td data-label="${esc(l10n.t('Beteiligte'))}">${bet || esc(e.absender || '')}</td><td data-label="${esc(l10n.t('Inhalt'))}">${esc(e.kurzinhalt || '')}${e.wichtig ? ` <span class="brsprech-badge brsprech-badge-wichtig">${esc(l10n.t('Wichtig'))}</span>` : ''}${mogBadge}${artBadge}${ergHtml}</td><td data-label="${esc(l10n.t('Tags'))}" class="brsprech-tags-zelle">${tags}</td><td data-label="${esc(l10n.t('Aktion'))}">${esc(e.aktion || '')}</td><td data-label="${esc(l10n.t('Termin'))}">${terminAnzeige}</td><td data-label="${esc(l10n.t('Anhänge'))}"><span class="brsprech-anhang-zelle">${anhangLinksHtml(e)}</span></td><td>${mogBtn}${pen}</td></tr>`
+      return `<tr data-entry-id="${esc(e.id)}" class="brsprech-zeile"><td data-label="${esc(l10n.t('Bereich'))}">${esc(bereichLabel(e.bereich))}</td><td data-label="${esc(l10n.t('Beteiligte'))}">${bet || esc(e.absender || '')}</td><td data-label="${esc(l10n.t('Inhalt'))}">${esc(e.kurzinhalt || '')}${e.wichtig ? ` <span class="brsprech-badge brsprech-badge-wichtig">${esc(l10n.t('Wichtig'))}</span>` : ''}${mogBadge}${artBadge}${ergHtml}</td><td data-label="${esc(l10n.t('Tags'))}" class="brsprech-tags-zelle">${tags}</td><td data-label="${esc(l10n.t('Aktion'))}">${esc(e.aktion || '')}</td><td data-label="${esc(l10n.t('Termin'))}">${terminAnzeige}</td><td data-label="${esc(l10n.t('Anhänge'))}"><span class="brsprech-anhang-zelle">${anhangLinksHtml(e)}</span></td><td>${mogBtn}${pen}${del}</td></tr>`
     }).join('')
   }
   // Zeilen-Buttons idempotent binden (dataset-Flag); Buttons in einer offenen Edit-Zeile bleiben der Edit-Zeile vorbehalten
@@ -394,6 +403,30 @@ if (brsprechRoot) {
     const spId = detailSp.id
     const entryOf = btn => detailEntries.find(e => String(e.id) === String(btn.getAttribute('data-entry-id')))
     bindeNeu('.brsprech-eintrag-bearbeiten', btn => starteInlineEdit(btn.getAttribute('data-entry-id')))
+    bindeNeu('.brsprech-eintrag-loeschen', async btn => {
+      const entryId = btn.getAttribute('data-entry-id')
+      const label = btn.getAttribute('aria-label') || btn.textContent
+      // zweistufige Bestätigung direkt am Button (wie Sprechstunde löschen)
+      if (btn.dataset.armed !== '1') {
+        btn.dataset.armed = '1'
+        btn.setAttribute('aria-label', l10n.t('Wirklich löschen?'))
+        window.setTimeout(() => { btn.dataset.armed = '0'; btn.setAttribute('aria-label', label) }, 5000)
+        return
+      }
+      btn.dataset.armed = '0'
+      btn.setAttribute('aria-label', label)
+      try {
+        const response = await fetch(window.OC.generateUrl(`/apps/brsprechstundenbuch/api/eintraege/${entryId}`), {
+          method: 'DELETE',
+          headers: { 'requesttoken': window.OC.requestToken },
+        })
+        if (response.ok) { window.location.href = `${appBase}?oeffnen=${detailSp.id}`; return }
+        const body = await response.json().catch(() => ({}))
+        brsprechSetStatus(body.error || l10n.t('Eintrag konnte nicht gelöscht werden.'))
+      } catch (error) {
+        brsprechSetStatus(l10n.t('Eintrag konnte nicht gelöscht werden.'))
+      }
+    })
     bindeNeu('.brsprech-kalender-btn', btn => openKalenderOverlay(btn.getAttribute('data-entry-id') || '', entryOf(btn), null, btn))
     bindeNeu('.brsprech-anhang-btn', btn => openAnhangOverlay(entryOf(btn), btn))
     bindeNeu('.brsprech-tag-overlay-btn', btn => openTagOverlay(entryOf(btn), btn))
@@ -438,14 +471,11 @@ if (brsprechRoot) {
     bindeNeueZeilen()
   }
 
-  // Kombifelder (Tags/Aktion) in der Filterzeile: Multi-Select als aufklappbares Panel mit Checkboxen.
-  // Optionen: Tags aus den Server-Vorschlägen, Aktionen = feste Vorschläge + tatsächlich verwendete Werte.
+  // Kombifeld (Tags) in der Filterzeile: Multi-Select als aufklappbares Panel mit Checkboxen.
+  // Optionen: Tags aus den Server-Vorschlägen. Aktion ist ein normales Textfeld (s. filterInput).
   const kombiOptionen = (feld) => {
     if (feld === 'tags') return (Array.isArray(vorschlaege.tags) ? vorschlaege.tags : []).slice()
-    const aktionen = new Set()
-    AKTION_VORSCHLAEGE.forEach(a => aktionen.add(l10n.t(a)))
-    ;(Array.isArray(vorschlaege.aktionen) ? vorschlaege.aktionen : []).forEach(a => { if (a) aktionen.add(a) })
-    return Array.from(aktionen).sort((a, b) => String(a).toLowerCase().localeCompare(String(b).toLowerCase()))
+    return []
   }
   const kombiBtnInhalt = (feld) => {
     const gewaehlt = Array.isArray(eintragFilter[feld]) ? eintragFilter[feld] : []
@@ -507,7 +537,7 @@ if (brsprechRoot) {
     const filterInput = (feld, platzhalter) => `<input type="search" class="brsprech-filter-input" data-filter="${feld}" value="${esc(eintragFilter[feld])}" placeholder="${esc(platzhalter)}" aria-label="${esc(platzhalter)}">`
     const thead = `<thead>
       <tr class="brsprech-kopf-zeile">${sortTh('bereich', l10n.t('Bereich'))}${sortTh('beteiligte', l10n.t('Beteiligte'))}${sortTh('inhalt', l10n.t('Inhalt'))}${sortTh('tags', l10n.t('Tags'))}${sortTh('aktion', l10n.t('Aktion'))}${sortTh('termin', l10n.t('Termin'))}<th>${esc(l10n.t('Anhänge'))}</th><th><span class="hidden-visually">${esc(l10n.t('Aktionen'))}</span></th></tr>
-      <tr class="brsprech-filter-zeile"><td><label class="hidden-visually" for="brsprech-filter-bereich">${esc(l10n.t('Bereich filtern'))}</label><select id="brsprech-filter-bereich" class="brsprech-filter-bereich"><option value="">${esc(l10n.t('Alle Bereiche'))}</option>${aktiveBereiche.map(b => `<option value="${esc(b)}"${eintragFilter.bereich === b ? ' selected' : ''}>${esc(bereichLabel(b))}</option>`).join('')}</select></td><td>${filterInput('beteiligte', l10n.t('Beteiligte filtern …'))}</td><td>${filterInput('inhalt', l10n.t('Inhalt filtern …'))}</td><td>${kombiHtml('tags', l10n.t('Tags filtern …'))}</td><td>${kombiHtml('aktion', l10n.t('Aktion filtern …'))}</td><td></td><td></td><td><label class="brsprech-filter-wichtig-label"><input type="checkbox" class="brsprech-filter-wichtig"${eintragFilter.wichtig ? ' checked' : ''}> ${esc(l10n.t('nur wichtige'))}</label></td></tr>
+      <tr class="brsprech-filter-zeile"><td><label class="hidden-visually" for="brsprech-filter-bereich">${esc(l10n.t('Bereich filtern'))}</label><select id="brsprech-filter-bereich" class="brsprech-filter-bereich"><option value="">${esc(l10n.t('Alle Bereiche'))}</option>${aktiveBereiche.map(b => `<option value="${esc(b)}"${eintragFilter.bereich === b ? ' selected' : ''}>${esc(bereichLabel(b))}</option>`).join('')}</select></td><td>${filterInput('beteiligte', l10n.t('Beteiligte filtern …'))}</td><td>${filterInput('inhalt', l10n.t('Inhalt filtern …'))}</td><td>${kombiHtml('tags', l10n.t('Tags filtern …'))}</td><td>${filterInput('aktion', l10n.t('Aktion filtern …'))}</td><td></td><td></td><td><label class="brsprech-filter-wichtig-label"><input type="checkbox" class="brsprech-filter-wichtig"${eintragFilter.wichtig ? ' checked' : ''}> ${esc(l10n.t('nur wichtige'))}</label></td></tr>
     </thead>`
     detailHost.id = `brsprech-sp-${sp.id}`
     detailHost.innerHTML = `
@@ -837,6 +867,13 @@ if (brsprechRoot) {
       })
       suggest.hidden = matches.length === 0
     }
+    // Offener Freitext wird übernommen, sobald das Feld nicht mehr fokussiert ist
+    // (Blur oder Klick auf Speichern) — so landen auch nicht im System bekannte
+    // Beteiligte als Badge im Payload. Beim reinen Tippen (Feld fokussiert) nicht.
+    const commit = () => {
+      if (!input || (typeof document !== 'undefined' && document.activeElement === input)) return
+      if (input.value.trim() !== '') add(input.value)
+    }
     if (input) {
       input.addEventListener('focus', () => renderSuggest(''))
       input.addEventListener('click', () => renderSuggest(input.value))
@@ -860,9 +897,12 @@ if (brsprechRoot) {
           renderSuggest(input.value)
         }, 250)
       })
-      input.addEventListener('blur', () => { window.setTimeout(() => { if (suggest) suggest.hidden = true }, 150) })
+      input.addEventListener('blur', () => {
+        commit()
+        window.setTimeout(() => { if (suggest) suggest.hidden = true }, 150)
+      })
     }
-    return { add, values: () => values.slice(), clear: () => { values.length = 0; render() } }
+    return { add, values: () => values.slice(), clear: () => { values.length = 0; render() }, commit }
   }
   const loadFallEintraege = async spId => {
     const fallEintragSelect = dialogsHost ? dialogsHost.querySelector('#brsprech-fall-eintrag') : null
@@ -1202,6 +1242,7 @@ if (brsprechRoot) {
           const el = fallForm.querySelector(`[name="${name}"]`)
           payload[name] = el ? el.value : ''
         })
+        if (fallTagInput) fallTagInput.commit()
         payload.tags = fallTagInput ? fallTagInput.values() : []
         return payload
       }
@@ -1386,7 +1427,10 @@ if (brsprechRoot) {
     })
     const val = sel => { const el = q(sel); return el ? el.value : '' }
     const chk = sel => { const el = q(sel); return el ? !!el.checked : false }
-    const payloadBauen = () => ({
+    const payloadBauen = () => {
+      betInput.commit()
+      tagInput.commit()
+      return {
       bereich: val('.brsprech-edit-bereich'),
       beteiligte: betInput.values(),
       kurzinhalt: val('.brsprech-edit-kurzinhalt'),
@@ -1397,7 +1441,8 @@ if (brsprechRoot) {
       termin_start: entry ? (entry.termin_start || '') : (terminOverride ? terminOverride.start : ''),
       termin_ende: entry ? (entry.termin_ende || '') : (terminOverride ? terminOverride.ende : ''),
       termin_titel: entry ? (entry.termin_titel || '') : (terminOverride ? (terminOverride.titel || '') : ''),
-    })
+      }
+    }
     // Autosave für neue Zeilen: Sobald ein Feld der Zeile Inhalt hat, wird (debounced) gespeichert
     let autoSavedId = null
     let autoSaveTimer = null
@@ -2170,6 +2215,7 @@ if (brsprechRoot) {
   const poolTagEditor = mkTagEditor('brsprech-tags-pool', tagPoolCfg)
   const tagsSpeichernBtn = document.getElementById('brsprech-tags-speichern')
   if (tagsSpeichernBtn) tagsSpeichernBtn.addEventListener('click', async () => {
+    if (poolTagEditor) poolTagEditor.commit()
     const tags = poolTagEditor ? poolTagEditor.values() : []
     // zentral löschen: Tags, die gegenüber dem gerenderten Stand entfernt wurden
     const geloeschte = (Array.isArray(tagPoolCfg) ? tagPoolCfg : []).filter(t => !tags.includes(t))

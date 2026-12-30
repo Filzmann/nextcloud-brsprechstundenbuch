@@ -168,6 +168,8 @@
         "Einstellungen": "Settings",
         "Einsätze (aktuell)": "Assignments (current)",
         "Eintrag bearbeiten": "Edit entry",
+        "Eintrag löschen": "Delete entry",
+        "Eintrag konnte nicht gelöscht werden.": "Entry could not be deleted.",
         "Eintrag einem Einzelfall zuordnen": "Assign entry to a case",
         "Eintrag gespeichert.": "Entry saved.",
         "Eintrag konnte nicht gespeichert werden.": "The entry could not be saved.",

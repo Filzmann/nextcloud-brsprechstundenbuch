@@ -12,6 +12,42 @@ use OCP\IDBConnection;
 
 final class DbSprechstundenStore implements SprechstundenStore
 {
+    /**
+     * In der DB liegen Datetime-Spalten als naive UTC-Walltime (Y-m-d H:i:s, ohne Zeitzone).
+     * Beim Lesen als UTC interpretieren und als UTC-ISO ausgeben, damit Clients (Browser in
+     * lokaler Zeitzone, PHP-default Europe/Berlin) die Zeit nicht um den UTC-Offset verschieben.
+     */
+    public static function storedDateTimeToUtcIso(mixed $value): ?string
+    {
+        if ($value === null || $value === '')
+        {
+            return null;
+        }
+        if ($value instanceof DateTimeInterface)
+        {
+            return $value->setTimezone(new DateTimeZone('UTC'))->format(DATE_ATOM);
+        }
+        if (!is_string($value))
+        {
+            return null;
+        }
+        $v = trim($value);
+        // Naive Werte (kein Z/Offset) explizit als UTC parsen
+        if (preg_match('/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2})?(\.\d+)?$/', $v) === 1)
+        {
+            $v = str_replace(' ', 'T', $v) . 'Z';
+        }
+        try
+        {
+            $parsed = new DateTimeImmutable($v);
+        }
+        catch (\Exception)
+        {
+            return null;
+        }
+        return $parsed->setTimezone(new DateTimeZone('UTC'))->format(DATE_ATOM);
+    }
+
     private const TABLE = 'brsprech_sp';
 
     private const SP_COLUMNS = ['id', 'member_uid', 'sprechstunde_date', 'anlass', 'start_time', 'end_time', 'vorbereitung', 'nachbereitung', 'status', 'abgeschlossen_am', 'created_at'];
@@ -767,6 +803,104 @@ final class DbSprechstundenStore implements SprechstundenStore
         return $affected;
     }
 
+    public function detachFaelleFromEntry(int $eintragId): int
+    {
+        $entry = $this->getEntryById($eintragId);
+        if ($entry === null)
+        {
+            return 0;
+        }
+        $sprechstundenId = (int)$entry['sprechstunden_id'];
+        $sp = $this->getById($sprechstundenId);
+        $spDatum = is_array($sp) ? (string)($sp['sprechstunde_date'] ?? '') : '';
+        if ($spDatum === '')
+        {
+            $spDatum = substr((string)($entry['created_at'] ?? ''), 0, 10);
+        }
+        $upd = $this->db->getQueryBuilder();
+        $affected = $upd->update(self::TABLE_FAELLE)
+            ->set('eintrag_id', $upd->createNamedParameter(null, IQueryBuilder::PARAM_INT))
+            ->where($upd->expr()->eq('eintrag_id', $upd->createNamedParameter($eintragId, IQueryBuilder::PARAM_INT)))
+            ->executeStatement();
+        $select = $this->db->getQueryBuilder();
+        $rows = $select->select('id', 'eintrag_ids', 'eintrag_verlauf')
+            ->from(self::TABLE_FAELLE)
+            ->where($select->expr()->isNotNull('eintrag_ids'))
+            ->executeQuery()
+            ->fetchAllAssociative();
+        foreach ($rows as $row)
+        {
+            $ids = json_decode((string)$row['eintrag_ids'], true);
+            if (!is_array($ids))
+            {
+                continue;
+            }
+            $kept = array_values(array_filter(array_map('intval', $ids), static fn (int $id): bool => $id !== $eintragId));
+            if ($kept === array_map('intval', $ids))
+            {
+                continue;
+            }
+            $verlauf = json_decode((string)$row['eintrag_verlauf'], true);
+            if (!is_array($verlauf))
+            {
+                $verlauf = [];
+            }
+            foreach ($verlauf as $i => $v)
+            {
+                if (isset($v['eintrag_id']) && (int)$v['eintrag_id'] === $eintragId)
+                {
+                    $verlauf[$i]['removed'] = true;
+                    $verlauf[$i]['kurzinhalt'] = (string)($entry['kurzinhalt'] ?? '');
+                    $verlauf[$i]['bereich'] = (string)($entry['bereich'] ?? '');
+                    $verlauf[$i]['aktion'] = (string)($entry['aktion'] ?? '');
+                    $verlauf[$i]['datum'] = $spDatum;
+                }
+            }
+            if (!in_array($eintragId, array_map('intval', array_column($verlauf, 'eintrag_id')), true))
+            {
+                $verlauf[] = [
+                    'eintrag_id' => $eintragId,
+                    'sprechstunden_id' => $sprechstundenId,
+                    'bereich' => (string)($entry['bereich'] ?? ''),
+                    'aktion' => (string)($entry['aktion'] ?? ''),
+                    'kurzinhalt' => (string)($entry['kurzinhalt'] ?? ''),
+                    'datum' => $spDatum,
+                    'removed' => true,
+                ];
+            }
+            $upd2 = $this->db->getQueryBuilder();
+            $upd2->update(self::TABLE_FAELLE)
+                ->set('eintrag_ids', $upd2->createNamedParameter(json_encode($kept, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)))
+                ->set('eintrag_verlauf', $upd2->createNamedParameter(json_encode($verlauf, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)))
+                ->where($upd2->expr()->eq('id', $upd2->createNamedParameter((int)$row['id'], IQueryBuilder::PARAM_INT)))
+                ->executeStatement();
+        }
+        return $affected;
+    }
+
+    public function deleteEntry(int $eintragId): bool
+    {
+        $this->db->beginTransaction();
+        try
+        {
+            $del = $this->db->getQueryBuilder();
+            $del->delete(self::TABLE_ANHAENGE)
+                ->where($del->expr()->eq('eintrag_id', $del->createNamedParameter($eintragId, IQueryBuilder::PARAM_INT)))
+                ->executeStatement();
+            $del2 = $this->db->getQueryBuilder();
+            $affected = $del2->delete(self::TABLE_ENTRIES)
+                ->where($del2->expr()->eq('id', $del2->createNamedParameter($eintragId, IQueryBuilder::PARAM_INT)))
+                ->executeStatement();
+            $this->db->commit();
+            return $affected > 0;
+        }
+        catch (\Throwable $e)
+        {
+            $this->db->rollBack();
+            throw $e;
+        }
+    }
+
     public function closeSprechstunde(int $sprechstundenId, string $abgeschlossenAm): ?array
     {
         $qb = $this->db->getQueryBuilder();
@@ -860,9 +994,9 @@ final class DbSprechstundenStore implements SprechstundenStore
         }
         foreach (['termin_start', 'termin_ende', 'created_at'] as $key)
         {
-            if (isset($row[$key]) && $row[$key] instanceof DateTimeInterface)
+            if (isset($row[$key]) && $row[$key] !== null && $row[$key] !== '')
             {
-                $row[$key] = $row[$key]->setTimezone(new DateTimeZone('UTC'))->format(DATE_ATOM);
+                $row[$key] = self::storedDateTimeToUtcIso($row[$key]) ?? $row[$key];
             }
         }
         if (!array_key_exists('termin_titel', $row) || $row['termin_titel'] === null)
