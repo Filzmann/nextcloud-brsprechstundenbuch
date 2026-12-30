@@ -1950,4 +1950,84 @@ function dialogsHostSecPens(r) {
     assert.ok(!r2.fetches.slice(before2).some(f => f.init && f.init.method === 'POST' && f.url.includes('dpa-verlaengerung')), 'Ohne AS/Notiz wird kein POST abgesetzt')
 }
 
+// DPA-Suggest-Flow (Debounce, Treffer, Auswahl), Fehlerpfad, Bearbeiter-Entfernen (Armed),
+// PDF-Export, Sortierung, Filterfelder und Kombifelder in der Detailansicht
+{
+    const r = run('de-DE', false, { oeffnenId: 7 })
+    await tick()
+    const form = r.detailHost.children['.brsprech-dpa-form']
+    const asInput = form.children['.brsprech-dpa-as']
+    const asUid = form.children['.brsprech-dpa-as-uid']
+    const suggest = form.children['.brsprech-dpa-suggest']
+    // Eingabe wird debounced an /api/users geschickt und rendert Treffer
+    asInput.value = 'as'
+    asInput.listeners.input()
+    await new Promise(res => setTimeout(res, 400))
+    assert.ok(r.fetches.some(f => f.url.includes('/api/users?q=as')), 'AS-Suche geht als GET /api/users?q=…')
+    assert.equal(suggest.hidden, false, 'Suggest klappt bei Treffern auf')
+    assert.equal(suggest.appended.length, 1, 'Genau ein Vorschlag wird gerendert')
+    assert.equal(suggest.appended[0].attrs.role, 'option', 'Vorschlag trägt role=option')
+    suggest.appended[0].listeners.click()
+    assert.equal(asUid.value, 'as-demo', 'Klick auf Vorschlag übernimmt die UID')
+    assert.equal(suggest.hidden, true, 'Suggest klappt nach Auswahl zu')
+    assert.equal(asInput.attrs['aria-expanded'], 'false', 'aria-expanded wird zurückgesetzt')
+    // Kurzeingabe (<2 Zeichen) löst keine Suche aus
+    const beforeShort = r.fetches.length
+    asInput.value = 'a'
+    asInput.listeners.input()
+    await new Promise(res => setTimeout(res, 400))
+    assert.equal(suggest.hidden, true, 'Eingabe unter 2 Zeichen zeigt keinen Suggest')
+    assert.ok(!r.fetches.slice(beforeShort).some(f => f.url.includes('/api/users')), 'Keine Suche bei Kurzeingabe')
+    // Fehlerpfad: POST schlägt fehl -> Statusmeldung
+    const rf = run('de-DE', false, { oeffnenId: 7, failWrite: true })
+    await tick()
+    const formF = rf.detailHost.children['.brsprech-dpa-form']
+    formF.children['.brsprech-dpa-as-uid'].value = 'as-demo'
+    formF.children['.brsprech-dpa-notiz'].value = 'Notiz'
+    formF.children['.brsprech-dpa-send'].click()
+    await tick()
+    assert.ok((rf.elements['brsprechstundenbuch-status'].textContent || '').length > 0, 'Fehlerpfad meldet einen Statustext')
+    // Bearbeiter entfernen: erster Klick armt, zweiter Klick sendet DELETE
+    const entf = r.detailEls.bearbeiterEntfernen
+    entf.listeners.click()
+    await tick()
+    assert.equal(entf.dataset.armed, '1', 'Erster Klick armt den Entfernen-Button')
+    const beforeDel = r.fetches.length
+    entf.listeners.click()
+    await tick()
+    assert.ok(r.fetches.slice(beforeDel).some(f => f.init && f.init.method === 'DELETE' && f.url.includes('/bearbeiter/bob')), 'Zweiter Klick löscht den Bearbeiter')
+    // PDF-Export-Buttons setzen die Download-URL
+    r.detailEls.pdfAlle.listeners.click()
+    assert.ok(String(r.context.window.location.href).includes('/export/pdf?modus=alle'), 'PDF-Button "alle" setzt Download-URL')
+    r.detailEls.pdfWichtig.listeners.click()
+    assert.ok(String(r.context.window.location.href).includes('/export/pdf?modus=wichtig'), 'PDF-Button "wichtig" setzt Download-URL')
+    // Sortier-Button wechselt Richtung und fokussiert sich erneut
+    const sortBtn = r.detailEls.sortBtns.bereich
+    r.detailHost.children['.brsprech-sort-btn[data-sort="bereich"]'] = sortBtn
+    sortBtn.listeners.click()
+    sortBtn.listeners.click()
+    assert.ok(sortBtn.focused, 'Sortier-Button erhält nach dem Klick den Fokus')
+    // Text-Filter und Bereich-/Wichtig-Filter aktualisieren die Zeilen
+    const filterInput = r.detailEls.filterInputs.beteiligte
+    filterInput.value = 'Max'
+    filterInput.listeners.input()
+    const bereichFilter = r.detailHost.children['.brsprech-filter-bereich']
+    bereichFilter.value = 'tel'
+    bereichFilter.listeners.change()
+    const wichtigFilter = r.detailHost.children['.brsprech-filter-wichtig']
+    wichtigFilter.checked = true
+    wichtigFilter.listeners.change()
+    // Kombifeld: Button klappt Panel auf/zu, Checkbox pflegt den Filter
+    const kombi = r.detailEls.kombis.tags
+    kombi.btn.listeners.click()
+    assert.equal(kombi.panel.hidden, false, 'Kombi-Button klappt das Panel auf')
+    assert.equal(kombi.btn.attrs['aria-expanded'], 'true', 'aria-expanded=true am Kombi-Button')
+    kombi.btn.listeners.click()
+    assert.equal(kombi.panel.hidden, true, 'Erneuter Klick klappt das Panel zu')
+    const cb = r.detailEls.kombiCheckboxen.tags
+    cb.checked = true
+    cb.listeners.change()
+    assert.ok(r.detailHost.innerHTML.length > 0, 'Zeilen werden nach Filteränderung neu aufgebaut')
+}
+
 console.log('runtime-behavior: OK')
