@@ -18,12 +18,12 @@ namespace {
         throw new RuntimeException('DEFAULTS-Keys müssen den Kanon-Bereichen entsprechen.');
     }
 
-    // Default: ohne gespeicherten Wert sind alle 7 Bereiche mit Labels aktiv
+    // Default: ohne gespeicherten Wert sind alle 8 Bereiche mit Labels aktiv
     $config = new FakeAppConfig();
     $store = new InMemorySprechstundenStore();
     $service = new BereichsKonfigurationService($config, $store);
     if ($service->konfiguration() !== $defaults) {
-        throw new RuntimeException('Default-Konfiguration muss alle 7 Bereiche mit Labels liefern: ' . json_encode($service->konfiguration()));
+        throw new RuntimeException('Default-Konfiguration muss alle 8 Bereiche mit Labels liefern: ' . json_encode($service->konfiguration()));
     }
     if ($service->activeBereiche() !== SprechstundenService::BEREICHE) {
         throw new RuntimeException('Default muss alle Bereichs-Keys liefern.');

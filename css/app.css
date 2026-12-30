@@ -27,6 +27,12 @@
 #brsprechstundenbuch-app .brsprech-badge { display: inline-flex; align-items: center; gap: 2px; border: 1px solid var(--color-border-dark); border-radius: 10px; background: var(--color-background-dark); padding: 1px 4px 1px 8px; margin: 1px 3px 1px 0; font-size: 0.9em; }
 /* NC 35: --color-error ist ein helles Rosa (#FFE7E7) — Textfarbe ist --color-error-text (#8A0000), nicht --color-primary-text (weiß), sonst ist der Kontrast zu schlecht */
 #brsprechstundenbuch-app .brsprech-badge-wichtig { background: var(--color-error); color: var(--color-error-text); border-color: var(--color-error-text); font-weight: 600; }
+#brsprechstundenbuch-app .brsprech-badge-mog { background: var(--color-primary-element); color: var(--color-primary-text); border-color: var(--color-primary-element); font-weight: 600; }
+#brsprechstundenbuch-app .brsprech-mog-btn, #brsprechstundenbuch-app .brsprech-fall-mog, #brsprechstundenbuch-app .brsprech-mog-entmarken { border: 1px solid var(--color-border-dark); background: var(--color-main-background); color: var(--color-main-text); border-radius: 4px; cursor: pointer; padding: 2px 6px; font-weight: 600; }
+#brsprechstundenbuch-app .brsprech-mog-btn.brsprech-mog-aktiv, #brsprechstundenbuch-app .brsprech-fall-mog.brsprech-mog-aktiv { background: var(--color-primary-element); color: var(--color-primary-text); border-color: var(--color-primary-element); }
+#brsprechstundenbuch-app .brsprech-mog-btn:focus-visible, #brsprechstundenbuch-app .brsprech-fall-mog:focus-visible, #brsprechstundenbuch-app .brsprech-mog-entmarken:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 1px; }
+#brsprechstundenbuch-app .brsprech-mog-liste { list-style: none; padding: 0; margin: 4px 0 12px; }
+#brsprechstundenbuch-app .brsprech-mog-liste li { padding: 4px 0; border-bottom: 1px solid var(--color-border); }
 #brsprechstundenbuch-app .brsprech-badge-remove { border: none; background: transparent; cursor: pointer; padding: 0 2px; color: inherit; font-weight: bold; }
 #brsprechstundenbuch-app .brsprech-badge-input { position: relative; border: 1px solid var(--color-border-dark); border-radius: 4px; padding: 2px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; background: var(--color-main-background); }
 #brsprechstundenbuch-app .brsprech-badge-input:focus-within { outline: 2px solid var(--color-primary); outline-offset: 1px; }
@@ -304,3 +310,13 @@
 #brsprechstundenbuch-app .brsprech-tag-cloud { max-height: 3.6em; overflow-y: auto; overflow-x: hidden; padding: 1px; }
 #brsprechstundenbuch-app .brsprech-tag-overlay-btn { display: inline-flex; align-items: center; gap: 3px; margin-top: 2px; border: 1px solid var(--color-border-dark); border-radius: 10px; background: var(--color-background-dark); color: var(--color-main-text); cursor: pointer; padding: 1px 8px; font-size: .85em; }
 #brsprechstundenbuch-app .brsprech-tag-overlay-btn:hover, #brsprechstundenbuch-app .brsprech-tag-overlay-btn:focus-visible { background: var(--color-primary-element-light); outline: 2px solid var(--color-primary); outline-offset: 1px; }
+
+/* DPA-Verlängerung: Eintragsart im Sprechstundenbuch (Eintrag an flz_dpa-V1-Vertrag) */
+#brsprechstundenbuch-app .brsprech-badge-dpa { background: var(--color-primary-element); color: var(--color-primary-text); border-color: var(--color-primary-element); }
+#brsprechstundenbuch-app .brsprech-dpa-form { position: relative; margin: 8px 0; padding: 10px 12px; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-background-dark); max-width: 560px; }
+#brsprechstundenbuch-app .brsprech-dpa-form p { margin: 6px 0; display: flex; flex-direction: column; gap: 4px; }
+#brsprechstundenbuch-app .brsprech-dpa-form label { font-weight: 600; }
+#brsprechstundenbuch-app .brsprech-dpa-as { padding-right: 4px; }
+#brsprechstundenbuch-app .brsprech-dpa-suggest { position: absolute; top: 100%; left: 12px; right: 12px; z-index: 10; list-style: none; margin: 2px 0 0; padding: 0; border: 1px solid var(--color-border); border-radius: 4px; background: var(--color-main-background); max-height: 240px; overflow-y: auto; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2); }
+#brsprechstundenbuch-app .brsprech-dpa-suggest li { margin: 0; padding: 8px 10px; cursor: pointer; }
+#brsprechstundenbuch-app .brsprech-dpa-suggest li:hover, #brsprechstundenbuch-app .brsprech-dpa-suggest li:focus { background: var(--color-background-hover); }

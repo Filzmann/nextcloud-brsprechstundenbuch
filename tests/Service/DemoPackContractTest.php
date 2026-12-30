@@ -50,9 +50,11 @@ namespace {
     if ($demoUser === null) {
         throw new RuntimeException('install() muss das Demokonto flz-demo-sprechstunde-br anlegen.');
     }
-    $demoGroup = $groups->get('flz-demo-sprechstunde');
-    if ($demoGroup === null || !$demoGroup->inGroup($demoUser)) {
-        throw new RuntimeException('Das Demokonto muss in der Demo-Gruppe flz-demo-sprechstunde liegen.');
+    if ($groups->get('BR-Mitglieder') !== null) {
+        throw new RuntimeException('install() darf die Demo-Gruppe flz-demo-sprechstunde nicht automatisch anlegen.');
+    }
+    if (!in_array('BR-Mitglieder', $result['accounts']['proposedGroups'] ?? [], true)) {
+        throw new RuntimeException('Die Demo-Gruppe muss als Neuanlage-Vorschlag gemeldet werden.');
     }
     $registry = json_decode($config->getValueString('flz-suite-demo', 'demo_account_registry', ''), true);
     if (!is_array($registry) || ($registry['flz-demo-sprechstunde-br']['ownerAppId'] ?? null) !== 'brsprechstundenbuch-demo') {
@@ -102,11 +104,11 @@ namespace {
     if (($cleanup['deletedSprechstunden'] ?? null) !== 2) {
         throw new RuntimeException('cleanup() muss die Anzahl entfernter Demo-Sprechstunden melden.');
     }
-    if (($cleanup['deletedUsers'] ?? null) !== 1 || ($cleanup['deletedGroups'] ?? null) !== 1) {
-        throw new RuntimeException('cleanup() muss Demokonto und Demo-Gruppe über die Suite-Registry entfernen.');
+    if (($cleanup['deletedUsers'] ?? null) !== 1 || ($cleanup['deletedGroups'] ?? null) !== 0) {
+        throw new RuntimeException('cleanup() muss das Demokonto entfernen; nicht angelegte Demo-Gruppen werden nicht gelöscht.');
     }
-    if ($users->get('flz-demo-sprechstunde-br') !== null || $groups->get('flz-demo-sprechstunde') !== null) {
-        throw new RuntimeException('cleanup() muss Demokonto und Demo-Gruppe tatsächlich löschen.');
+    if ($users->get('flz-demo-sprechstunde-br') !== null || $groups->get('BR-Mitglieder') !== null) {
+        throw new RuntimeException('cleanup() muss das Demokonto tatsächlich löschen; die nie angelegte Demo-Gruppe bleibt abwesend.');
     }
     // Fremddaten unberührt.
     if (count($store->listForMember('real-br')) !== 1) {

@@ -25,7 +25,8 @@ use OCP\IAppConfig;
  */
 final class BrSprechstundenbuchDemoPackService implements DemoContentPackInterface {
     public const PACK_ID = 'brsprechstundenbuch-demo';
-    public const DEMO_GROUP = 'flz-demo-sprechstunde';
+    // Reale Rollengruppe: BR-Mitglieder (statt Demo-Gruppe), damit sie produktiv weiterverwendet wird.
+    public const DEMO_GROUP = 'BR-Mitglieder';
     public const DEMO_MEMBER_UID = 'flz-demo-sprechstunde-br';
     private const ACTIVE_KEY = 'demo_content_active';
 
@@ -70,9 +71,17 @@ final class BrSprechstundenbuchDemoPackService implements DemoContentPackInterfa
             ]);
             $sprechstundenIds[] = (int)$row['id'];
             foreach ($demo['eintraege'] as $entry) {
+                // 'fall' ist ein UI-Marker der Demo-Fixture, keine Tabellenspalte.
+                $entryHasFall = !empty($entry['fall']);
+                unset($entry['fall']);
+                foreach (['termin_start', 'termin_ende'] as $terminKey) {
+                    if (is_string($entry[$terminKey] ?? null)) {
+                        $entry[$terminKey] = new DateTimeImmutable($entry[$terminKey], new DateTimeZone('UTC'));
+                    }
+                }
                 $stored = $this->store->insertEntry((int)$row['id'], $entry + ['created_at' => new DateTimeImmutable('now', new DateTimeZone('UTC'))]);
                 $eintraege++;
-                if (!empty($demo['fall']) && ($entry['fall'] ?? false)) {
+                if (!empty($demo['fall']) && $entryHasFall) {
                     $this->store->insertFall((int)$row['id'], $demo['fall'] + [
                         'eintrag_id' => (int)$stored['id'],
                         'eintrag_ids' => [(int)$stored['id']],

@@ -120,6 +120,20 @@ interface SprechstundenStore
     /** @return list<array<string, mixed>> */
     public function listAllFaelle(): array;
 
+    /**
+     * Alle mit MoG (Monatsgespräch) markierten Einträge, angereichert um die
+     * Sprechstunden-Metadaten sprechstunde_date/member_uid.
+     * @return list<array<string, mixed>>
+     */
+    public function listMogEntries(): array;
+
+    /**
+     * Alle mit MoG (Monatsgespräch) markierten Einzelfälle, angereichert um
+     * sprechstunde_date (null bei entkoppelten Fällen).
+     * @return list<array<string, mixed>>
+     */
+    public function listMogFaelle(): array;
+
     /** @return list<string> distinct member_uid aller Sprechstunden */
     public function listMemberUids(): array;
 

@@ -66,6 +66,31 @@ namespace {
     $admin = $result->rules()[4];
     if ($admin->condition()->operator() !== 'nextcloud-admin') throw new RuntimeException('Bereichskonfig muss Nextcloud-Admin verlangen.');
 
+    // Gruppen-Berechtigungsmodell V1 wird mitgeliefert und ist fail-closed parsebar
+    $modelData = $result->groupPermissionModel();
+    if (!is_array($modelData)) throw new RuntimeException('Provider muss das gruppenbezogene Berechtigungsmodell (Array) liefern.');
+    $model = \OCA\BrSprechstundenbuch\Vendor\Filzmann\Shared\Permission\V1\GroupPermissionModel::fromArray($modelData);
+    $lines = $model->lines();
+    if ($model->appId() !== 'brsprechstundenbuch' || count($lines) !== 4) throw new RuntimeException('Modell muss 4 Zeilen liefern (own lesen/schreiben/ausführen + group lesen).');
+    [$ownRead, $ownWrite, $ownExecute, $group] = $lines;
+    $ownScope = \OCA\BrSprechstundenbuch\Vendor\Filzmann\Shared\Permission\V1\PermissionScope::Own;
+    $ownCondition = ['operator' => 'all', 'children' => [['operator' => 'group', 'group_id' => 'BR-Mitglieder'], ['operator' => 'self']]];
+    $expectedOps = [
+        \OCA\BrSprechstundenbuch\Vendor\Filzmann\Shared\Permission\V1\PermissionOperation::Read,
+        \OCA\BrSprechstundenbuch\Vendor\Filzmann\Shared\Permission\V1\PermissionOperation::Write,
+        \OCA\BrSprechstundenbuch\Vendor\Filzmann\Shared\Permission\V1\PermissionOperation::Execute,
+    ];
+    foreach ([$ownRead, $ownWrite, $ownExecute] as $i => $own) {
+        if ($own->scope() !== $ownScope || $own->operations() !== [$expectedOps[$i]] || $own->condition() !== $ownCondition) {
+            throw new RuntimeException('own-Zeilen müssen einzeln getrennt sein (lesen/schreiben/ausführen, je group+self).');
+        }
+    }
+    if ($group->scope() !== \OCA\BrSprechstundenbuch\Vendor\Filzmann\Shared\Permission\V1\PermissionScope::Group
+        || $group->operations() !== [\OCA\BrSprechstundenbuch\Vendor\Filzmann\Shared\Permission\V1\PermissionOperation::Read]
+        || $group->condition() !== ['operator' => 'group', 'group_id' => 'BR-Mitglieder']) {
+        throw new RuntimeException('group-Zeile: read auf die BR-Mitgliedergruppe erwartet.');
+    }
+
     // Negativ (fail-closed): ohne Provider-Snapshot keine Regeln, incomplete mit Warnung
     $result = (new BrSprechstundenbuchPermissionProvider($gatewayWith(null)))->collect();
     if (count($result->rules()) !== 2 || $result->complete() || count($result->warnings()) !== 1) {

@@ -6,8 +6,10 @@ namespace OCA\BrSprechstundenbuch\Service;
 
 use DateTimeImmutable;
 use DateTimeZone;
+use DomainException;
 use InvalidArgumentException;
 use OCA\BrSprechstundenbuch\Repository\SprechstundenStore;
+use OCP\IUserManager;
 
 /**
  * Fachlogik der Sprechstunden: Anlegen und Auflisten eigener Sprechstunden,
@@ -16,10 +18,13 @@ use OCA\BrSprechstundenbuch\Repository\SprechstundenStore;
 final class SprechstundenService
 {
     /** Konfigurierbare Bereiche der Sprechstunde (Spec: Post, Tel, E-Mail, Fax, Kopano, Besuch, TODOs). */
-    public const BEREICHE = ['post', 'tel', 'email', 'fax', 'kopano', 'besuch', 'todo'];
+    public const BEREICHE = ['post', 'tel', 'email', 'fax', 'kopano', 'besuch', 'todo', 'dpa_verlaengerung'];
 
     /** Anlässe einer Sprechstunde: regulärer Slot, Nachbereitung der BR-Sitzung oder sonstiger Anlass. */
     public const ANLAESSE = ['regel', 'br_sitzung', 'sonstiges'];
+
+    /** Optionale Eintragsarten; NULL/leer bedeutet regulärer Eintrag. */
+    public const ARTEN = ['dpa_veraengerung'];
 
     private const LIMITS = [
         'absender' => 255,
@@ -34,6 +39,8 @@ final class SprechstundenService
         private BereichsKonfigurationService $bereiche,
         private AnhangLifecycleService $anhaenge,
         private ?TagKonfigurationService $tagKonfig = null,
+        private ?IUserManager $users = null,
+        private ?DpaExtensionGateway $dpaGateway = null,
     )
     {
     }
@@ -147,6 +154,13 @@ final class SprechstundenService
      */
     public function canEdit(string $memberUid, int $sprechstundenId): bool
     {
+        return $this->canEditOwn($memberUid, $sprechstundenId)
+            || $this->canEditInvited($memberUid, $sprechstundenId);
+    }
+
+    /** Ersteller-Schreibrecht (brsprechstundenbuch.sprechstunde.write-own): eigene, offene Sprechstunde. */
+    public function canEditOwn(string $memberUid, int $sprechstundenId): bool
+    {
         if (!$this->access->isBrMember($memberUid))
         {
             return false;
@@ -156,8 +170,34 @@ final class SprechstundenService
         {
             return false;
         }
-        return ($sprechstunde['member_uid'] ?? null) === $memberUid
-            || $this->store->isEditor($sprechstundenId, $memberUid);
+        return ($sprechstunde['member_uid'] ?? null) === $memberUid;
+    }
+
+    /** Bearbeiter-Schreibrecht (brsprechstundenbuch.sprechstunde.write-invited): objektbezogene Einladung. */
+    public function canEditInvited(string $memberUid, int $sprechstundenId): bool
+    {
+        if (!$this->access->isBrMember($memberUid))
+        {
+            return false;
+        }
+        $sprechstunde = $this->store->getById($sprechstundenId);
+        if ($sprechstunde === null || ($sprechstunde['status'] ?? 'offen') === 'abgeschlossen')
+        {
+            return false;
+        }
+        return ($sprechstunde['member_uid'] ?? null) !== $memberUid
+            && $this->store->isEditor($sprechstundenId, $memberUid);
+    }
+
+    /** Einladungsrecht (brsprechstundenbuch.sprechstunde.invite): nur eigene Sprechstunde. */
+    public function canInviteEditor(string $memberUid, int $sprechstundenId): bool
+    {
+        if (!$this->access->isBrMember($memberUid))
+        {
+            return false;
+        }
+        $sprechstunde = $this->store->getById($sprechstundenId);
+        return $sprechstunde !== null && ($sprechstunde['member_uid'] ?? null) === $memberUid;
     }
 
     /** @return array<string, mixed> die Sprechstunde; wirft sonst SprechstundenAccessDeniedException */
@@ -344,6 +384,12 @@ final class SprechstundenService
             throw new InvalidArgumentException('Der Bereich ist nicht zulässig.');
         }
         $entry = ['bereich' => $bereich];
+        $art = $data['art'] ?? null;
+        if ($art !== null && $art !== '' && (!is_string($art) || !in_array($art, self::ARTEN, true)))
+        {
+            throw new InvalidArgumentException('Die Eintragsart ist nicht zulässig.');
+        }
+        $entry['art'] = is_string($art) && $art !== '' ? $art : null;
         $beteiligte = self::normalizeStringList($data['beteiligte'] ?? null, 'beteiligte');
         if ($beteiligte === [] && is_string($data['absender'] ?? null) && trim($data['absender']) !== '')
         {
@@ -364,6 +410,7 @@ final class SprechstundenService
         }
         $entry['digital'] = (bool)($data['digital'] ?? true);
         $entry['wichtig'] = (bool)($data['wichtig'] ?? false);
+        $entry['mog'] = (bool)($data['mog'] ?? false);
         $terminStart = self::normalizeDateTime($data['termin_start'] ?? null);
         $terminEnde = self::normalizeDateTime($data['termin_ende'] ?? null);
         if (($terminStart === null) !== ($terminEnde === null))
@@ -608,6 +655,7 @@ final class SprechstundenService
             }
             $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
             $fall['status'] = 'offen';
+            $fall['mog'] = (bool)($data['mog'] ?? false);
             $fall['tags'] = array_key_exists('tags', $data) ? $this->validateTags($data['tags']) : [];
             $fall['statusverlauf'] = [];
             $fall['eintrag_ids'] = [];
@@ -643,6 +691,63 @@ final class SprechstundenService
     {
         $this->assertBrMember($memberUid);
         return $this->store->listAllFaelle();
+    }
+
+    /**
+     * Setzt die MoG-Markierung (Monatsgespräch) eines Eintrags. Nur Ersteller
+     * oder eingeladene Bearbeiter der zugehörigen Sprechstunde dürfen markieren.
+     * @return array<string, mixed> der aktualisierte Eintrag
+     */
+    public function setEntryMog(string $memberUid, int $eintragId, bool $mog): array
+    {
+        $existing = $this->store->getEntryById($eintragId);
+        if ($existing === null)
+        {
+            throw new SprechstundenAccessDeniedException('Nur der Ersteller oder eingeladene Bearbeiter dürfen diese Sprechstunde bearbeiten.');
+        }
+        $sprechstundenId = (int)$existing['sprechstunden_id'];
+        return $this->store->withSprechstundeLock($sprechstundenId, function () use ($memberUid, $sprechstundenId, $eintragId, $mog): array
+        {
+            $this->assertCanEdit($memberUid, $sprechstundenId);
+            $updated = $this->store->updateEntry($eintragId, ['mog' => $mog])
+                ?? throw new \DomainException('Eintrag nicht gefunden.');
+            return $updated;
+        });
+    }
+
+    /**
+     * Setzt die MoG-Markierung (Monatsgespräch) eines Einzelfalls.
+     * @return array<string, mixed> der aktualisierte Fall
+     */
+    public function setFallMog(string $memberUid, int $fallId, bool $mog): array
+    {
+        $existing = $this->assertFallAccess($memberUid, $fallId);
+        $work = function () use ($fallId, $mog): array
+        {
+            return $this->store->updateFall($fallId, [
+                'mog' => $mog,
+                'updated_at' => new DateTimeImmutable('now', new DateTimeZone('UTC')),
+            ]);
+        };
+        if ($existing['sprechstunden_id'] !== null)
+        {
+            return $this->store->withSprechstundeLock((int)$existing['sprechstunden_id'], $work);
+        }
+        return $work();
+    }
+
+    /**
+     * MoG-Liste für das Monatsgespräch zwischen BR und GF: alle mit MoG
+     * markierten Einträge und Einzelfälle (lesender Zugriff für BR-Mitglieder).
+     * @return array{eintraege: list<array<string, mixed>>, faelle: list<array<string, mixed>>}
+     */
+    public function listMog(string $memberUid): array
+    {
+        $this->assertBrMember($memberUid);
+        return [
+            'eintraege' => $this->store->listMogEntries(),
+            'faelle' => $this->store->listMogFaelle(),
+        ];
     }
 
     /** @param array<string, mixed> $changes @return array<string, mixed> */
@@ -684,6 +789,10 @@ final class SprechstundenService
             if (array_key_exists('tags', $changes))
             {
                 $validated['tags'] = $this->validateTags($changes['tags']);
+            }
+            if (array_key_exists('mog', $changes))
+            {
+                $validated['mog'] = (bool)$changes['mog'];
             }
             $validated['updated_at'] = new DateTimeImmutable('now', new DateTimeZone('UTC'));
             $updatedFall = $this->store->updateFall((int)$fall['id'], $validated);
@@ -960,6 +1069,60 @@ final class SprechstundenService
             $this->assertCanEdit($memberUid, (int)$fall['sprechstunden_id']);
         }
         return $fall;
+    }
+
+    /**
+     * DPA-Verlängerung (Eintragsart dpa_veraengerung): erfasst „bitte um weitere
+     * Absicherung ergänzen" über den öffentlichen V1-Vertrag direkt im offenen
+     * DPA-Fall der Assistenzkraft und legt den Sprechstundeneintrag an. BR-only;
+     * ohne erreichbaren Vertrag (fail-closed null) wird kein Eintrag angelegt.
+     *
+     * @return array<string, mixed> der gespeicherte Eintrag
+     */
+    public function addDpaVerlaengerung(string $memberUid, int $sprechstundenId, string $asUid, string $notiz, ?string $bereich = null): array
+    {
+        if ($this->users === null || $this->dpaGateway === null)
+        {
+            throw new DomainException('Die DPA-Verlängerung ist ohne angebundene DPA-Fallsteuerung nicht verfügbar.');
+        }
+        return $this->store->withSprechstundeLock($sprechstundenId, function () use ($memberUid, $sprechstundenId, $asUid, $notiz, $bereich): array
+        {
+            $this->assertCanEdit($memberUid, $sprechstundenId);
+            $asUid = trim($asUid);
+            $notiz = trim($notiz);
+            if ($asUid === '' || strlen($asUid) > 64)
+            {
+                throw new InvalidArgumentException('Die betroffene Assistenzkraft ist ungültig.');
+            }
+            if ($notiz === '' || strlen($notiz) > self::LIMITS['kurzinhalt'])
+            {
+                throw new InvalidArgumentException('Die Notiz ist ungültig oder zu lang.');
+            }
+            $user = $this->users->get($asUid);
+            if ($user === null || !$user->isEnabled())
+            {
+                throw new InvalidArgumentException('Die betroffene Person muss ein aktives natives Benutzerkonto besitzen.');
+            }
+            $result = $this->dpaGateway->requestExtension($asUid, $notiz);
+            if ($result === null)
+            {
+                throw new InvalidArgumentException('Für diese Person ist kein offener DPA-Fall vorhanden oder die DPA-Fallsteuerung ist nicht verfügbar.');
+            }
+            $entry = $this->validateEntryFields([
+                'bereich' => $bereich ?? ($this->bereiche->activeBereiche()[0] ?? ''),
+                'art' => 'dpa_veraengerung',
+                'beteiligte' => [$asUid],
+                'tags' => [],
+                'kurzinhalt' => $notiz,
+                'aktion' => 'DPA-Verlängerung erfasst (Fall #' . (int)$result['case_id'] . ', gültig ab ' . (string)$result['applies_month'] . ')',
+                'digital' => true,
+                'wichtig' => false,
+                'mog' => false,
+            ]);
+            $entry['kalender_event_uid'] = null;
+            $entry['created_at'] = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+            return $this->store->insertEntry($sprechstundenId, $entry);
+        });
     }
 
     private function assertBrMember(string $memberUid): void

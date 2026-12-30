@@ -52,6 +52,13 @@ final class MembershipSettings
 
     public function configure(string $groupId): void
     {
+        // Neuanlage-Vorschlag "new:<name>": erst beim expliziten Speichern anlegen.
+        if (str_starts_with($groupId, 'new:')) {
+            $groupId = substr($groupId, 4);
+            if (!$this->groups->groupExists($groupId)) {
+                $this->groups->createGroup($groupId);
+            }
+        }
         if ($groupId === '' || trim($groupId) !== $groupId || strlen($groupId) > 255
             || preg_match('/[\x00-\x1F\x7F]/u', $groupId) !== 0 || !$this->groups->groupExists($groupId))
         {

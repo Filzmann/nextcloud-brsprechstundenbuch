@@ -133,6 +133,18 @@ function run(locale, withTranslations, opts = {}) {
     detailHost.qsa['.brsprech-anhang-btn'] = [detailEls.anhang]
     detailHost.qsa['.brsprech-abschluss-btn'] = [detailEls.abschluss]
     detailHost.qsa['.brsprech-loeschen'] = [detailEls.loeschen]
+    // DPA-Verlängerung: Toggle + Formular (AS-Suche, Notiz, Absicherungs-Button)
+    detailEls.dpaToggle = makeEl('dpa-toggle')
+    detailEls.dpaForm = makeEl('dpa-form')
+    detailEls.dpaForm.hidden = true
+    detailEls.dpaForm.children['.brsprech-dpa-as'] = makeEl('dpa-as')
+    detailEls.dpaForm.children['.brsprech-dpa-as-uid'] = makeEl('dpa-as-uid')
+    detailEls.dpaForm.children['.brsprech-dpa-suggest'] = makeEl('dpa-suggest')
+    detailEls.dpaForm.children['.brsprech-dpa-suggest'].hidden = true
+    detailEls.dpaForm.children['.brsprech-dpa-notiz'] = makeEl('dpa-notiz')
+    detailEls.dpaForm.children['.brsprech-dpa-send'] = makeEl('dpa-send')
+    detailHost.children['.brsprech-dpa-toggle'] = detailEls.dpaToggle
+    detailHost.children['.brsprech-dpa-form'] = detailEls.dpaForm
     // Tag-Overlay-Button der Eintragszeile, Sortier-Buttons und Filterfelder im Tablehead
     detailEls.tagOverlay = (() => { const b = makeEl('tag-overlay-9'); b.setAttribute('data-entry-id', '9'); return b })()
     detailHost.qsa['.brsprech-tag-overlay-btn'] = [detailEls.tagOverlay]
@@ -469,6 +481,8 @@ function run(locale, withTranslations, opts = {}) {
             if (method === 'GET' && url.includes('/api/sprechstunden/7/eintraege')) return ok({ eintraege: opts.eintraege7 ? JSON.parse(JSON.stringify(opts.eintraege7)) : [JSON.parse(JSON.stringify(ENTRY9))] })
             if (method === 'GET' && url.includes('/api/suche')) return ok({ treffer: [{ sprechstunde: { id: 7, sprechstunde_date: '2026-12-01', member_uid: 'admin', anlass: 'regel', start_time: '10:00', end_time: '13:00', bearbeiter: [] }, eintraege: [{ ...JSON.parse(JSON.stringify(ENTRY9)), kurzinhalt: 'Urlaubsantrag eingegangen' }] }] })
             if (method === 'GET' && url.includes('/api/sprechstunden/8/eintraege')) return ok({ eintraege: [] })
+            if (method === 'GET' && url.includes('/api/users')) return ok({ users: [{ uid: 'as-demo', displayName: 'As Demo' }] })
+            if (method === 'POST' && url.includes('/eintraege/dpa-verlaengerung')) return ok({ eintrag: { id: 21, art: 'dpa_veraengerung', kurzinhalt: 'Synthetische Notiz' } })
             if (method === 'GET' && url.includes('/api/sprechstunden/9/eintraege')) return ok({ eintraege: [JSON.parse(JSON.stringify(ENTRY9))] })
             if (method === 'GET' && url.endsWith('/api/kalender')) return ok({ kalender: [{ uri: 'personal', display_name: 'Persönlich', shared: false, color: '#0082c9' }, { uri: 'team', display_name: 'Teamkalender', shared: true, color: '#ff8800' }] })
             if (method === 'GET' && /\/api\/faelle\/3\/eintraege/.test(url)) return ok({ eintraege: [JSON.parse(JSON.stringify(ENTRY9))] })
@@ -1899,6 +1913,121 @@ function dialogsHostSecPens(r) {
     for (const label of ['Bereich', 'Beteiligte', 'Inhalt', 'Tags', 'Aktion', 'Termin', 'Anhänge', 'Aktionen']) {
         assert.ok(editLabels.includes(label), `Edit-Zeile trägt data-label "${label}" für die mobile Kartenansicht: ${editLabels.join(', ')}`)
     }
+}
+
+// DPA-Verlängerung: Toggle klappt das Formular auf, Art-Badge in der Zeile, POST an den V1-Vertrag
+{
+    const r = run('de-DE', false, { oeffnenId: 7, eintraege7: [{ ...JSON.parse(JSON.stringify(ENTRY9)), id: 21, art: 'dpa_veraengerung', kurzinhalt: 'Synthetische Notiz' }] })
+    await tick()
+    assert.ok(r.detailHost.innerHTML.includes('brsprech-dpa-toggle'), 'Toolbar enthält DPA-Verlängerung-Toggle (offen + can_edit)')
+    assert.ok(r.detailHost.innerHTML.includes('Bitte um weitere Absicherung ergänzen'), 'Formular enthält Absicherungs-Button')
+    assert.ok(r.detailHost.innerHTML.includes('brsprech-dpa-as') && r.detailHost.innerHTML.includes('brsprech-dpa-notiz'), 'Formular enthält AS-Suche und Notizfeld')
+    const rowStart = r.detailHost.innerHTML.indexOf('<tr data-entry-id="21"')
+    assert.ok(rowStart >= 0, 'Eintrag mit art wird gerendert')
+    const rowHtml = r.detailHost.innerHTML.slice(rowStart, r.detailHost.innerHTML.indexOf('</tr>', rowStart))
+    assert.ok(rowHtml.includes('brsprech-badge-dpa'), 'Eintrag mit art=dpa_veraengerung trägt das DPA-Badge')
+    // Toggle klappt das Formular auf, Senden schickt as_uid+notiz an den Vertrag
+    const form = r.detailHost.children['.brsprech-dpa-form']
+    r.detailHost.children['.brsprech-dpa-toggle'].click()
+    assert.equal(form.hidden, false, 'Toggle klappt das DPA-Formular auf')
+    form.children['.brsprech-dpa-as-uid'].value = 'as-demo'
+    form.children['.brsprech-dpa-notiz'].value = 'Synthetische Notiz'
+    const before = r.fetches.length
+    form.children['.brsprech-dpa-send'].click()
+    await tick()
+    const post = r.fetches.slice(before).find(f => f.init && f.init.method === 'POST' && f.url.includes('/eintraege/dpa-verlaengerung'))
+    assert.ok(post, 'Senden POSTet an /eintraege/dpa-verlaengerung')
+    const body = JSON.parse(post.init.body)
+    assert.equal(body.as_uid, 'as-demo')
+    assert.equal(body.notiz, 'Synthetische Notiz')
+    // Leerer Versand wird abgewiesen (kein POST)
+    const r2 = run('de-DE', false, { oeffnenId: 7 })
+    await tick()
+    const form2 = r2.detailHost.children['.brsprech-dpa-form']
+    const before2 = r2.fetches.length
+    form2.children['.brsprech-dpa-send'].click()
+    await tick()
+    assert.ok(!r2.fetches.slice(before2).some(f => f.init && f.init.method === 'POST' && f.url.includes('dpa-verlaengerung')), 'Ohne AS/Notiz wird kein POST abgesetzt')
+}
+
+// DPA-Suggest-Flow (Debounce, Treffer, Auswahl), Fehlerpfad, Bearbeiter-Entfernen (Armed),
+// PDF-Export, Sortierung, Filterfelder und Kombifelder in der Detailansicht
+{
+    const r = run('de-DE', false, { oeffnenId: 7 })
+    await tick()
+    const form = r.detailHost.children['.brsprech-dpa-form']
+    const asInput = form.children['.brsprech-dpa-as']
+    const asUid = form.children['.brsprech-dpa-as-uid']
+    const suggest = form.children['.brsprech-dpa-suggest']
+    // Eingabe wird debounced an /api/users geschickt und rendert Treffer
+    asInput.value = 'as'
+    asInput.listeners.input()
+    await new Promise(res => setTimeout(res, 400))
+    assert.ok(r.fetches.some(f => f.url.includes('/api/users?q=as')), 'AS-Suche geht als GET /api/users?q=…')
+    assert.equal(suggest.hidden, false, 'Suggest klappt bei Treffern auf')
+    assert.equal(suggest.appended.length, 1, 'Genau ein Vorschlag wird gerendert')
+    assert.equal(suggest.appended[0].attrs.role, 'option', 'Vorschlag trägt role=option')
+    suggest.appended[0].listeners.click()
+    assert.equal(asUid.value, 'as-demo', 'Klick auf Vorschlag übernimmt die UID')
+    assert.equal(suggest.hidden, true, 'Suggest klappt nach Auswahl zu')
+    assert.equal(asInput.attrs['aria-expanded'], 'false', 'aria-expanded wird zurückgesetzt')
+    // Kurzeingabe (<2 Zeichen) löst keine Suche aus
+    const beforeShort = r.fetches.length
+    asInput.value = 'a'
+    asInput.listeners.input()
+    await new Promise(res => setTimeout(res, 400))
+    assert.equal(suggest.hidden, true, 'Eingabe unter 2 Zeichen zeigt keinen Suggest')
+    assert.ok(!r.fetches.slice(beforeShort).some(f => f.url.includes('/api/users')), 'Keine Suche bei Kurzeingabe')
+    // Fehlerpfad: POST schlägt fehl -> Statusmeldung
+    const rf = run('de-DE', false, { oeffnenId: 7, failWrite: true })
+    await tick()
+    const formF = rf.detailHost.children['.brsprech-dpa-form']
+    formF.children['.brsprech-dpa-as-uid'].value = 'as-demo'
+    formF.children['.brsprech-dpa-notiz'].value = 'Notiz'
+    formF.children['.brsprech-dpa-send'].click()
+    await tick()
+    assert.ok((rf.elements['brsprechstundenbuch-status'].textContent || '').length > 0, 'Fehlerpfad meldet einen Statustext')
+    // Bearbeiter entfernen: erster Klick armt, zweiter Klick sendet DELETE
+    const entf = r.detailEls.bearbeiterEntfernen
+    entf.listeners.click()
+    await tick()
+    assert.equal(entf.dataset.armed, '1', 'Erster Klick armt den Entfernen-Button')
+    const beforeDel = r.fetches.length
+    entf.listeners.click()
+    await tick()
+    assert.ok(r.fetches.slice(beforeDel).some(f => f.init && f.init.method === 'DELETE' && f.url.includes('/bearbeiter/bob')), 'Zweiter Klick löscht den Bearbeiter')
+    // PDF-Export-Buttons setzen die Download-URL
+    r.detailEls.pdfAlle.listeners.click()
+    assert.ok(String(r.context.window.location.href).includes('/export/pdf?modus=alle'), 'PDF-Button "alle" setzt Download-URL')
+    r.detailEls.pdfWichtig.listeners.click()
+    assert.ok(String(r.context.window.location.href).includes('/export/pdf?modus=wichtig'), 'PDF-Button "wichtig" setzt Download-URL')
+    // Sortier-Button wechselt Richtung und fokussiert sich erneut
+    const sortBtn = r.detailEls.sortBtns.bereich
+    r.detailHost.children['.brsprech-sort-btn[data-sort="bereich"]'] = sortBtn
+    sortBtn.listeners.click()
+    sortBtn.listeners.click()
+    assert.ok(sortBtn.focused, 'Sortier-Button erhält nach dem Klick den Fokus')
+    // Text-Filter und Bereich-/Wichtig-Filter aktualisieren die Zeilen
+    const filterInput = r.detailEls.filterInputs.beteiligte
+    filterInput.value = 'Max'
+    filterInput.listeners.input()
+    const bereichFilter = r.detailHost.children['.brsprech-filter-bereich']
+    bereichFilter.value = 'tel'
+    bereichFilter.listeners.change()
+    const wichtigFilter = r.detailHost.children['.brsprech-filter-wichtig']
+    wichtigFilter.checked = true
+    wichtigFilter.listeners.change()
+    // Kombifeld: Button klappt Panel auf/zu, Checkbox pflegt den Filter
+    const kombi = r.detailEls.kombis.tags
+    kombi.btn.listeners.click()
+    assert.equal(kombi.panel.hidden, false, 'Kombi-Button klappt das Panel auf')
+    assert.equal(kombi.btn.attrs['aria-expanded'], 'true', 'aria-expanded=true am Kombi-Button')
+    kombi.btn.listeners.click()
+    assert.equal(kombi.panel.hidden, true, 'Erneuter Klick klappt das Panel zu')
+    const cb = r.detailEls.kombiCheckboxen.tags
+    cb.checked = true
+    cb.listeners.change()
+    assert.ok(r.detailHost.innerHTML.length > 0, 'Zeilen werden nach Filteränderung neu aufgebaut')
 }
 
 console.log('runtime-behavior: OK')
