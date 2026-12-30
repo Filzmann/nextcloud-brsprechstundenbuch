@@ -12,6 +12,42 @@ use OCP\IDBConnection;
 
 final class DbSprechstundenStore implements SprechstundenStore
 {
+    /**
+     * In der DB liegen Datetime-Spalten als naive UTC-Walltime (Y-m-d H:i:s, ohne Zeitzone).
+     * Beim Lesen als UTC interpretieren und als UTC-ISO ausgeben, damit Clients (Browser in
+     * lokaler Zeitzone, PHP-default Europe/Berlin) die Zeit nicht um den UTC-Offset verschieben.
+     */
+    public static function storedDateTimeToUtcIso(mixed $value): ?string
+    {
+        if ($value === null || $value === '')
+        {
+            return null;
+        }
+        if ($value instanceof DateTimeInterface)
+        {
+            return $value->setTimezone(new DateTimeZone('UTC'))->format(DATE_ATOM);
+        }
+        if (!is_string($value))
+        {
+            return null;
+        }
+        $v = trim($value);
+        // Naive Werte (kein Z/Offset) explizit als UTC parsen
+        if (preg_match('/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2})?(\.\d+)?$/', $v) === 1)
+        {
+            $v = str_replace(' ', 'T', $v) . 'Z';
+        }
+        try
+        {
+            $parsed = new DateTimeImmutable($v);
+        }
+        catch (\Exception)
+        {
+            return null;
+        }
+        return $parsed->setTimezone(new DateTimeZone('UTC'))->format(DATE_ATOM);
+    }
+
     private const TABLE = 'brsprech_sp';
 
     private const SP_COLUMNS = ['id', 'member_uid', 'sprechstunde_date', 'anlass', 'start_time', 'end_time', 'vorbereitung', 'nachbereitung', 'status', 'abgeschlossen_am', 'created_at'];
@@ -958,9 +994,9 @@ final class DbSprechstundenStore implements SprechstundenStore
         }
         foreach (['termin_start', 'termin_ende', 'created_at'] as $key)
         {
-            if (isset($row[$key]) && $row[$key] instanceof DateTimeInterface)
+            if (isset($row[$key]) && $row[$key] !== null && $row[$key] !== '')
             {
-                $row[$key] = $row[$key]->setTimezone(new DateTimeZone('UTC'))->format(DATE_ATOM);
+                $row[$key] = self::storedDateTimeToUtcIso($row[$key]) ?? $row[$key];
             }
         }
         if (!array_key_exists('termin_titel', $row) || $row['termin_titel'] === null)

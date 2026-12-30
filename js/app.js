@@ -57,8 +57,16 @@ if (brsprechRoot) {
     return { ok: response.ok, status: response.status, body }
   }
   const pad2 = n => String(n).padStart(2, '0')
+  // Termin-Zeiten kommen als UTC-ISO (mit Z) oder als naive DB-Strings (Y-m-d H:i:s = UTC-Walltime).
+  // Naive Strings duerfen NICHT als Lokalzeit geparst werden, sonst verschiebt sich die Zeit um den
+  // UTC-Offset (Sommerzeit Europe/Berlin +2h, Winter +1h).
+  const parseTerminDate = value => {
+    const s = String(value || '')
+    if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2})?(\.\d+)?$/.test(s)) return new Date(s.replace(' ', 'T') + 'Z')
+    return new Date(s)
+  }
   const isoToLocalInput = iso => {
-    const d = new Date(iso)
+    const d = parseTerminDate(iso)
     if (Number.isNaN(d.getTime())) return ''
     return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`
   }
@@ -151,13 +159,13 @@ if (brsprechRoot) {
     return m ? `${m[3]}.${m[2]}.${m[1]}` : String(value || '')
   }
   const fmtTermin = iso => {
-    const d = new Date(iso)
+    const d = parseTerminDate(iso)
     if (Number.isNaN(d.getTime())) return ''
     return `${l10n.date(d, { day: '2-digit', month: '2-digit', year: 'numeric' })} ${l10n.time(d)}`
   }
   // Kompaktes Termin-Format der Lese-Ansicht: dd.mm.YY HH:ii (lokale Zeit)
   const fmtTerminKurz = iso => {
-    const d = new Date(iso)
+    const d = parseTerminDate(iso)
     if (Number.isNaN(d.getTime())) return ''
     return `${pad2(d.getDate())}.${pad2(d.getMonth() + 1)}.${String(d.getFullYear()).slice(-2)} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`
   }
@@ -165,8 +173,8 @@ if (brsprechRoot) {
   const fmtTerminBereich = (startIso, endeIso) => {
     const start = fmtTerminKurz(startIso)
     if (!endeIso) return start
-    const dStart = new Date(startIso)
-    const dEnde = new Date(endeIso)
+    const dStart = parseTerminDate(startIso)
+    const dEnde = parseTerminDate(endeIso)
     if (Number.isNaN(dStart.getTime()) || Number.isNaN(dEnde.getTime())) return start
     const gleicherTag = dStart.getFullYear() === dEnde.getFullYear() && dStart.getMonth() === dEnde.getMonth() && dStart.getDate() === dEnde.getDate()
     if (gleicherTag) return `${start}–${pad2(dEnde.getHours())}:${pad2(dEnde.getMinutes())}`
@@ -299,8 +307,8 @@ if (brsprechRoot) {
   // Sortierung/Filter der Ereignistabelle: Klick auf eine Kopfzeile sortiert (asc/desc),
   // die Filterzeile im Tablehead schränkt die sichtbaren Zeilen ein.
   let eintragSort = { key: 'default', dir: 1 }
-  // tags/aktion sind Kombifelder (Multi-Select mit Checkboxen) -> Arrays; Treffer per Schnittmenge
-  let eintragFilter = { bereich: '', beteiligte: '', inhalt: '', tags: [], aktion: [], wichtig: false }
+  // tags ist Kombifeld (Multi-Select mit Checkboxen) -> Array; aktion ist Textfeld -> Teilstring
+  let eintragFilter = { bereich: '', beteiligte: '', inhalt: '', tags: [], aktion: '', wichtig: false }
   // Referenz auf die automatisch gestartete leere Edit-Zeile (data-entry-id="neu")
   let neuRowTr = null
   // Globale Panel-Zuklapp-Listener (Klick außerhalb/Escape) nur einmal registrieren
@@ -317,7 +325,7 @@ if (brsprechRoot) {
       }
       if (f.inhalt && !norm(e.kurzinhalt).includes(norm(f.inhalt))) return false
       if (Array.isArray(f.tags) && f.tags.length && !(Array.isArray(e.tags) ? e.tags : []).some(t => f.tags.includes(t))) return false
-      if (Array.isArray(f.aktion) && f.aktion.length && !f.aktion.includes(e.aktion || '')) return false
+      if (f.aktion && !norm(e.aktion).includes(norm(f.aktion))) return false
       return true
     })
     if (eintragSort.key !== 'default') {
@@ -463,14 +471,11 @@ if (brsprechRoot) {
     bindeNeueZeilen()
   }
 
-  // Kombifelder (Tags/Aktion) in der Filterzeile: Multi-Select als aufklappbares Panel mit Checkboxen.
-  // Optionen: Tags aus den Server-Vorschlägen, Aktionen = feste Vorschläge + tatsächlich verwendete Werte.
+  // Kombifeld (Tags) in der Filterzeile: Multi-Select als aufklappbares Panel mit Checkboxen.
+  // Optionen: Tags aus den Server-Vorschlägen. Aktion ist ein normales Textfeld (s. filterInput).
   const kombiOptionen = (feld) => {
     if (feld === 'tags') return (Array.isArray(vorschlaege.tags) ? vorschlaege.tags : []).slice()
-    const aktionen = new Set()
-    AKTION_VORSCHLAEGE.forEach(a => aktionen.add(l10n.t(a)))
-    ;(Array.isArray(vorschlaege.aktionen) ? vorschlaege.aktionen : []).forEach(a => { if (a) aktionen.add(a) })
-    return Array.from(aktionen).sort((a, b) => String(a).toLowerCase().localeCompare(String(b).toLowerCase()))
+    return []
   }
   const kombiBtnInhalt = (feld) => {
     const gewaehlt = Array.isArray(eintragFilter[feld]) ? eintragFilter[feld] : []
@@ -532,7 +537,7 @@ if (brsprechRoot) {
     const filterInput = (feld, platzhalter) => `<input type="search" class="brsprech-filter-input" data-filter="${feld}" value="${esc(eintragFilter[feld])}" placeholder="${esc(platzhalter)}" aria-label="${esc(platzhalter)}">`
     const thead = `<thead>
       <tr class="brsprech-kopf-zeile">${sortTh('bereich', l10n.t('Bereich'))}${sortTh('beteiligte', l10n.t('Beteiligte'))}${sortTh('inhalt', l10n.t('Inhalt'))}${sortTh('tags', l10n.t('Tags'))}${sortTh('aktion', l10n.t('Aktion'))}${sortTh('termin', l10n.t('Termin'))}<th>${esc(l10n.t('Anhänge'))}</th><th><span class="hidden-visually">${esc(l10n.t('Aktionen'))}</span></th></tr>
-      <tr class="brsprech-filter-zeile"><td><label class="hidden-visually" for="brsprech-filter-bereich">${esc(l10n.t('Bereich filtern'))}</label><select id="brsprech-filter-bereich" class="brsprech-filter-bereich"><option value="">${esc(l10n.t('Alle Bereiche'))}</option>${aktiveBereiche.map(b => `<option value="${esc(b)}"${eintragFilter.bereich === b ? ' selected' : ''}>${esc(bereichLabel(b))}</option>`).join('')}</select></td><td>${filterInput('beteiligte', l10n.t('Beteiligte filtern …'))}</td><td>${filterInput('inhalt', l10n.t('Inhalt filtern …'))}</td><td>${kombiHtml('tags', l10n.t('Tags filtern …'))}</td><td>${kombiHtml('aktion', l10n.t('Aktion filtern …'))}</td><td></td><td></td><td><label class="brsprech-filter-wichtig-label"><input type="checkbox" class="brsprech-filter-wichtig"${eintragFilter.wichtig ? ' checked' : ''}> ${esc(l10n.t('nur wichtige'))}</label></td></tr>
+      <tr class="brsprech-filter-zeile"><td><label class="hidden-visually" for="brsprech-filter-bereich">${esc(l10n.t('Bereich filtern'))}</label><select id="brsprech-filter-bereich" class="brsprech-filter-bereich"><option value="">${esc(l10n.t('Alle Bereiche'))}</option>${aktiveBereiche.map(b => `<option value="${esc(b)}"${eintragFilter.bereich === b ? ' selected' : ''}>${esc(bereichLabel(b))}</option>`).join('')}</select></td><td>${filterInput('beteiligte', l10n.t('Beteiligte filtern …'))}</td><td>${filterInput('inhalt', l10n.t('Inhalt filtern …'))}</td><td>${kombiHtml('tags', l10n.t('Tags filtern …'))}</td><td>${filterInput('aktion', l10n.t('Aktion filtern …'))}</td><td></td><td></td><td><label class="brsprech-filter-wichtig-label"><input type="checkbox" class="brsprech-filter-wichtig"${eintragFilter.wichtig ? ' checked' : ''}> ${esc(l10n.t('nur wichtige'))}</label></td></tr>
     </thead>`
     detailHost.id = `brsprech-sp-${sp.id}`
     detailHost.innerHTML = `
