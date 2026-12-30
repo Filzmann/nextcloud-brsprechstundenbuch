@@ -70,14 +70,20 @@ namespace {
     $modelData = $result->groupPermissionModel();
     if (!is_array($modelData)) throw new RuntimeException('Provider muss das gruppenbezogene Berechtigungsmodell (Array) liefern.');
     $model = \OCA\BrSprechstundenbuch\Vendor\Filzmann\Shared\Permission\V1\GroupPermissionModel::fromArray($modelData);
-    if ($model->appId() !== 'brsprechstundenbuch' || count($model->lines()) !== 2) throw new RuntimeException('Modell muss 2 Zeilen (own/group) liefern.');
-    [$own, $group] = $model->lines();
-    if ($own->scope() !== \OCA\BrSprechstundenbuch\Vendor\Filzmann\Shared\Permission\V1\PermissionScope::Own
-        || $own->operations() !== [\OCA\BrSprechstundenbuch\Vendor\Filzmann\Shared\Permission\V1\PermissionOperation::Read, \OCA\BrSprechstundenbuch\Vendor\Filzmann\Shared\Permission\V1\PermissionOperation::Write, \OCA\BrSprechstundenbuch\Vendor\Filzmann\Shared\Permission\V1\PermissionOperation::Execute]) {
-        throw new RuntimeException('own-Zeile: read/write/execute erwartet.');
-    }
-    if ($own->condition() !== ['operator' => 'all', 'children' => [['operator' => 'group', 'group_id' => 'BR-Mitglieder'], ['operator' => 'self']]]) {
-        throw new RuntimeException('own-Zeile muss group+self verlangen.');
+    $lines = $model->lines();
+    if ($model->appId() !== 'brsprechstundenbuch' || count($lines) !== 4) throw new RuntimeException('Modell muss 4 Zeilen liefern (own lesen/schreiben/ausführen + group lesen).');
+    [$ownRead, $ownWrite, $ownExecute, $group] = $lines;
+    $ownScope = \OCA\BrSprechstundenbuch\Vendor\Filzmann\Shared\Permission\V1\PermissionScope::Own;
+    $ownCondition = ['operator' => 'all', 'children' => [['operator' => 'group', 'group_id' => 'BR-Mitglieder'], ['operator' => 'self']]];
+    $expectedOps = [
+        \OCA\BrSprechstundenbuch\Vendor\Filzmann\Shared\Permission\V1\PermissionOperation::Read,
+        \OCA\BrSprechstundenbuch\Vendor\Filzmann\Shared\Permission\V1\PermissionOperation::Write,
+        \OCA\BrSprechstundenbuch\Vendor\Filzmann\Shared\Permission\V1\PermissionOperation::Execute,
+    ];
+    foreach ([$ownRead, $ownWrite, $ownExecute] as $i => $own) {
+        if ($own->scope() !== $ownScope || $own->operations() !== [$expectedOps[$i]] || $own->condition() !== $ownCondition) {
+            throw new RuntimeException('own-Zeilen müssen einzeln getrennt sein (lesen/schreiben/ausführen, je group+self).');
+        }
     }
     if ($group->scope() !== \OCA\BrSprechstundenbuch\Vendor\Filzmann\Shared\Permission\V1\PermissionScope::Group
         || $group->operations() !== [\OCA\BrSprechstundenbuch\Vendor\Filzmann\Shared\Permission\V1\PermissionOperation::Read]

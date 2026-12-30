@@ -19,4 +19,4 @@ if (PHP_VERSION_ID < 50600) {
 
 require_once __DIR__ . '/composer/autoload_real.php';
 
-return ComposerAutoloaderInitBrSprechstundenbuchFlzShared05756a76a09ee6e5::getLoader();
+return ComposerAutoloaderInitBrSprechstundenbuchFlzSharede9d4e9983ff6fb9e::getLoader();

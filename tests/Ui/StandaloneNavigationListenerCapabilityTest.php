@@ -83,8 +83,8 @@ if (!is_file($lockFile)) {
     throw new \RuntimeException('Vendor-Bundle vendor/flz-shared fehlt.');
 }
 $lock = json_decode((string)file_get_contents($lockFile), true, 512, JSON_THROW_ON_ERROR);
-if (($lock['packages']['php']['version'] ?? null) !== '0.10.0') {
-    throw new \RuntimeException('Vendor-Bundle muss flz_shared PHP-Runtime 0.10.0 sein.');
+if (($lock['packages']['php']['version'] ?? null) !== '0.12.0') {
+    throw new \RuntimeException('Vendor-Bundle muss flz_shared PHP-Runtime 0.12.0 sein.');
 }
 if (($lock['app_id'] ?? null) !== 'brsprechstundenbuch'
     || ($lock['app_namespace'] ?? null) !== 'BrSprechstundenbuch'
@@ -136,7 +136,7 @@ foreach (['lib/Listener/StandaloneNavigationListener.php', 'lib/AppInfo/Applicat
 
 echo "* Listener ist duenne Vendor-Subklasse (flz_shared 0.10.0 SuiteNavigation): PASS\n";
 echo "* Capability-Vertrag via DI-registriertem OC\\CapabilitiesManager/SuiteMenuReader (fail-closed), kein Server::get: PASS\n";
-echo "* SuiteMenuGateway entfernt, Vendor-Bundle 0.10.0 gelockt: PASS\n";
+echo "* SuiteMenuGateway entfernt, Vendor-Bundle 0.12.0 gelockt: PASS\n";
 echo "* Wiring (Application-Autoload, bootstrap-Reihenfolge, .gitignore): PASS\n";
 echo "* Syntax validation: PASS\n";
 echo "\nSuiteNavigation vendor migration tests for brsprechstundenbuch completed successfully.\n";

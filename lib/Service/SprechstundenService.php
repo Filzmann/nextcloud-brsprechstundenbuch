@@ -154,6 +154,13 @@ final class SprechstundenService
      */
     public function canEdit(string $memberUid, int $sprechstundenId): bool
     {
+        return $this->canEditOwn($memberUid, $sprechstundenId)
+            || $this->canEditInvited($memberUid, $sprechstundenId);
+    }
+
+    /** Ersteller-Schreibrecht (brsprechstundenbuch.sprechstunde.write-own): eigene, offene Sprechstunde. */
+    public function canEditOwn(string $memberUid, int $sprechstundenId): bool
+    {
         if (!$this->access->isBrMember($memberUid))
         {
             return false;
@@ -163,8 +170,34 @@ final class SprechstundenService
         {
             return false;
         }
-        return ($sprechstunde['member_uid'] ?? null) === $memberUid
-            || $this->store->isEditor($sprechstundenId, $memberUid);
+        return ($sprechstunde['member_uid'] ?? null) === $memberUid;
+    }
+
+    /** Bearbeiter-Schreibrecht (brsprechstundenbuch.sprechstunde.write-invited): objektbezogene Einladung. */
+    public function canEditInvited(string $memberUid, int $sprechstundenId): bool
+    {
+        if (!$this->access->isBrMember($memberUid))
+        {
+            return false;
+        }
+        $sprechstunde = $this->store->getById($sprechstundenId);
+        if ($sprechstunde === null || ($sprechstunde['status'] ?? 'offen') === 'abgeschlossen')
+        {
+            return false;
+        }
+        return ($sprechstunde['member_uid'] ?? null) !== $memberUid
+            && $this->store->isEditor($sprechstundenId, $memberUid);
+    }
+
+    /** Einladungsrecht (brsprechstundenbuch.sprechstunde.invite): nur eigene Sprechstunde. */
+    public function canInviteEditor(string $memberUid, int $sprechstundenId): bool
+    {
+        if (!$this->access->isBrMember($memberUid))
+        {
+            return false;
+        }
+        $sprechstunde = $this->store->getById($sprechstundenId);
+        return $sprechstunde !== null && ($sprechstunde['member_uid'] ?? null) === $memberUid;
     }
 
     /** @return array<string, mixed> die Sprechstunde; wirft sonst SprechstundenAccessDeniedException */

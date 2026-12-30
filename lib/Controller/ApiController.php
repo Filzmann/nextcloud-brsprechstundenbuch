@@ -12,6 +12,8 @@ use OCA\BrSprechstundenbuch\Service\KalenderTerminService;
 use OCA\BrSprechstundenbuch\Service\SprechstundenAccessDeniedException;
 use OCA\BrSprechstundenbuch\Service\SprechstundenDuplicateException;
 use OCA\BrSprechstundenbuch\Service\SprechstundenPdfService;
+use OCA\BrSprechstundenbuch\Permission\SprechstundenbuchCapabilityService;
+use OCA\BrSprechstundenbuch\Service\SprechstundenAccessService;
 use OCA\BrSprechstundenbuch\Service\SprechstundenService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
@@ -25,6 +27,8 @@ use OCP\IUserSession;
 
 final class ApiController extends Controller
 {
+    private SprechstundenbuchCapabilityService $capabilities;
+
     public function __construct(
         IRequest $request,
         private IUserSession $userSession,
@@ -33,9 +37,12 @@ final class ApiController extends Controller
         private KalenderTerminService $kalenderTermine,
         private SprechstundenPdfService $pdfExport,
         private IUserManager $userManager,
+        private SprechstundenAccessService $access,
+        ?SprechstundenbuchCapabilityService $capabilities = null,
     )
     {
         parent::__construct(Application::APP_ID, $request);
+        $this->capabilities = $capabilities ?? new SprechstundenbuchCapabilityService($access, $sprechstunden);
     }
 
     #[NoAdminRequired]
@@ -49,10 +56,17 @@ final class ApiController extends Controller
         }
         try
         {
+            if (!$this->capabilities->canRead($uid))
+            {
+                return new JSONResponse(['error' => 'Nur BR-Mitglieder dürfen das Sprechstundenbuch lesen.'], Http::STATUS_FORBIDDEN);
+            }
             $rows = $this->sprechstunden->listVisible($uid);
             foreach ($rows as $i => $row)
             {
                 $rows[$i]['can_edit'] = $this->sprechstunden->canEdit($uid, (int)$row['id']);
+                $rows[$i]['can_edit_own'] = $this->capabilities->canWriteOwn($uid, (int)$row['id']);
+                $rows[$i]['can_edit_invited'] = $this->capabilities->canWriteInvited($uid, (int)$row['id']);
+                $rows[$i]['can_invite'] = $this->capabilities->canInvite($uid, (int)$row['id']);
             }
             return new JSONResponse(['sprechstunden' => $rows]);
         }
@@ -474,6 +488,10 @@ final class ApiController extends Controller
         if (!is_string($editorUid) || trim($editorUid) === '')
         {
             return new JSONResponse(['error' => 'Der Bearbeiter fehlt.'], Http::STATUS_UNPROCESSABLE_ENTITY);
+        }
+        if (!$this->capabilities->canInvite($uid, $id))
+        {
+            return new JSONResponse(['error' => 'Nur der Ersteller darf Bearbeiter einladen.'], Http::STATUS_FORBIDDEN);
         }
         try
         {

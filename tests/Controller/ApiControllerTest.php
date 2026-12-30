@@ -120,7 +120,7 @@ namespace {
         // Wird von den getesteten Endpunkten nicht verwendet.
         $kalender = (new ReflectionClass(KalenderTerminService::class))->newInstanceWithoutConstructor();
         $pdf = new \OCA\BrSprechstundenbuch\Service\SprechstundenPdfService($access, $store, new BereichsKonfigurationService(new FakeAppConfig(), $store));
-        $controller = static fn (?string $uid, array $params = []): ApiController => new ApiController($requestWith($params), $userWith($uid), $service, $anhangService, $kalender, $pdf, $userManager);
+        $controller = static fn (?string $uid, array $params = []): ApiController => new ApiController($requestWith($params), $userWith($uid), $service, $anhangService, $kalender, $pdf, $userManager, $access);
         return [$controller, $service, $store, $groups, $userManager];
     };
 
