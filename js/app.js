@@ -367,6 +367,7 @@ if (brsprechRoot) {
       const ergaenzungen = (Array.isArray(e.ergaenzungen) ? e.ergaenzungen : []).map(g => `<li>${esc(g.text || '')} <span class="brsprech-ergaenzung-meta">${esc(l10n.t('Korrektur von {autor} am {datum}', { autor: String(g.actor_uid || ''), datum: fmtDatum(String(g.created_at || '').slice(0, 10)) }))}</span></li>`).join('')
       const ergHtml = ergaenzungen ? `<ul class="brsprech-ergaenzungen">${ergaenzungen}</ul>` : ''
       const pen = canEdit ? `<button type="button" class="brsprech-eintrag-bearbeiten" data-entry-id="${esc(e.id)}" aria-label="${esc(l10n.t('Eintrag bearbeiten'))}" title="${esc(l10n.t('Eintrag bearbeiten'))}"><span class="icon-rename" aria-hidden="true"></span><span class="hidden-visually">${esc(l10n.t('Eintrag bearbeiten'))}</span></button> ` : ''
+      const del = canEdit ? `<button type="button" class="brsprech-eintrag-loeschen icon-delete" data-entry-id="${esc(e.id)}" aria-label="${esc(l10n.t('Eintrag löschen'))}" title="${esc(l10n.t('Eintrag löschen'))}"><span class="hidden-visually">${esc(l10n.t('Eintrag löschen'))}</span></button>` : ''
       const mogBtn = canEdit ? `<button type="button" class="brsprech-mog-btn${e.mog ? ' brsprech-mog-aktiv' : ''}" data-entry-id="${esc(e.id)}" aria-pressed="${e.mog ? 'true' : 'false'}" aria-label="${esc(e.mog ? l10n.t('MoG-Markierung entfernen') : l10n.t('Für das Monatsgespräch markieren'))}" title="${esc(e.mog ? l10n.t('MoG-Markierung entfernen') : l10n.t('Für das Monatsgespräch markieren'))}">${esc(l10n.t('MoG'))}</button> ` : ''
       // Lese-Ansicht: Termin als "dd.mm.YY HH:ii <Titel>" direkt in der Zelle sichtbar; der
       // Termin-/Anhang-Button wird erst im Bearbeitungsmodus (Stift gedrückt) gerendert
@@ -377,7 +378,7 @@ if (brsprechRoot) {
       // eigener Button/Overlay mehr); Fallaufnahme hängt am „→ Fallaufnahme“-Button vorn beim Inhalt
       const mogBadge = e.mog ? ` <span class="brsprech-badge brsprech-badge-mog">${esc(l10n.t('MoG'))}</span>` : ''
       const artBadge = e.art === 'dpa_veraengerung' ? ` <span class="brsprech-badge brsprech-badge-dpa">${esc(l10n.t('DPA-Verlängerung'))}</span>` : ''
-      return `<tr data-entry-id="${esc(e.id)}" class="brsprech-zeile"><td data-label="${esc(l10n.t('Bereich'))}">${esc(bereichLabel(e.bereich))}</td><td data-label="${esc(l10n.t('Beteiligte'))}">${bet || esc(e.absender || '')}</td><td data-label="${esc(l10n.t('Inhalt'))}">${esc(e.kurzinhalt || '')}${e.wichtig ? ` <span class="brsprech-badge brsprech-badge-wichtig">${esc(l10n.t('Wichtig'))}</span>` : ''}${mogBadge}${artBadge}${ergHtml}</td><td data-label="${esc(l10n.t('Tags'))}" class="brsprech-tags-zelle">${tags}</td><td data-label="${esc(l10n.t('Aktion'))}">${esc(e.aktion || '')}</td><td data-label="${esc(l10n.t('Termin'))}">${terminAnzeige}</td><td data-label="${esc(l10n.t('Anhänge'))}"><span class="brsprech-anhang-zelle">${anhangLinksHtml(e)}</span></td><td>${mogBtn}${pen}</td></tr>`
+      return `<tr data-entry-id="${esc(e.id)}" class="brsprech-zeile"><td data-label="${esc(l10n.t('Bereich'))}">${esc(bereichLabel(e.bereich))}</td><td data-label="${esc(l10n.t('Beteiligte'))}">${bet || esc(e.absender || '')}</td><td data-label="${esc(l10n.t('Inhalt'))}">${esc(e.kurzinhalt || '')}${e.wichtig ? ` <span class="brsprech-badge brsprech-badge-wichtig">${esc(l10n.t('Wichtig'))}</span>` : ''}${mogBadge}${artBadge}${ergHtml}</td><td data-label="${esc(l10n.t('Tags'))}" class="brsprech-tags-zelle">${tags}</td><td data-label="${esc(l10n.t('Aktion'))}">${esc(e.aktion || '')}</td><td data-label="${esc(l10n.t('Termin'))}">${terminAnzeige}</td><td data-label="${esc(l10n.t('Anhänge'))}"><span class="brsprech-anhang-zelle">${anhangLinksHtml(e)}</span></td><td>${mogBtn}${pen}${del}</td></tr>`
     }).join('')
   }
   // Zeilen-Buttons idempotent binden (dataset-Flag); Buttons in einer offenen Edit-Zeile bleiben der Edit-Zeile vorbehalten
@@ -394,6 +395,30 @@ if (brsprechRoot) {
     const spId = detailSp.id
     const entryOf = btn => detailEntries.find(e => String(e.id) === String(btn.getAttribute('data-entry-id')))
     bindeNeu('.brsprech-eintrag-bearbeiten', btn => starteInlineEdit(btn.getAttribute('data-entry-id')))
+    bindeNeu('.brsprech-eintrag-loeschen', async btn => {
+      const entryId = btn.getAttribute('data-entry-id')
+      const label = btn.getAttribute('aria-label') || btn.textContent
+      // zweistufige Bestätigung direkt am Button (wie Sprechstunde löschen)
+      if (btn.dataset.armed !== '1') {
+        btn.dataset.armed = '1'
+        btn.setAttribute('aria-label', l10n.t('Wirklich löschen?'))
+        window.setTimeout(() => { btn.dataset.armed = '0'; btn.setAttribute('aria-label', label) }, 5000)
+        return
+      }
+      btn.dataset.armed = '0'
+      btn.setAttribute('aria-label', label)
+      try {
+        const response = await fetch(window.OC.generateUrl(`/apps/brsprechstundenbuch/api/eintraege/${entryId}`), {
+          method: 'DELETE',
+          headers: { 'requesttoken': window.OC.requestToken },
+        })
+        if (response.ok) { window.location.href = `${appBase}?oeffnen=${detailSp.id}`; return }
+        const body = await response.json().catch(() => ({}))
+        brsprechSetStatus(body.error || l10n.t('Eintrag konnte nicht gelöscht werden.'))
+      } catch (error) {
+        brsprechSetStatus(l10n.t('Eintrag konnte nicht gelöscht werden.'))
+      }
+    })
     bindeNeu('.brsprech-kalender-btn', btn => openKalenderOverlay(btn.getAttribute('data-entry-id') || '', entryOf(btn), null, btn))
     bindeNeu('.brsprech-anhang-btn', btn => openAnhangOverlay(entryOf(btn), btn))
     bindeNeu('.brsprech-tag-overlay-btn', btn => openTagOverlay(entryOf(btn), btn))
@@ -837,6 +862,13 @@ if (brsprechRoot) {
       })
       suggest.hidden = matches.length === 0
     }
+    // Offener Freitext wird übernommen, sobald das Feld nicht mehr fokussiert ist
+    // (Blur oder Klick auf Speichern) — so landen auch nicht im System bekannte
+    // Beteiligte als Badge im Payload. Beim reinen Tippen (Feld fokussiert) nicht.
+    const commit = () => {
+      if (!input || (typeof document !== 'undefined' && document.activeElement === input)) return
+      if (input.value.trim() !== '') add(input.value)
+    }
     if (input) {
       input.addEventListener('focus', () => renderSuggest(''))
       input.addEventListener('click', () => renderSuggest(input.value))
@@ -860,9 +892,12 @@ if (brsprechRoot) {
           renderSuggest(input.value)
         }, 250)
       })
-      input.addEventListener('blur', () => { window.setTimeout(() => { if (suggest) suggest.hidden = true }, 150) })
+      input.addEventListener('blur', () => {
+        commit()
+        window.setTimeout(() => { if (suggest) suggest.hidden = true }, 150)
+      })
     }
-    return { add, values: () => values.slice(), clear: () => { values.length = 0; render() } }
+    return { add, values: () => values.slice(), clear: () => { values.length = 0; render() }, commit }
   }
   const loadFallEintraege = async spId => {
     const fallEintragSelect = dialogsHost ? dialogsHost.querySelector('#brsprech-fall-eintrag') : null
@@ -1202,6 +1237,7 @@ if (brsprechRoot) {
           const el = fallForm.querySelector(`[name="${name}"]`)
           payload[name] = el ? el.value : ''
         })
+        if (fallTagInput) fallTagInput.commit()
         payload.tags = fallTagInput ? fallTagInput.values() : []
         return payload
       }
@@ -1386,7 +1422,10 @@ if (brsprechRoot) {
     })
     const val = sel => { const el = q(sel); return el ? el.value : '' }
     const chk = sel => { const el = q(sel); return el ? !!el.checked : false }
-    const payloadBauen = () => ({
+    const payloadBauen = () => {
+      betInput.commit()
+      tagInput.commit()
+      return {
       bereich: val('.brsprech-edit-bereich'),
       beteiligte: betInput.values(),
       kurzinhalt: val('.brsprech-edit-kurzinhalt'),
@@ -1397,7 +1436,8 @@ if (brsprechRoot) {
       termin_start: entry ? (entry.termin_start || '') : (terminOverride ? terminOverride.start : ''),
       termin_ende: entry ? (entry.termin_ende || '') : (terminOverride ? terminOverride.ende : ''),
       termin_titel: entry ? (entry.termin_titel || '') : (terminOverride ? (terminOverride.titel || '') : ''),
-    })
+      }
+    }
     // Autosave für neue Zeilen: Sobald ein Feld der Zeile Inhalt hat, wird (debounced) gespeichert
     let autoSavedId = null
     let autoSaveTimer = null
@@ -2170,6 +2210,7 @@ if (brsprechRoot) {
   const poolTagEditor = mkTagEditor('brsprech-tags-pool', tagPoolCfg)
   const tagsSpeichernBtn = document.getElementById('brsprech-tags-speichern')
   if (tagsSpeichernBtn) tagsSpeichernBtn.addEventListener('click', async () => {
+    if (poolTagEditor) poolTagEditor.commit()
     const tags = poolTagEditor ? poolTagEditor.values() : []
     // zentral löschen: Tags, die gegenüber dem gerenderten Stand entfernt wurden
     const geloeschte = (Array.isArray(tagPoolCfg) ? tagPoolCfg : []).filter(t => !tags.includes(t))

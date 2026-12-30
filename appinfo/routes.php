@@ -26,6 +26,7 @@ return ['routes'=>[
  ['name'=>'api#get_anhang','url'=>'/api/anhaenge/{id}','verb'=>'GET','requirements'=>['id'=>'\\d+']],
  ['name'=>'api#remove_anhang','url'=>'/api/anhaenge/{id}','verb'=>'DELETE','requirements'=>['id'=>'\\d+']],
  ['name'=>'api#create_kalendertermin','url'=>'/api/eintraege/{id}/kalendertermin','verb'=>'POST','requirements'=>['id'=>'\\d+']],
+ ['name'=>'api#delete_entry','url'=>'/api/eintraege/{id}','verb'=>'DELETE','requirements'=>['id'=>'\\\\d+']],
  ['name'=>'api#update_entry','url'=>'/api/eintraege/{id}','verb'=>'PUT','requirements'=>['id'=>'\\d+']],
  ['name'=>'api#vorschlaege','url'=>'/api/vorschlaege','verb'=>'GET'],
  ['name'=>'api#suche','url'=>'/api/suche','verb'=>'GET'],

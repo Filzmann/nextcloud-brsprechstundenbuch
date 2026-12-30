@@ -266,6 +266,22 @@ final class SprechstundenService
     }
 
     /**
+     * Löscht einen einzelnen Eintrag (Ereignis) samt Anhängen. Wie beim
+     * Bearbeiten: nur Ersteller oder eingeladene Bearbeiter der Sprechstunde,
+     * nicht nach Abschluss. Fallakten werden entkoppelt, nicht gelöscht.
+     */
+    public function deleteEntry(string $memberUid, int $eintragId): void
+    {
+        $existing = $this->store->getEntryById($eintragId);
+        if ($existing === null)
+        {
+            throw new SprechstundenAccessDeniedException('Nur der Ersteller oder eingeladene Bearbeiter dürfen diese Sprechstunde bearbeiten.');
+        }
+        $this->assertCanEdit($memberUid, (int)$existing['sprechstunden_id']);
+        $this->anhaenge->deleteEntry($eintragId);
+    }
+
+    /**
      * Abschluss einer Sprechstunde: danach sind Inhaltsänderungen (Anlegen/
      * Überschreiben von Einträgen) gesperrt; additive Korrekturen bleiben
      * als nachvollziehbare Ergänzungen zulässig.

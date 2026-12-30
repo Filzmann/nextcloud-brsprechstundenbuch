@@ -120,6 +120,7 @@ function run(locale, withTranslations, opts = {}) {
         bearbeiterEntfernen: (() => { const b = makeEl('bearb-entf'); b.setAttribute('data-uid', 'bob'); b.textContent = 'Entfernen'; return b })(),
         ereignisPlus: makeEl('ereignis-plus'),
         pen: (() => { const b = makeEl('pen-9'); b.setAttribute('data-entry-id', '9'); return b })(),
+        delEntry: (() => { const b = makeEl('del-9'); b.setAttribute('data-entry-id', '9'); return b })(),
         kalender: (() => { const b = makeEl('kal-9'); b.setAttribute('data-entry-id', '9'); return b })(),
         anhang: (() => { const b = makeEl('anhang-9'); b.setAttribute('data-entry-id', '9'); b.children['.brsprech-anhang-anzahl'] = makeEl('anhang-anzahl-9'); return b })(),
         abschluss: (() => { const b = makeEl('abschluss-7'); b.textContent = 'Sprechstunde abschließen'; return b })(),
@@ -129,6 +130,7 @@ function run(locale, withTranslations, opts = {}) {
     detailHost.qsa['.brsprech-bearbeiter-entfernen'] = [detailEls.bearbeiterEntfernen]
     detailHost.qsa['.brsprech-ereignis-plus'] = [detailEls.ereignisPlus]
     detailHost.qsa['.brsprech-eintrag-bearbeiten'] = [detailEls.pen]
+    detailHost.qsa['.brsprech-eintrag-loeschen'] = [detailEls.delEntry]
     detailHost.qsa['.brsprech-kalender-btn'] = [detailEls.kalender]
     detailHost.qsa['.brsprech-anhang-btn'] = [detailEls.anhang]
     detailHost.qsa['.brsprech-abschluss-btn'] = [detailEls.abschluss]
@@ -773,6 +775,49 @@ const tick = async (n = 3) => { for (let i = 0; i < n; i++) await new Promise(re
     await tick()
     assert.ok(!r.fetches.some(f => f.init && f.init.method === 'POST' && f.url.endsWith('/eintraege')), 'leere Zeile wird nicht per POST gespeichert')
     assert.ok(r.elements['brsprechstundenbuch-status'].textContent.includes('leer'), r.elements['brsprechstundenbuch-status'].textContent)
+}
+
+// 7e. Beteiligte als Freitext (nicht im System bekannt): Text im Badge-Feld wird beim Verlassen/Speichern übernommen
+{
+    const r = run('de-DE', false)
+    r.oeffnenButtons[0].listeners.click()
+    await tick()
+    r.detailEls.ereignisPlus.listeners.click()
+    await tick()
+    const tr = r.eintraegeTbody.appended[0]
+    const betInput = tr.children['#brsprech-edit-beteiligte-neu'].children['.brsprech-badge-text']
+    const tagInput = tr.children['#brsprech-edit-tags-neu'].children['.brsprech-badge-text']
+    betInput.value = 'Unbekannte Person'
+    betInput.listeners.input()
+    tagInput.value = 'freier-tag'
+    tagInput.listeners.input()
+    betInput.listeners.blur()
+    tagInput.listeners.blur()
+    await tr.children['.brsprech-edit-save'].listeners.click()
+    await tick()
+    const post = r.fetches.find(f => f.init && f.init.method === 'POST' && f.url.includes('/api/sprechstunden/7/eintraege'))
+    assert.ok(post, 'Zeile mit Freitext-Beteiligtem wird gespeichert')
+    const body = JSON.parse(post.init.body)
+    assert.ok(Array.isArray(body.beteiligte) && body.beteiligte.includes('Unbekannte Person'), 'Freitext-Beteiligter landet im Payload: ' + JSON.stringify(body.beteiligte))
+    assert.ok(Array.isArray(body.tags) && body.tags.includes('freier-tag'), 'Freitext-Tag landet im Payload: ' + JSON.stringify(body.tags))
+}
+
+// 7f. Eintrag löschen: Lese-Zeile hat Lösch-Button; zweistufige Bestätigung; dann DELETE + Reload der Detailansicht
+{
+    const r = run('de-DE', false)
+    r.oeffnenButtons[0].listeners.click()
+    await tick()
+    assert.ok(r.detailHost.innerHTML.includes('brsprech-eintrag-loeschen'), 'Lese-Zeile enthält Lösch-Button (can_edit)')
+    const btn = r.detailEls.delEntry
+    btn.listeners.click()
+    await tick()
+    assert.ok(!r.fetches.some(f => f.init && f.init.method === 'DELETE' && f.url.includes('/api/eintraege/9')), 'erster Klick löscht noch nicht (Bestätigung)')
+    assert.equal(btn.dataset.armed, '1', 'erster Klick armiert den Button')
+    btn.listeners.click()
+    await tick()
+    const del = r.fetches.find(f => f.init && f.init.method === 'DELETE' && f.url.includes('/api/eintraege/9'))
+    assert.ok(del, 'zweiter Klick sendet DELETE auf den Eintrag')
+    assert.ok(r.context.window.location.href.includes('oeffnen=7'), 'nach dem Löschen wird die Detailansicht neu geladen: ' + r.context.window.location.href)
 }
 
 // 8. Stift: Zeile wechselt in Inline-Edit-Modus (vorbefüllte Felder, Badges, Anhänge); Speichern ist PUT
