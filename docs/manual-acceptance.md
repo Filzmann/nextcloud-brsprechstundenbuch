@@ -126,6 +126,18 @@ projektspezifischen Statusbegriffe dieses Formulars haben Vorrang.
 | R6 | SB-06: Als Mitglied der app-lokal gewählten nativen Gremiengruppe: Formular „+ Sprechstunde anlegen“ sichtbar; Datum wählen, „Anlegen“ → 201, Eintrag erscheint in der Liste; erneutes Anlegen desselben Datums → 409 mit Fehlermeldung | | [ ] bestanden [ ] fehlgeschlagen [ ] nicht geprüft [ ] nicht betroffen | |
 | R7 | Responsive Ansicht (PR #19, <=720px Kartenansicht): Listen/Detail/Edit als Karten mit data-label-Labels, Touch-Ziele >=44px, Dialoge im Viewport, kein horizontaler Overflow, Tabs per Tastatur; Gegenprobe >720px: exakter Istzustand (thead/Zeilen/unveränderte Buttons) | Karten: thead none, tr block+Rahmen, ::before-Label, vollbreit >=44px; Detail: scrollWidth<=vw, Sortier-Chips, Filter 16px; Edit: gestapelt, 8 Labels; Dialog-rect im Viewport, Close 44px; ArrowRight/Left + aria-selected; overflow-y auto | [x] bestanden | DDEV 09.12.2026, Stand `067465f`, Viewport 390x844 emuliert + 1280x900, CDP, siehe SB-53; Abweichung: Edit-Textarea 15px |
 
+### Bedienungsregression Release 0.2.4 (2026-12-31)
+
+| Feld | Eintrag |
+|---|---|
+| Referenzstand (Release/Tag/Commit) | freigegebener Store-Release 0.2.3 (signiert, `brsprechstundenbuch-store-0.2.3-signed.tar.gz`) → Kandidat 0.2.4 aus `main` `f566881` |
+| Plattformversion (Nextcloud) | 35.0.4.3 (lokale DDEV-Runtime nextcloud-dev) |
+| Referenzstand freigegeben? | [x] ja — 0.2.3 ist live im Nextcloud App Store |
+| Betroffene Rollen | BR-Mitglieder (app-lokal gewählte Gremiengruppe), Admin |
+| Betroffene Kernabläufe | R1–R7 (Seiten-UI) nicht betroffen; betroffen: Berechtigungsanzeige in der Permission-Matrix (getrennte Zeilen „Eigene Sprechstunde lesen/schreiben/ausführen“ — gewollt, Simon 2026-12-29) und PDF-Export (Kopfzeile zeigt Anzeigename statt Username — gewollt, Simon 2026-12-31) |
+
+Ergebnis: R1–R7 bestanden — keine Änderung an Navigation, Bezeichnungen oder Reihenfolge der Bedienelemente; Browser-Smoke (`tests/js/browser-ddev-smoke.mjs`) und PHP-/JS-Suiten grün auf `main` `f566881`; vollständige DDEV-Abnahme (484 Fälle) bestanden. PDF-Header live in DDEV verifiziert (PDF enthält „Bruno Beispiel“, nicht den Username); TDD-Test in `tests/Service/SprechstundenPdfServiceTest.php` rot→grün. Berechtigungstrennung serverseitig über Capability-Schicht erzwungen (ApiControllerTest grün). Zeitzonen-/Sommerzeit-Fix und Aktionsfeld-Verhalten in DDEV gegen 0.2.4 geprüft.
+
 ## DDEV-Abnahmelauf 2026-12-19 (maschinell prüfbarer Anteil)
 
 Maschinell geprüft in diesem Lauf (DDEV `nextcloud-dev`, Nextcloud 35.0.3.2, `occ status`: maintenance false, needsDbUpgrade false):
