@@ -10,6 +10,7 @@ use OCA\BrSprechstundenbuch\Controller\PageController;
 use OCA\BrSprechstundenbuch\Pdf\SimplePdfWriter;
 use OCA\BrSprechstundenbuch\Repository\SprechstundenStore;
 use OCP\IL10N;
+use OCP\IUserManager;
 
 /**
  * PDF-Export der Ereignisse einer einzelnen Sprechstunde für die
@@ -35,8 +36,21 @@ final class SprechstundenPdfService
         private SprechstundenStore $store,
         private BereichsKonfigurationService $bereiche,
         private ?IL10N $l10n = null,
+        private ?IUserManager $users = null,
     )
     {
+    }
+
+    /**
+     * Anzeigename des BR-Mitglieds für den PDF-Kopf; fällt auf den Username
+     * zurück, wenn kein Usersobjekt (mehr) existiert.
+     */
+    private function memberLabel(string $uid): string
+    {
+        $user = $this->users?->get($uid);
+        $display = $user?->getDisplayName();
+
+        return ($display !== null && $display !== '') ? $display : $uid;
     }
 
     /**
@@ -131,7 +145,7 @@ final class SprechstundenPdfService
         $zeit = trim((string)($sp['start_time'] ?? '') . '–' . (string)($sp['end_time'] ?? ''), '–');
         $kopf = $this->t('Sprechstunde vom {datum}', ['datum' => $this->fmtDatum((string)$sp['sprechstunde_date'])])
             . ' · ' . $this->t('Anlass: {anlass}', ['anlass' => $this->t(PageController::ANLASS_LABELS[$sp['anlass'] ?? 'sonstiges'] ?? 'Sonstiger Anlass')])
-            . ' · ' . $this->t('BR-Mitglied: {mitglied}', ['mitglied' => (string)$sp['member_uid']]);
+            . ' · ' . $this->t('BR-Mitglied: {mitglied}', ['mitglied' => $this->memberLabel((string)$sp['member_uid'])]);
         foreach (SimplePdfWriter::wrap($kopf, 10, self::USABLE_WIDTH, true) as $zeile)
         {
             $ops[] = SimplePdfWriter::text(self::MARGIN_X, $y, $zeile, 10, true);
