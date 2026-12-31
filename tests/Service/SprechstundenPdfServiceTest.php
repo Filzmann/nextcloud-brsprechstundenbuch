@@ -165,5 +165,27 @@ namespace {
         throw new RuntimeException('Abschnittskopf muss gefüllte Platzhalter enthalten.');
     }
 
+    // Kopfzeile: statt des Usernamens muss der vollständige Anzeigename stehen, wenn vorhanden
+    $users = new \OCA\BrSprechstundenbuch\Tests\Support\FakeUserManager();
+    $aliceUser = $users->createUser('alice', 'x');
+    $aliceUser->setDisplayName('Alice Beispiel');
+    $pdfDn = new SprechstundenPdfService($access, $store, $bereiche, new FakeL10N(), $users);
+    $dn = $pdfDn->exportForSprechstunde('alice', (int)$sp['id'], 'alle');
+    $dnName = @iconv('UTF-8', 'Windows-1252//TRANSLIT', 'Alice Beispiel');
+    if ($dnName === false || !str_contains($dn['content'], $dnName)) {
+        throw new RuntimeException('PDF-Kopf muss den Anzeigenamen „Alice Beispiel“ enthalten.');
+    }
+    if (str_contains($dn['content'], 'BR-Mitglied: alice')) {
+        throw new RuntimeException('PDF-Kopf darf nicht den reinen Username zeigen, wenn ein Anzeigename existiert.');
+    }
+
+    // Fallback: unbekannter User (kein IUserManager-Eintrag) -> Username bleibt stehen
+    $usersEmpty = new \OCA\BrSprechstundenbuch\Tests\Support\FakeUserManager();
+    $pdfFb = new SprechstundenPdfService($access, $store, $bereiche, new FakeL10N(), $usersEmpty);
+    $fb = $pdfFb->exportForSprechstunde('alice', (int)$sp['id'], 'alle');
+    if (!str_contains($fb['content'], 'BR-Mitglied: alice')) {
+        throw new RuntimeException('Ohne Anzeigename muss der Username als Fallback im PDF-Kopf stehen.');
+    }
+
     echo "SprechstundenPdfServiceTest: OK\n";
 }
