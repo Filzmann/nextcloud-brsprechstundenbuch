@@ -30,7 +30,9 @@ namespace {
     };
     $snapshot = new BrMembershipSnapshot('BR-Mitglieder');
 
-    // Positiv: mit gültigem Rollenvertrag werden 4 Regeln mit BR-Mitglieder-Bedingung geliefert
+    // Positiv: mit gültigem Rollenvertrag liefern rules() nur die nicht gruppenbezogenen
+    // Regeln (objektbezogene Bearbeitereinladung + Admin); own/group-Zeilen kommen
+    // ausschließlich aus dem GroupPermissionModel des Providers.
     $provider = new BrSprechstundenbuchPermissionProvider($gatewayWith($snapshot), new FakeL10N());
     $d = $provider->descriptor();
     if ($d->appId() !== 'brsprechstundenbuch' || $d->contractVersion() !== '1.0') {
@@ -39,23 +41,13 @@ namespace {
     $result = $provider->collect();
     if (!$result->complete() || count($result->warnings()) !== 0) throw new RuntimeException('Mit vollständiger Projektion (inkl. objektbezogener Bearbeitereinladungen) muss der Provider complete=true ohne Warnungen liefern.');
     $keys = array_map(static fn ($rule) => $rule->permission(), $result->rules());
-    if ($keys !== ['brsprechstundenbuch.sprechstunde.read', 'brsprechstundenbuch.sprechstunde.write-own', 'brsprechstundenbuch.sprechstunde.invite', 'brsprechstundenbuch.sprechstunde.write-invited', 'brsprechstundenbuch.bereiche.manage', 'brsprechstundenbuch.membership.configure']) {
-        throw new RuntimeException('Regelschlüssel falsch: ' . json_encode($keys));
+    if ($keys !== ['brsprechstundenbuch.sprechstunde.write-invited', 'brsprechstundenbuch.bereiche.manage', 'brsprechstundenbuch.membership.configure']) {
+        throw new RuntimeException('rules() darf nur nicht-gruppenbezogene Regeln liefern (Einladung + Admin); own/group-Zeilen gehören ausschließlich ins GroupPermissionModel: ' . json_encode($keys));
     }
     foreach ($result->rules() as $rule) {
         if ($rule->effect() !== 'allow' || $rule->confidence() !== 'high') throw new RuntimeException('Regel muss allow/high sein.');
     }
-    $read = $result->rules()[0];
-    if ($read->condition()->operator() !== 'group' || $read->condition()->groupId() !== 'BR-Mitglieder') {
-        throw new RuntimeException('Lesen muss an die BR-Mitgliedergruppe gebunden sein.');
-    }
-    $write = $result->rules()[1];
-    if ($write->condition()->operator() !== 'all') throw new RuntimeException('Schreiben-own muss group+self verlangen.');
-    $invite = $result->rules()[2];
-    if ($invite->condition()->operator() !== 'all' || $invite->scope() !== 'own-sprechstunden') {
-        throw new RuntimeException('Einladen muss group+self auf eigene Sprechstunden verlangen.');
-    }
-    $invited = $result->rules()[3];
+    $invited = $result->rules()[0];
     $invitedOps = array_map(static fn ($child) => $child->operator(), $invited->condition()->children());
     if ($invited->permission() !== 'brsprechstundenbuch.sprechstunde.write-invited'
         || $invited->condition()->operator() !== 'all'
@@ -63,7 +55,7 @@ namespace {
         || $invited->scope() !== 'invited-sprechstunden') {
         throw new RuntimeException('Objektbezogene Bearbeitereinladungen müssen als group+object-invite projiziert werden (kein Gruppenrecht).');
     }
-    $admin = $result->rules()[4];
+    $admin = $result->rules()[1];
     if ($admin->condition()->operator() !== 'nextcloud-admin') throw new RuntimeException('Bereichskonfig muss Nextcloud-Admin verlangen.');
 
     // Gruppen-Berechtigungsmodell V1 wird mitgeliefert und ist fail-closed parsebar
