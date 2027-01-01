@@ -18,10 +18,12 @@ use OCP\IL10N;
 
 /**
  * Projiziert die fachlichen Rechte des BR-Sprechstundenbuchs in die
- * Berechtigungsmatrix. Die app-eigene native Gruppenwahl bleibt Rechtequelle;
- * objektbezogene Bearbeitereinladungen werden ueber den V1-Operator
- * `object-invite` als eigenes, nicht gruppenbezogenes Recht projiziert
- * (Gruppenfelder bleiben '-', die Bedingung bleibt in access_rules sichtbar).
+ * Berechtigungsmatrix. Die app-eigene native Gruppenwahl bleibt Rechtequelle.
+ * Gruppenbezogene own/group-Zeilen liefert der Provider ausschließlich ueber
+ * sein GroupPermissionModel (V1); objektbezogene Bearbeitereinladungen werden
+ * ueber den V1-Operator `object-invite` als eigenes, nicht gruppenbezogenes
+ * Recht in rules() projiziert (Gruppenfelder bleiben '-', die Bedingung bleibt
+ * in access_rules sichtbar).
  */
 final class BrSprechstundenbuchPermissionProvider implements PermissionProvider
 {
@@ -54,34 +56,11 @@ final class BrSprechstundenbuchPermissionProvider implements PermissionProvider
         }
         $member = PermissionCondition::group($memberId);
         $model = $this->groupPermissionModel($memberId);
+        // Die own/group-Zeilen (lesen/schreiben/ausführen eigene Sprechstunde, alle
+        // Sprechstunden lesen) werden ausschließlich über das GroupPermissionModel
+        // geliefert; rules() enthält nur Rechte, die das Modell nicht abbilden kann
+        // (objektbezogene Bearbeitereinladungen, Administration).
         $rules = [
-            $this->rule(
-                $this->t('Sprechstundenbuch'),
-                $this->t('Alle Sprechstunden'),
-                $this->t('Sprechstunden, Einträge und Einzelfälle aller BR-Mitglieder lesen'),
-                SprechstundenbuchCapability::SPRECHSTUNDE_READ,
-                $this->t('Sprechstundenbuch lesen'),
-                'all-sprechstunden',
-                $member,
-            ),
-            $this->rule(
-                $this->t('Sprechstundenbuch'),
-                $this->t('Eigene Sprechstunde'),
-                $this->t('Einträge und Einzelfälle in der eigenen Sprechstunde anlegen und bearbeiten'),
-                SprechstundenbuchCapability::SPRECHSTUNDE_WRITE_OWN,
-                $this->t('Eigene Sprechstunde bearbeiten'),
-                'own-sprechstunden',
-                PermissionCondition::all([$member, PermissionCondition::self()]),
-            ),
-            $this->rule(
-                $this->t('Sprechstundenbuch'),
-                $this->t('Bearbeiter einladen'),
-                $this->t('Weitere BR-Mitglieder als Bearbeiter einer eigenen Sprechstunde einladen (Sprechstunde zu zweit, Einarbeitung neuer Mitglieder)'),
-                SprechstundenbuchCapability::SPRECHSTUNDE_INVITE,
-                $this->t('Bearbeiter einladen'),
-                'own-sprechstunden',
-                PermissionCondition::all([$member, PermissionCondition::self()]),
-            ),
             $this->rule(
                 $this->t('Sprechstundenbuch'),
                 $this->t('Eingeladene Bearbeiter'),
