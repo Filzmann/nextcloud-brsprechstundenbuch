@@ -25,8 +25,8 @@ use OCP\IAppConfig;
  */
 final class BrSprechstundenbuchDemoPackService implements DemoContentPackInterface {
     public const PACK_ID = 'brsprechstundenbuch-demo';
-    // Reale Rollengruppe: BR-Mitglieder (statt Demo-Gruppe), damit sie produktiv weiterverwendet wird.
-    public const DEMO_GROUP = 'BR-Mitglieder';
+    // Reale Rollengruppe: Betriebsrat (statt Demo-Gruppe), damit sie produktiv weiterverwendet wird.
+    public const DEMO_GROUP = 'Betriebsrat';
     public const DEMO_MEMBER_UID = 'flz-demo-sprechstunde-br';
     private const ACTIVE_KEY = 'demo_content_active';
 
