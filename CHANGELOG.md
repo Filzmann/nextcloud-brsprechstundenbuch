@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Detail-Rechte in der Berechtigungsmatrix bearbeitbar: neuer `BrSprechstundenbuchPermissionChangeHandler` (V1, Fähigkeit `right-change`) registriert über `RegisterPermissionChangeHandlersEvent`. grant/revoke auf gruppenbedingten Sprechstundeneintrag-Zeilen schreibt die native Gremiengruppe (`MembershipSettings::configure`, neu: `unconfigure()` zum Sperren); Admin- und Einladungszeilen bleiben read-only. Tests: PermissionChangeHandlerTest (grant/revoke/No-Op/ungültige Gruppe/Listener), PHP-/JS-/L10n-Suiten grün. Version 0.2.5.
+
+
 - Berechtigungen greifen serverseitig (2026-12-29, Simon): neue Capability-Schicht `SprechstundenbuchCapability` + `SprechstundenbuchCapabilityService`; `ApiController::list()` prüft `canRead`, der Einladungs-Endpunkt `canInvite`, und die Zeilen liefern `can_edit_own`/`can_edit_invited`/`can_invite` getrennt (neue Service-Methoden `canEditOwn`/`canEditInvited`/`canInviteEditor` in `SprechstundenService`). Provider und Runtime teilen dieselben Konstanten. Tests: ApiControllerTest angepasst; PHP-/JS-Suiten grün.
 
 - Berechtigungen einzeln getrennt (2026-12-29, Simon): Das Gruppen-Berechtigungsmodell V1 liefert die eigene Sprechstunde als drei einzelne Zeilen — „Eigene Sprechstunde lesen“, „… schreiben“, „… ausführen“ (je read/write/execute, Bedingung group+self) statt einer kombinierten Zeile; Vendor-Bundle auf flz_shared PHP-Runtime 0.11.0 neu gebaut (Vertrag: genau eine Operation pro Zeile). Test: PermissionProviderTest (4 Modell-Zeilen einzeln geprüft). PHP-/JS-Suiten grün; DDEV-Scan zeigt die getrennten Matrixzeilen.

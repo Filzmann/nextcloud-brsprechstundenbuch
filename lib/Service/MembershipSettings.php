@@ -84,6 +84,15 @@ final class MembershipSettings
         });
     }
 
+    /** Hebt die Gruppenwahl auf; Fachzugriff und Retention bleiben fail-closed gesperrt. */
+    public function unconfigure(): void
+    {
+        $this->lock->withLock(function (): void
+        {
+            $this->config->setValueString(Application::APP_ID, self::CONFIG_KEY, '');
+        });
+    }
+
     /** Der frühere UID-weite Löschpfad darf auch administrativ nicht freigegeben werden. */
     public function resume(): bool
     {

@@ -9,6 +9,7 @@ use OCA\OrgSuite\PublicApi\V1\RegisterSuiteViewProvidersEvent;
 use OCA\BrSprechstundenbuch\Capability\TagPoolCapability;
 use OCA\BrSprechstundenbuch\Listener\DemoContentStateChangedListener;
 use OCA\BrSprechstundenbuch\Listener\StandaloneNavigationListener;
+use OCA\BrSprechstundenbuch\Permission\BrSprechstundenbuchPermissionChangeHandlerListener;
 use OCA\BrSprechstundenbuch\Permission\BrSprechstundenbuchPermissionProviderListener;
 use OCA\BrSprechstundenbuch\Privacy\BrSprechstundenbuchPersonalDataProviderListener;
 use OCA\BrSprechstundenbuch\Privacy\BrSprechstundenbuchProcessingMetadataProviderListener;
@@ -18,6 +19,7 @@ use OCA\BrSprechstundenbuch\Repository\DbSprechstundenStore;
 use OCA\BrSprechstundenbuch\Repository\SprechstundenStore;
 use OCA\FlzDataProtection\PublicApi\V1\RegisterPersonalDataProvidersEvent;
 use OCA\FlzDataProtection\PublicApi\V1\RegisterProcessingMetadataProvidersEvent;
+use OCA\FlzPermissionMatrix\PublicApi\V1\RegisterPermissionChangeHandlersEvent;
 use OCA\FlzPermissionMatrix\PublicApi\V1\RegisterPermissionProvidersEvent;
 use OCP\AppFramework\App;
 use OCP\AppFramework\Bootstrap\IBootstrap;
@@ -47,6 +49,7 @@ final class Application extends App implements IBootstrap
         $context->registerEventListener(RegisterProcessingMetadataProvidersEvent::class, BrSprechstundenbuchProcessingMetadataProviderListener::class);
         $context->registerEventListener(RegisterPersonalDataProvidersEvent::class, BrSprechstundenbuchPersonalDataProviderListener::class);
         $context->registerEventListener(RegisterPermissionProvidersEvent::class, BrSprechstundenbuchPermissionProviderListener::class);
+        $context->registerEventListener(RegisterPermissionChangeHandlersEvent::class, BrSprechstundenbuchPermissionChangeHandlerListener::class);
         // Gemeinsamer Demo-Content-Vertrag V1 (DC-01): zentraler Aktiv-/Deaktivierungs-Status wird app-eigen abgebildet.
         $context->registerEventListener(DemoContentStateChangedEvent::class, DemoContentStateChangedListener::class);
     }
